@@ -2,6 +2,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.doc_finalizer import finalize_document_bytes
 from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes, available_templates
@@ -26,7 +27,7 @@ _LOCALIZE_REPORT_LINES = [
 ]
 
 
-def _render_report(summary, spec_summary=None, localize_summary=None):
+def _render_report(summary, spec_summary=None, localize_summary=None, finalize_summary=None):
     locations = summary["locations"]
     lines = [
         t("format.report_title"),
@@ -65,6 +66,15 @@ def _render_report(summary, spec_summary=None, localize_summary=None):
                 lines.append(t(message, count=localize_fixes[key]))
         else:
             lines.append(t("format.report_localize_no_changes"))
+    
+    if finalize_summary is not None:
+        lines.append("")
+        lines.append(t("format.report_finalize_title"))
+        lang_name = t(f"format.lang_name_{finalize_summary['language']}")
+        lines.append(t("format.report_finalize_language", language=lang_name))
+        lines.append(t("format.report_finalize_langs", count=finalize_summary["languages_set"]))
+        if finalize_summary["fields_flagged"]:
+            lines.append(t("format.report_finalize_fields"))
     
     return "\n".join(lines) + "\n"
 
@@ -130,6 +140,7 @@ if "formatted_bytes" not in st.session_state:
     st.session_state.formatted_summary = None
     st.session_state.formatted_spec_summary = None
     st.session_state.formatted_localize_summary = None
+    st.session_state.formatted_finalize_summary = None
 
 if uploaded is not None and st.session_state.formatted_file_id != uploaded.file_id:
     st.session_state.formatted_bytes = None
@@ -138,6 +149,7 @@ if uploaded is not None and st.session_state.formatted_file_id != uploaded.file_
     st.session_state.formatted_summary = None
     st.session_state.formatted_spec_summary = None
     st.session_state.formatted_localize_summary = None
+    st.session_state.formatted_finalize_summary = None
 
 if uploaded is not None:
     st.write(f"**{uploaded.name}** — {mb(uploaded.size)}")
@@ -147,6 +159,7 @@ if uploaded is not None:
         summary = None
         spec_summary = None
         localize_summary = None
+        finalize_summary = None
         target_bytes = int(target_mb) * 1024 * 1024 if reduce_images else None
         with st.spinner(t("format.spinner")):
             try:
@@ -156,6 +169,7 @@ if uploaded is not None:
                     cleaned, spec_summary = apply_format_spec_bytes(cleaned, format_template)
                 if localize_target != "off":
                     cleaned, localize_summary = localize_document_bytes(cleaned, localize_target)
+                cleaned, finalize_summary = finalize_document_bytes(cleaned)
             except Exception as e:
                 st.error(t("format.failed", error=str(e)))
         
@@ -167,6 +181,7 @@ if uploaded is not None:
             st.session_state.formatted_summary = summary
             st.session_state.formatted_spec_summary = spec_summary
             st.session_state.formatted_localize_summary = localize_summary
+            st.session_state.formatted_finalize_summary = finalize_summary
             st.session_state.pop("format_uploader", None)
             st.rerun()
 
@@ -187,6 +202,7 @@ if st.session_state.formatted_bytes is not None:
                 st.session_state.formatted_summary,
                 st.session_state.formatted_spec_summary,
                 st.session_state.formatted_localize_summary,
+                st.session_state.formatted_finalize_summary,
             ).encode("utf-8"),
             file_name=report_name,
             mime="text/plain",
