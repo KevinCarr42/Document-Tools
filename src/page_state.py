@@ -27,10 +27,7 @@ PAGE_RESULT_KEYS = {
         "formatted_bytes",
         "formatted_name",
         "formatted_file_id",
-        "formatted_summary",
-        "formatted_spec_summary",
-        "formatted_localize_summary",
-        "formatted_finalize_summary",
+        "formatted_pipeline_results",
     ],
 }
 
@@ -58,17 +55,17 @@ class PageState:
     def __init__(self, page):
         self.page = page
         self.result_keys = PAGE_RESULT_KEYS[page]
-
+    
     def init(self):
         # First render of the page: every result key starts empty.
         for key in self.result_keys:
             if key not in st.session_state:
                 st.session_state[key] = None
-
+    
     def reset(self):
         for key in self.result_keys:
             st.session_state[key] = None
-
+    
     def reset_if_new_upload(self, uploaded, file_id_key):
         # A fresh upload invalidates any result still held from the previous one.
         if uploaded is None:

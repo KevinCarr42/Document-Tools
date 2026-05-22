@@ -8,6 +8,7 @@ from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes, available_templates
 from src.i18n import t
 from src.page_state import PageState
+from src.pipeline import Step, run_pipeline
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 
@@ -28,7 +29,7 @@ _LOCALIZE_REPORT_LINES = [
 ]
 
 
-def _render_report(summary, spec_summary=None, localize_summary=None, finalize_summary=None):
+def _render_format(summary, t):
     locations = summary["locations"]
     lines = [
         t("format.report_title"),
@@ -48,36 +49,67 @@ def _render_report(summary, spec_summary=None, localize_summary=None, finalize_s
             lines.append(t(message, count=fixes[key]))
     else:
         lines.append(t("format.report_no_changes"))
-    
-    if spec_summary is not None:
-        lines.append("")
-        lines.append(t("format.report_spec_title"))
-        lines.append(t("format.report_spec_template", name=spec_summary["template"]))
-        lines.append(t("format.report_spec_created", count=spec_summary["styles_created"]))
-        lines.append(t("format.report_spec_updated", count=spec_summary["styles_updated"]))
-        lines.append(t("format.report_spec_sections", count=spec_summary["sections_adjusted"]))
-    
-    if localize_summary is not None:
-        lines.append("")
-        lines.append(t("format.report_localize_title"))
-        lines.append(t("format.report_localize_nodes", count=localize_summary["text_nodes_scanned"]))
-        localize_fixes = localize_summary["fixes"]
-        if any(localize_fixes.values()):
-            for key, message in _LOCALIZE_REPORT_LINES:
-                lines.append(t(message, count=localize_fixes[key]))
-        else:
-            lines.append(t("format.report_localize_no_changes"))
-    
-    if finalize_summary is not None:
-        lines.append("")
-        lines.append(t("format.report_finalize_title"))
-        lang_name = t(f"format.lang_name_{finalize_summary['language']}")
-        lines.append(t("format.report_finalize_language", language=lang_name))
-        lines.append(t("format.report_finalize_langs", count=finalize_summary["languages_set"]))
-        if finalize_summary["fields_flagged"]:
-            lines.append(t("format.report_finalize_fields"))
-    
-    return "\n".join(lines) + "\n"
+    return lines
+
+
+def _render_spec(summary, t):
+    return [
+        t("format.report_spec_title"),
+        t("format.report_spec_template", name=summary["template"]),
+        t("format.report_spec_created", count=summary["styles_created"]),
+        t("format.report_spec_updated", count=summary["styles_updated"]),
+        t("format.report_spec_sections", count=summary["sections_adjusted"]),
+    ]
+
+
+def _render_localize(summary, t):
+    lines = [
+        t("format.report_localize_title"),
+        t("format.report_localize_nodes", count=summary["text_nodes_scanned"]),
+    ]
+    fixes = summary["fixes"]
+    if any(fixes.values()):
+        for key, message in _LOCALIZE_REPORT_LINES:
+            lines.append(t(message, count=fixes[key]))
+    else:
+        lines.append(t("format.report_localize_no_changes"))
+    return lines
+
+
+def _render_finalize(summary, t):
+    lines = [
+        t("format.report_finalize_title"),
+        t("format.report_finalize_language", language=t(f"format.lang_name_{summary['language']}")),
+        t("format.report_finalize_langs", count=summary["languages_set"]),
+    ]
+    if summary["fields_flagged"]:
+        lines.append(t("format.report_finalize_fields"))
+    return lines
+
+
+def _render_report(results):
+    sections = [step.render(summary, t) for step, summary in results]
+    return "\n\n".join("\n".join(section) for section in sections) + "\n"
+
+
+def _build_steps(format_template, localize_target):
+    # format and finalize always run; spec and localize only when the UI
+    # selects them. Order is fixed: format -> spec -> localize -> finalize.
+    steps = [Step("format", format_document_bytes, _render_format)]
+    if format_template != "off":
+        steps.append(Step(
+            "spec",
+            lambda docx_bytes: apply_format_spec_bytes(docx_bytes, format_template),
+            _render_spec,
+        ))
+    if localize_target != "off":
+        steps.append(Step(
+            "localize",
+            lambda docx_bytes: localize_document_bytes(docx_bytes, localize_target),
+            _render_localize,
+        ))
+    steps.append(Step("finalize", finalize_document_bytes, _render_finalize))
+    return steps
 
 
 st.caption(t("format.caption"))
@@ -143,20 +175,13 @@ if uploaded is not None:
     
     if st.session_state.formatted_bytes is None and st.button(t("format.button"), type="primary"):
         cleaned = None
-        summary = None
-        spec_summary = None
-        localize_summary = None
-        finalize_summary = None
+        results = None
         target_bytes = int(target_mb) * 1024 * 1024 if reduce_images else None
         with st.spinner(t("format.spinner")):
             try:
                 document_bytes = run_shrink(uploaded, uploaded.name, target_bytes=target_bytes) if reduce_images else uploaded.getvalue()
-                cleaned, summary = format_document_bytes(document_bytes)
-                if format_template != "off":
-                    cleaned, spec_summary = apply_format_spec_bytes(cleaned, format_template)
-                if localize_target != "off":
-                    cleaned, localize_summary = localize_document_bytes(cleaned, localize_target)
-                cleaned, finalize_summary = finalize_document_bytes(cleaned)
+                steps = _build_steps(format_template, localize_target)
+                cleaned, results = run_pipeline(document_bytes, steps)
             except Exception as e:
                 st.error(t("format.failed", error=str(e)))
         
@@ -165,10 +190,7 @@ if uploaded is not None:
             st.session_state.formatted_bytes = cleaned
             st.session_state.formatted_name = f"{stem}_formatted.docx"
             st.session_state.formatted_file_id = uploaded.file_id
-            st.session_state.formatted_summary = summary
-            st.session_state.formatted_spec_summary = spec_summary
-            st.session_state.formatted_localize_summary = localize_summary
-            st.session_state.formatted_finalize_summary = finalize_summary
+            st.session_state.formatted_pipeline_results = results
             st.session_state.pop("format_uploader", None)
             st.rerun()
 
@@ -181,16 +203,11 @@ if st.session_state.formatted_bytes is not None:
         mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         type="tertiary",
     )
-    if st.session_state.formatted_summary is not None:
+    if st.session_state.formatted_pipeline_results is not None:
         report_name = f"{Path(st.session_state.formatted_name).stem}_report.txt"
         st.download_button(
             label=t("format.download_summary", filename=report_name),
-            data=_render_report(
-                st.session_state.formatted_summary,
-                st.session_state.formatted_spec_summary,
-                st.session_state.formatted_localize_summary,
-                st.session_state.formatted_finalize_summary,
-            ).encode("utf-8"),
+            data=_render_report(st.session_state.formatted_pipeline_results).encode("utf-8"),
             file_name=report_name,
             mime="text/plain",
             type="tertiary",
