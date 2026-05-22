@@ -118,6 +118,27 @@ class TestBordersShadingTheme:
             assert pPr.find(qn("w:pBdr")) is None
             assert pPr.find(qn("w:shd")) is None
     
+    def test_non_spec_builtin_decoration_cleared(self, csas_base):
+        # Heading6 and BlockText are non-spec Word built-ins that carry their
+        # own border; UnresolvedMention carries run shading. The styles are
+        # kept but their decoration is cleared.
+        result, _ = apply_format_spec_bytes(
+            csas_base, "advisory_response_report")
+        styles = _styles_by_id(result)
+        for style_id in ("Heading6", "BlockText"):
+            pPr = styles[style_id].element.find(qn("w:pPr"))
+            assert pPr.find(qn("w:pBdr")) is None
+            assert pPr.find(qn("w:shd")) is None
+        rPr = styles["UnresolvedMention"].element.find(qn("w:rPr"))
+        assert rPr.find(qn("w:shd")) is None
+    
+    def test_non_spec_builtin_styles_kept(self, csas_base):
+        result, _ = apply_format_spec_bytes(
+            csas_base, "advisory_response_report")
+        styles = _styles_by_id(result)
+        for style_id in ("Heading6", "Title", "Quote", "BlockText"):
+            assert style_id in styles
+    
     def test_cover_header_border_preserved(self, csas_base):
         result, _ = apply_format_spec_bytes(
             csas_base, "advisory_response_report")

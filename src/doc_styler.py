@@ -145,6 +145,28 @@ def _apply_styles(doc, spec_styles, summary):
         based_on = entry.get("based_on")
         if based_on in resolved:
             style.base_style = resolved[based_on]
+    
+    # Pass 3: neutralise the non-spec built-in styles. They are kept (deleting
+    # one silently reverts any paragraph using it to Normal), but their
+    # borders/shading/decoration are cleared so a stray built-in style cannot
+    # bleed formatting the CSAS spec never asked for.
+    _neutralise_non_spec_styles(doc, resolved)
+
+
+def _neutralise_non_spec_styles(doc, resolved):
+    # Word ships every .docx with a default set of built-in styles (Title,
+    # Quote, Heading6-9, Caption, Strong...). The spec doesn't manage them and
+    # their theme decoration would otherwise survive untouched.
+    spec_ids = {style.style_id for style in resolved.values()}
+    for style in doc.styles:
+        if not style.builtin or style.style_id in spec_ids:
+            continue
+        _clear_run_decoration(style)
+        pPr = style.element.find(qn("w:pPr"))
+        if pPr is None:
+            continue
+        _set_paragraph_borders(pPr, None)
+        _set_paragraph_shading(pPr)
 
 
 def _find_style(doc, style_id, style_name):
