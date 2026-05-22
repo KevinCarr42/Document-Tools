@@ -6,12 +6,12 @@ from pathlib import Path
 from docx import Document
 from docx.oxml.ns import qn
 
+from src.ooxml import iter_story_roots
+
 logger = logging.getLogger("doc_tools.localizer")
 
 _T = qn("w:t")
 _DEL = qn("w:del")
-_HDR = qn("w:hdr")
-_FTR = qn("w:ftr")
 
 NBSP = " "
 
@@ -115,7 +115,7 @@ def localize_document_bytes(docx_bytes, target_lang):
         "fixes": {key: 0 for key in _FIX_KEYS},
     }
     
-    for root in _iter_story_roots(doc):
+    for root in iter_story_roots(doc):
         for text_node in root.iter(_T):
             original = text_node.text or ""
             if not original or _in_deletion(text_node):
@@ -148,16 +148,6 @@ def localize_document(file_path, target_lang):
     report_path = output_path.with_name(f"{output_path.stem}_report.txt")
     report_path.write_text(_render_summary(summary, target_lang), encoding="utf-8")
     return output_path
-
-
-def _iter_story_roots(doc):
-    # The body plus every header/footer part — the same stories doc_formatter
-    # scans, so localization reaches running heads and page footers.
-    yield doc.element.body
-    for part in doc.part.package.parts:
-        element = getattr(part, "element", None)
-        if element is not None and element.tag in (_HDR, _FTR):
-            yield element
 
 
 def _in_deletion(node):

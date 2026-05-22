@@ -8,12 +8,12 @@ from src.helpers import (
     translate_document_bytes,
 )
 from src.i18n import t
+from src.page_state import PageState
 from src.proofreader import DEFAULT_MAX_ITERATIONS
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
 
 MAX_BYTES = SYNC_DOCUMENT_TRANSLATION_MAX_BYTES
-
 
 st.caption(t("translate.caption"))
 
@@ -32,39 +32,29 @@ uploaded = st.file_uploader(
     key="translate_uploader",
 )
 
-if "translated_bytes" not in st.session_state:
-    st.session_state.translated_bytes = None
-    st.session_state.translated_name = None
-    st.session_state.translated_file_id = None
-    st.session_state.translate_source_bytes = None
-    st.session_state.translate_proofread_result = None
-
-if uploaded is not None and st.session_state.translated_file_id != uploaded.file_id:
-    st.session_state.translated_bytes = None
-    st.session_state.translated_name = None
-    st.session_state.translated_file_id = None
-    st.session_state.translate_source_bytes = None
-    st.session_state.translate_proofread_result = None
+page_state = PageState("translate")
+page_state.init()
+page_state.reset_if_new_upload(uploaded, "translated_file_id")
 
 if uploaded is not None:
     original_size = uploaded.size
     st.write(f"**{uploaded.name}** — {mb(original_size)}")
-
+    
     max_reduction = st.checkbox(
         t("translate.max_reduction"),
         value=False,
         help=t("translate.max_reduction_help"),
         disabled=st.session_state.translated_bytes is not None,
     )
-
+    
     needs_shrink = original_size > MAX_BYTES
     if needs_shrink:
         st.info(t("translate.shrink_info"))
-
+    
     if st.session_state.translated_bytes is None and st.button(t("translate.button"), type="primary"):
         ready_bytes = None
         ready = True
-
+        
         if max_reduction or needs_shrink:
             with st.spinner(t("translate.shrink_spinner")):
                 try:
@@ -76,7 +66,7 @@ if uploaded is not None:
                     st.error(t("translate.shrinker_failed", error=str(e)))
                     ready = False
                     shrunk = None
-
+            
             if shrunk is not None:
                 new_size = len(shrunk)
                 st.info(t("translate.shrink_done", before=mb(original_size), after=mb(new_size)))

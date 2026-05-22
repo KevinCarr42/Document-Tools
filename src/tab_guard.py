@@ -3,55 +3,8 @@ import json
 
 import streamlit as st
 
+from src.page_state import DOWNLOAD_KEYS, PAGE_RESULT_KEYS, PAGE_UPLOADER_KEYS
 from src.subprocess_helpers import release_upload
-
-# Keys in st.session_state that hold finished result data for each page. When
-# the user leaves a page, that page's keys are popped to free memory. Keys
-# marked in DOWNLOAD_KEYS represent the "this page has an unused download link"
-# state used to drive the confirm-before-leaving popup.
-PAGE_RESULT_KEYS = {
-    "translate": [
-        "translated_bytes",
-        "translated_name",
-        "translated_file_id",
-        "translate_source_bytes",
-        "translate_proofread_result",
-    ],
-    "proofread": ["proofread_result"],
-    "shrink": [
-        "shrunk_bytes",
-        "shrunk_name",
-        "shrunk_file_id",
-        "shrunk_original_size",
-        "shrunk_target_bytes",
-    ],
-    "format": [
-        "formatted_bytes",
-        "formatted_name",
-        "formatted_file_id",
-        "formatted_summary",
-        "formatted_spec_summary",
-    ],
-}
-
-DOWNLOAD_KEYS = {
-    "translated_bytes",
-    "translate_proofread_result",
-    "proofread_result",
-    "shrunk_bytes",
-    "formatted_bytes",
-}
-
-# Per-page file_uploader widget keys. On tab change these are released from
-# both Streamlit's MemoryUploadedFileManager (which holds the upload bytes)
-# and from st.session_state (which holds the UploadedFile that refcounts the
-# same bytes). Both refs must drop before Python will reclaim the upload.
-PAGE_UPLOADER_KEYS = {
-    "translate": ["translate_uploader"],
-    "proofread": ["proofread_target_uploader", "proofread_source_uploader"],
-    "shrink": ["shrink_uploader"],
-    "format": ["format_uploader"],
-}
 
 
 def has_finished_downloads():

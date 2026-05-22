@@ -1,2 +1,20 @@
+import logging
+import os
+
+
 def mb(n):
     return f"{n / 1024 / 1024:.2f} MB"
+
+
+def configure_logging():
+    # Shared by every entry point (Streamlit app + the CLI subprocesses) so the
+    # "doc_tools" logger is wired up once, the same way. INFO-level diagnostics
+    # are gated behind DEV_MODE; otherwise only warnings surface.
+    dev_mode = os.environ.get("DEV_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+    app_logger = logging.getLogger("doc_tools")
+    app_logger.setLevel(logging.INFO if dev_mode else logging.WARNING)
+    app_logger.propagate = False
+    if not app_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        app_logger.addHandler(handler)

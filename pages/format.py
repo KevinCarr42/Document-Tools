@@ -7,6 +7,7 @@ from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes, available_templates
 from src.i18n import t
+from src.page_state import PageState
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 
@@ -133,23 +134,9 @@ uploaded = st.file_uploader(
     key="format_uploader",
 )
 
-if "formatted_bytes" not in st.session_state:
-    st.session_state.formatted_bytes = None
-    st.session_state.formatted_name = None
-    st.session_state.formatted_file_id = None
-    st.session_state.formatted_summary = None
-    st.session_state.formatted_spec_summary = None
-    st.session_state.formatted_localize_summary = None
-    st.session_state.formatted_finalize_summary = None
-
-if uploaded is not None and st.session_state.formatted_file_id != uploaded.file_id:
-    st.session_state.formatted_bytes = None
-    st.session_state.formatted_name = None
-    st.session_state.formatted_file_id = None
-    st.session_state.formatted_summary = None
-    st.session_state.formatted_spec_summary = None
-    st.session_state.formatted_localize_summary = None
-    st.session_state.formatted_finalize_summary = None
+page_state = PageState("format")
+page_state.init()
+page_state.reset_if_new_upload(uploaded, "formatted_file_id")
 
 if uploaded is not None:
     st.write(f"**{uploaded.name}** — {mb(uploaded.size)}")

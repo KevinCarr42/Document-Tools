@@ -5,6 +5,8 @@ from pathlib import Path
 from docx import Document
 from docx.oxml.ns import qn
 
+from src.ooxml import iter_story_roots
+
 logger = logging.getLogger("doc_tools.formatter")
 
 _P = qn("w:p")
@@ -55,7 +57,7 @@ def format_document_bytes(docx_bytes):
         "fixes": {key: 0 for key, _ in _FIX_LABELS},
     }
     
-    for root in _iter_story_roots(doc):
+    for root in iter_story_roots(doc):
         # Fields can span paragraphs, so begin/end delimiters are balanced once
         # across the whole story before the per-paragraph passes run.
         summary["fixes"]["orphan_fields"] += _remove_orphan_field_runs(root)
@@ -83,15 +85,6 @@ def format_document(file_path):
     report_path = output_path.with_name(f"{output_path.stem}_report.txt")
     report_path.write_text(_render_summary(summary), encoding="utf-8")
     return output_path
-
-
-def _iter_story_roots(doc):
-    # The body plus every header/footer part — i.e. each section's stories.
-    yield doc.element.body
-    for part in doc.part.package.parts:
-        element = getattr(part, "element", None)
-        if element is not None and element.tag in (_HDR, _FTR):
-            yield element
 
 
 def _paragraph_location(root, paragraph):

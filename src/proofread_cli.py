@@ -3,9 +3,11 @@ import sys
 from pathlib import Path
 
 from src.proofreader import proofread_bytes
+from src.utils import configure_logging
 
 
 def main():
+    configure_logging()
     parser = argparse.ArgumentParser()
     parser.add_argument("target")
     parser.add_argument("--source", default=None)

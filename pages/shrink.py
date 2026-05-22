@@ -3,6 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.i18n import t
+from src.page_state import PageState
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 
@@ -23,19 +24,9 @@ uploaded = st.file_uploader(
     key="shrink_uploader",
 )
 
-if "shrunk_bytes" not in st.session_state:
-    st.session_state.shrunk_bytes = None
-    st.session_state.shrunk_name = None
-    st.session_state.shrunk_file_id = None
-    st.session_state.shrunk_original_size = None
-    st.session_state.shrunk_target_bytes = None
-
-if uploaded is not None and st.session_state.shrunk_file_id != uploaded.file_id:
-    st.session_state.shrunk_bytes = None
-    st.session_state.shrunk_name = None
-    st.session_state.shrunk_file_id = None
-    st.session_state.shrunk_original_size = None
-    st.session_state.shrunk_target_bytes = None
+page_state = PageState("shrink")
+page_state.init()
+page_state.reset_if_new_upload(uploaded, "shrunk_file_id")
 
 if uploaded is not None:
     original_size = uploaded.size

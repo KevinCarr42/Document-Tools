@@ -7,14 +7,14 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from src.ooxml import iter_header_footer_roots
+
 logger = logging.getLogger("doc_tools.finalizer")
 
 _T = qn("w:t")
 _RPR = qn("w:rPr")
 _LANG = qn("w:lang")
 _VAL = qn("w:val")
-_HDR = qn("w:hdr")
-_FTR = qn("w:ftr")
 
 # The two Canadian proofing locales this tool standardises on.
 _PROOFING_LANGUAGE = {"en": "en-CA", "fr": "fr-CA"}
@@ -106,19 +106,12 @@ def _body_text(doc):
     return " ".join(node.text or "" for node in doc.element.body.iter(_T))
 
 
-def _header_footer_roots(doc):
-    for part in doc.part.package.parts:
-        element = getattr(part, "element", None)
-        if element is not None and element.tag in (_HDR, _FTR):
-            yield element
-
-
 def _set_proofing_language(doc, proofing_language):
     # The document default is the inheritance root; every existing <w:lang>
     # override in the body, headers/footers and styles is then rewritten so no
     # stale per-run or per-style locale survives.
     count = _set_default_language(doc, proofing_language)
-    roots = [doc.element.body, doc.styles.element, *_header_footer_roots(doc)]
+    roots = [doc.element.body, doc.styles.element, *iter_header_footer_roots(doc)]
     for root in roots:
         for lang in root.iter(_LANG):
             if lang.get(_VAL) != proofing_language:

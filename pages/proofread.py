@@ -3,6 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.i18n import t
+from src.page_state import PageState
 from src.proofreader import DEFAULT_MAX_ITERATIONS
 from src.subprocess_helpers import run_proofread
 from src.utils import mb
@@ -36,8 +37,8 @@ max_iterations = st.number_input(
     step=1,
 )
 
-if "proofread_result" not in st.session_state:
-    st.session_state.proofread_result = None
+page_state = PageState("proofread")
+page_state.init()
 
 if target is not None:
     current_key = _dedupe_key(target, source)
