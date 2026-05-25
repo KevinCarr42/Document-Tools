@@ -10,6 +10,7 @@ from src.proofreader import (
     SYSTEM_PROMPT_TRANSLATION,
     _chunk_target_paragraphs,
     _paragraph_is_complex,
+    _proofread_chunk,
     _render_changes_text,
     _rewrite_change_lines_global,
     _rewrite_simple_paragraph,
@@ -36,11 +37,16 @@ def _build_complex_docx():
 
 class FakeLLM:
     def __init__(self, response):
+        # `response` may be a string (returned every call) or a list of strings
+        # (each call yields the next, indexed by call count — useful for testing
+        # multi-iteration loops).
         self.response = response
         self.calls = []
     
     def __call__(self, name, msg, system=None, max_output_tokens=None, **kwargs):
         self.calls.append({"name": name, "msg": msg, "system": system})
+        if isinstance(self.response, (list, tuple)):
+            return self.response[len(self.calls) - 1]
         return self.response
 
 
@@ -308,3 +314,103 @@ class TestProofreadBytes:
         
         with pytest.raises(ValueError):
             proofread_bytes(make_docx(["this is well over five chars"]), max_iterations=1)
+
+
+class TestProofreadChunk:
+    # Direct tests for the per-chunk loop's three exit conditions —
+    # convergence (LLM says NONE), oscillation (two identical change sets),
+    # max_iterations cap — plus a check that each iteration sees the prior
+    # iteration's edits. proofread_bytes integration covers the easy path;
+    # these pin the loop logic that FakeLLM-with-a-single-response cannot.
+    
+    def test_stops_after_one_call_when_llm_says_none(self, monkeypatch):
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        
+        result, changes_per_iter = _proofread_chunk(
+            ["first paragraph", "second paragraph"],
+            source_slice=None,
+            system_prompt="sys",
+            max_iterations=3,
+        )
+        
+        assert result == ["first paragraph", "second paragraph"]
+        assert changes_per_iter == []
+        assert len(fake.calls) == 1
+    
+    def test_stops_after_convergence_following_a_change(self, monkeypatch):
+        fake = FakeLLM([
+            'CHANGED\n[1] First fixed.\nCHANGES\n1. [1] "first" -> "First fixed." - capitalization',
+            "CHANGED\nNONE\nCHANGES\nNONE\n",
+        ])
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        
+        result, changes_per_iter = _proofread_chunk(
+            ["first", "second"],
+            source_slice=None,
+            system_prompt="sys",
+            max_iterations=3,
+        )
+        
+        assert result == ["First fixed.", "second"]
+        assert len(changes_per_iter) == 1
+        assert len(fake.calls) == 2
+    
+    def test_breaks_when_two_iterations_produce_identical_changes(self, monkeypatch):
+        # Same change suggested twice in a row → oscillation guard fires.
+        # The second iteration is still recorded because the break runs AFTER
+        # the append (this is the loop's actual observable behavior).
+        identical = 'CHANGED\n[1] toggled.\nCHANGES\n1. [1] "x" -> "toggled." - r'
+        fake = FakeLLM([identical, identical])
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        
+        result, changes_per_iter = _proofread_chunk(
+            ["start"],
+            source_slice=None,
+            system_prompt="sys",
+            max_iterations=5,
+        )
+        
+        assert result == ["toggled."]
+        assert len(changes_per_iter) == 2
+        assert len(fake.calls) == 2
+    
+    def test_loop_caps_at_max_iterations_when_no_convergence(self, monkeypatch):
+        # Distinct, never-converging responses. With max_iterations=2 the loop
+        # must stop after exactly 2 calls.
+        fake = FakeLLM([
+            'CHANGED\n[1] step-a\nCHANGES\n1. [1] "x" -> "step-a" - r',
+            'CHANGED\n[1] step-b\nCHANGES\n1. [1] "step-a" -> "step-b" - r',
+        ])
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        
+        result, changes_per_iter = _proofread_chunk(
+            ["start"],
+            source_slice=None,
+            system_prompt="sys",
+            max_iterations=2,
+        )
+        
+        assert result == ["step-b"]
+        assert len(changes_per_iter) == 2
+        assert len(fake.calls) == 2
+    
+    def test_second_iteration_sees_first_iterations_edits(self, monkeypatch):
+        # The chunk is mutated in place between iterations; the second LLM
+        # call's user_msg must reflect the first iteration's new text.
+        fake = FakeLLM([
+            'CHANGED\n[1] updated\nCHANGES\n1. [1] "original" -> "updated" - r',
+            "CHANGED\nNONE\nCHANGES\nNONE\n",
+        ])
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        
+        _proofread_chunk(
+            ["original"],
+            source_slice=None,
+            system_prompt="sys",
+            max_iterations=3,
+        )
+        
+        assert "original" in fake.calls[0]["msg"]
+        assert "updated" in fake.calls[1]["msg"]
+        assert "original" not in fake.calls[1]["msg"]
