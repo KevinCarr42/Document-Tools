@@ -35,6 +35,30 @@ def _write_source(source, path):
         shutil.copyfileobj(source, f, length=_CHUNK)
 
 
+def _parse_progress(line):
+    # A child process reports progress as "PROGRESS done/total" on stdout.
+    # Returns (done, total) for a well-formed line, or None for anything else
+    # (non-progress chatter, malformed payload, non-numeric counts).
+    if not line.startswith("PROGRESS "):
+        return None
+    payload = line[len("PROGRESS "):]
+    if "/" not in payload:
+        return None
+    done_str, total_str = payload.split("/", 1)
+    if not (done_str.isdigit() and total_str.isdigit()):
+        return None
+    return int(done_str), int(total_str)
+
+
+def _classify_subprocess_failure(stderr_text):
+    # Map a child process's stderr to the exception the parent should raise.
+    # "too large" is a validation-style failure the page surfaces to the user;
+    # anything else is treated as a developer-facing RuntimeError.
+    if "too large" in stderr_text.lower():
+        return ValueError(stderr_text)
+    return RuntimeError(stderr_text)
+
+
 def release_upload(source):
     if not hasattr(source, "file_id"):
         return
@@ -60,7 +84,7 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
         release_upload(source)
         gc.collect()
         out_path = tmp / f"{Path(filename).stem}_out.docx"
-
+        
         cmd = [
             _python(), "-m", "src.shrink_cli",
             str(in_path),
@@ -72,7 +96,7 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
             cmd.append("--no-maintain-quality")
         if extreme_only:
             cmd.append("--extreme-only")
-
+        
         # Diagnostic marker printed by THIS process. If this line is missing
         # from the console, the Streamlit server is running stale code.
         print("[run_shrink] launching shrink subprocess", file=sys.stderr, flush=True)
@@ -81,7 +105,7 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
         result = subprocess.run(cmd)
         if result.returncode != 0:
             raise RuntimeError("shrink subprocess failed (see console output)")
-
+        
         out = out_path.read_bytes()
         gc.collect()
         return out
@@ -101,7 +125,7 @@ def run_proofread(target_source, source_source=None, target_filename="document.d
         gc.collect()
         docx_out = tmp / "out.docx"
         changes_out = tmp / "changes.txt"
-
+        
         cmd = [
             _python(), "-m", "src.proofread_cli",
             str(in_path),
@@ -111,26 +135,20 @@ def run_proofread(target_source, source_source=None, target_filename="document.d
         ]
         if src_path is not None:
             cmd.extend(["--source", str(src_path)])
-
+        
         err_path = tmp / "stderr.txt"
         with open(err_path, "w", encoding="utf-8") as errf:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf, text=True, bufsize=1)
             for line in proc.stdout:
-                line = line.strip()
-                if line.startswith("PROGRESS ") and progress_callback is not None:
-                    payload = line[len("PROGRESS "):]
-                    if "/" in payload:
-                        done_str, total_str = payload.split("/", 1)
-                        if done_str.isdigit() and total_str.isdigit():
-                            progress_callback(int(done_str), int(total_str))
+                progress = _parse_progress(line.strip())
+                if progress is not None and progress_callback is not None:
+                    progress_callback(*progress)
             proc.wait()
-
+        
         if proc.returncode != 0:
             err = err_path.read_text(encoding="utf-8", errors="replace").strip() or "proofread subprocess failed"
-            if "too large" in err.lower():
-                raise ValueError(err)
-            raise RuntimeError(err)
-
+            raise _classify_subprocess_failure(err)
+        
         out_bytes = docx_out.read_bytes()
         out_text = changes_out.read_text(encoding="utf-8")
         gc.collect()
