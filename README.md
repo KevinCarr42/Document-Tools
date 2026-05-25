@@ -139,7 +139,11 @@ The `Dockerfile` is the portable contract. Host-specific bits to add when the ta
 
 ## Roadmap
 
-- LLM proofreading pass over the translated document.
+Feature planning (extra proofreader passes, prompt + glossary database,
+agentic formatting, generic chat agent) lives in [`ROADMAP.md`](ROADMAP.md).
+
+Pending platform-level items not covered there:
+
 - Async batch translation client for files >10 MB after shrinking.
 - Custom Translator `category` support for domain-tuned models.
 - Auto-detect source language.
