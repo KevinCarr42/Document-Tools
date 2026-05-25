@@ -12,7 +12,7 @@ A bilingual (English / French) Streamlit app that bundles a few `.docx` utilitie
 
 ## Requirements
 
-- **Python 3.13+**
+- **Python 3.13** (pinned via `requires-python = ">=3.13,<3.14"`)
 - **[uv](https://docs.astral.sh/uv/)** for dependency management
 - An **Azure Translator** resource (endpoint + key)
 - *(Optional)* An **Azure OpenAI** or **Ollama** endpoint if you'll use the chat helpers in `src/helpers.py`
@@ -39,6 +39,30 @@ AZURE_API_KEY=<your-key>
 # Optional - chat helpers, substitute endpoints, etc
 OLLAMA_ENDPOINT=http://localhost:11434/v1
 OLLAMA_API_KEY=<any-string>
+```
+
+## Database setup
+
+The proofreader's system prompts and the bilingual glossary live in a SQLite file at `data/document_tools.db`. The schema (`schema.sql`) is created on first connection; populate it from the in-repo source data with two scripts:
+
+```bash
+# Seed the existing system prompts (translation + target-only) as version 1.
+# Idempotent — re-runs are no-ops.
+uv run python scripts/seed_prompts.py
+
+# Wipe and reload the `glossary` table from data/lexical_constraints/:
+#   - CSAS Technical Terms Master doc.xlsx        (4 sheets — canonical source)
+#   - vw_Place_Names_Noms_Lieux_APCA_V2_FGP.csv   (~2,400 place names)
+#   - table_translations.json                     (deduped to most-common per EN term)
+uv run python scripts/import_lexical_constraints.py
+```
+
+Each glossary row stores `en_term`, `en_lemma`, `fr_term`, `fr_lemma`, with lemmas computed at insert via spaCy (`en_core_web_sm`, `fr_core_news_md`). The spaCy models are declared as URL dependencies in `pyproject.toml`, so they install automatically with `uv sync` — no separate `python -m spacy download` step is needed.
+
+If you upgrade the spaCy models later, refresh stored lemmas in place:
+
+```bash
+uv run python -c "from src.repositories import GlossaryRepository as G; print(G('data/document_tools.db').recompute_lemmas(), 'rows updated')"
 ```
 
 ## Run the Streamlit app
@@ -100,8 +124,14 @@ Document-Tools/
 │   ├── shrink.py               # Shrink tab
 │   ├── format.py               # Format tab
 │   └── settings.py             # Settings tab
+├── schema.sql                  # SQLite schema for prompts + glossary tables
+├── scripts/
+│   ├── seed_prompts.py         # Seeds the two existing system prompts
+│   └── import_lexical_constraints.py  # Loads XLSX + CSV + JSON into glossary
 ├── src/
 │   ├── helpers.py              # Azure Translator + Azure OpenAI/Ollama chat helpers
+│   ├── nlp.py                  # spaCy lemmatizer (lazy load, category-aware)
+│   ├── repositories.py         # PromptRepository + GlossaryRepository (sqlite3)
 │   ├── doc_formatter.py        # Resets manual colours + merges disjointed text runs
 │   ├── doc_localizer.py        # Localizes numbers/punctuation between EN and FR
 │   ├── doc_finalizer.py        # Sets en-CA/fr-CA proofing language + flags fields to refresh

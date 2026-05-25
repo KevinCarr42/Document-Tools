@@ -10,3 +10,4 @@ TODO.txt
 scripts/ram_timeline.csv
 temp*
 *BACKUP/
+data/document_tools.db*
