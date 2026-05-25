@@ -116,6 +116,10 @@ st.caption(t("format.caption"))
 
 reduce_images = st.toggle(t("format.reduce_images"), value=False)
 
+# Default matches the number_input's value below — keeps target_mb defined even
+# when the toggle is off, so the run-block read can't NameError if either side
+# of the conditional is touched later.
+target_mb = 10
 if reduce_images:
     target_mb = st.number_input(
         t("shrink.target_label"),

@@ -366,7 +366,6 @@ def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iteratio
 def proofread_bytes(
         target_bytes,
         source_bytes=None,
-        target_filename="document.docx",
         max_iterations=DEFAULT_MAX_ITERATIONS,
         progress_callback=None,
 ):
@@ -445,7 +444,6 @@ def proofread(target_path, source_path=None, max_iterations=DEFAULT_MAX_ITERATIO
     out_docx_bytes, changes_text = proofread_bytes(
         target_bytes=target_bytes,
         source_bytes=source_bytes,
-        target_filename=target_path.name,
         max_iterations=max_iterations,
     )
     
