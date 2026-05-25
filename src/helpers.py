@@ -1,20 +1,11 @@
 import os
 
-from IPython.display import Markdown, display
 from azure.ai.translation.document import SingleDocumentTranslationClient
 from azure.core.credentials import AzureKeyCredential
 from dotenv import load_dotenv
 from openai import OpenAI
-from rich.markdown import Markdown
 
 load_dotenv(override=True)
-
-
-def get_ollama_client():
-    return OpenAI(
-        base_url=os.getenv('OLLAMA_ENDPOINT'),
-        api_key=os.getenv('OLLAMA_API_KEY')
-    )
 
 
 def get_azure_client():
@@ -30,13 +21,30 @@ class LLMTruncatedError(RuntimeError):
     """Raised when the model's response was cut off before completion."""
 
 
-def chat(msg, model, client_type='azure', display_output=False, codex=False, system=None, max_output_tokens=None):
-    if client_type == 'azure':
-        client = get_azure_client()
-    elif client_type == 'ollama':
-        client = get_ollama_client()
-    else:
-        raise ValueError(f"Unknown client_type: {client_type!r}")
+# Registry of named models. Each entry maps a short name to the deployed model
+# id and the API path it must use: codex=True routes through /responses
+# (gpt-4.1 and the codex-tuned models); codex=False routes through
+# /chat/completions. Add new models here rather than minting another wrapper.
+MODELS = {
+    "gpt-4.1": {"model": "gpt-4.1", "codex": True},
+    "gpt-mini": {"model": "gpt-4.1-mini", "codex": False},
+    "gpt-codex": {"model": "gpt-5.3-codex", "codex": True},
+}
+
+
+def chat_with(name, msg, system=None, max_output_tokens=None):
+    config = MODELS[name]
+    return chat(
+        msg,
+        model=config["model"],
+        codex=config["codex"],
+        system=system,
+        max_output_tokens=max_output_tokens,
+    )
+
+
+def chat(msg, model, codex=False, system=None, max_output_tokens=None):
+    client = get_azure_client()
     
     if codex:
         kwargs = {"model": model, "input": msg}
@@ -52,59 +60,23 @@ def chat(msg, model, client_type='azure', display_output=False, codex=False, sys
                 f"Response truncated before completion (reason: {reason}). "
                 f"Increase max_output_tokens or shorten the input."
             )
-        answer = response.output_text
-    else:
-        messages = []
-        if system is not None:
-            messages.append({"role": "system", "content": system})
-        messages.append({"role": "user", "content": msg})
-        completion_kwargs = {"model": model, "messages": messages}
-        if max_output_tokens is not None:
-            completion_kwargs["max_tokens"] = max_output_tokens
-        response = client.chat.completions.create(**completion_kwargs)
-        finish_reason = getattr(response.choices[0], "finish_reason", None)
-        if finish_reason == "length":
-            raise LLMTruncatedError(
-                "Response truncated before completion (finish_reason=length). "
-                "Increase max_output_tokens or shorten the input."
-            )
-        answer = response.choices[0].message.content
+        return response.output_text
     
-    if display_output:
-        display(Markdown(answer))
-    return answer
-
-
-def qwen_coder_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="qwen2.5-coder:7b", client_type='ollama', display_output=display_output, system=system, max_output_tokens=max_output_tokens)
-
-
-def gemma4_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="gemma4:e4b", client_type='ollama', display_output=display_output, system=system, max_output_tokens=max_output_tokens)
-
-
-def gemma3_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="gemma3:4b", client_type='ollama', display_output=display_output, system=system, max_output_tokens=max_output_tokens)
-
-
-def nemo_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="mistral-nemo:12b", client_type='ollama', display_output=display_output, system=system, max_output_tokens=max_output_tokens)
-
-
-def llama_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="llama3.1:8b", client_type='ollama', display_output=display_output, system=system, max_output_tokens=max_output_tokens)
-
-
-def gpt_mini_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="gpt-4.1-mini", client_type='azure', display_output=display_output, system=system, max_output_tokens=max_output_tokens)
-
-
-def gpt_41_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="gpt-4.1", client_type='azure', display_output=display_output, codex=True, system=system, max_output_tokens=max_output_tokens)
-
-
-def gpt_codex_chat(msg, display_output=False, system=None, max_output_tokens=None):
-    return chat(msg, model="gpt-5.3-codex", client_type='azure', display_output=display_output, codex=True, system=system, max_output_tokens=max_output_tokens)
+    messages = []
+    if system is not None:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": msg})
+    completion_kwargs = {"model": model, "messages": messages}
+    if max_output_tokens is not None:
+        completion_kwargs["max_tokens"] = max_output_tokens
+    response = client.chat.completions.create(**completion_kwargs)
+    finish_reason = getattr(response.choices[0], "finish_reason", None)
+    if finish_reason == "length":
+        raise LLMTruncatedError(
+            "Response truncated before completion (finish_reason=length). "
+            "Increase max_output_tokens or shorten the input."
+        )
+    return response.choices[0].message.content
 
 
 # Translation
@@ -121,7 +93,6 @@ def get_translator_client():
 MAX_MB_SYNCHRONOUS = 10
 MAX_MB_BATCH = 40
 SYNC_DOCUMENT_TRANSLATION_MAX_BYTES = MAX_MB_SYNCHRONOUS * 1024 * 1024
-
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 

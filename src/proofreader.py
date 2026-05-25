@@ -18,7 +18,7 @@ from pathlib import Path
 from docx import Document
 from docx.oxml.ns import qn
 
-from src.helpers import gpt_41_chat
+from src.helpers import chat_with
 
 CHUNK_CHAR_BUDGET = 40_000
 SOURCE_CHAR_BUDGET = 60_000
@@ -119,7 +119,7 @@ def read_docx_paragraphs(source):
 
 
 def build_user_message(target_paragraphs, source_paragraphs=None):
-    """Build the single-string user message for gpt_41_chat."""
+    """Build the single-string user message for chat_with."""
     
     def render_block(label, paragraphs, prefix):
         lines = [label]
@@ -346,7 +346,7 @@ def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iteratio
     
     for _ in range(max_iterations):
         user_msg = build_user_message(current, source_slice)
-        response = gpt_41_chat(user_msg, system=system_prompt, max_output_tokens=MAX_OUTPUT_TOKENS)
+        response = chat_with("gpt-4.1", user_msg, system=system_prompt, max_output_tokens=MAX_OUTPUT_TOKENS)
         changed, changes = parse_response(response, expected_paragraph_count=len(current))
         
         if not changed:

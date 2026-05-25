@@ -39,8 +39,8 @@ class FakeLLM:
         self.response = response
         self.calls = []
     
-    def __call__(self, msg, system=None, max_output_tokens=None, **kwargs):
-        self.calls.append({"msg": msg, "system": system})
+    def __call__(self, name, msg, system=None, max_output_tokens=None, **kwargs):
+        self.calls.append({"name": name, "msg": msg, "system": system})
         return self.response
 
 
@@ -247,7 +247,7 @@ class TestRewriteChangeLinesGlobal:
 class TestProofreadBytes:
     def test_no_changes_returns_original_document(self, make_docx, monkeypatch):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
-        monkeypatch.setattr(proofreader, "gpt_41_chat", fake)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
         
         data = make_docx(["Hello world.", "Second."])
         out_bytes, changes_text = proofread_bytes(data, max_iterations=1)
@@ -263,7 +263,7 @@ class TestProofreadBytes:
             '1. [1] "Hello world." -> "Hello, world!" - added comma\n'
         )
         fake = FakeLLM(response)
-        monkeypatch.setattr(proofreader, "gpt_41_chat", fake)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
         
         data = make_docx(["Hello world.", "Second."])
         out_bytes, changes_text = proofread_bytes(data, max_iterations=1)
@@ -273,14 +273,14 @@ class TestProofreadBytes:
     
     def test_target_only_uses_the_target_only_prompt(self, make_docx, monkeypatch):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
-        monkeypatch.setattr(proofreader, "gpt_41_chat", fake)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
         
         proofread_bytes(make_docx(["text"]), max_iterations=1)
         assert fake.calls[0]["system"] == SYSTEM_PROMPT_TARGET_ONLY
     
     def test_with_source_uses_the_translation_prompt(self, make_docx, monkeypatch):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
-        monkeypatch.setattr(proofreader, "gpt_41_chat", fake)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
         
         proofread_bytes(
             make_docx(["text"]),
@@ -291,7 +291,7 @@ class TestProofreadBytes:
     
     def test_progress_callback_is_invoked(self, make_docx, monkeypatch):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
-        monkeypatch.setattr(proofreader, "gpt_41_chat", fake)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
         
         progress = []
         proofread_bytes(
@@ -303,7 +303,7 @@ class TestProofreadBytes:
     
     def test_oversized_document_is_rejected(self, make_docx, monkeypatch):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
-        monkeypatch.setattr(proofreader, "gpt_41_chat", fake)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
         monkeypatch.setattr(proofreader, "MAX_ABSOLUTE_CHARS", 5)
         
         with pytest.raises(ValueError):

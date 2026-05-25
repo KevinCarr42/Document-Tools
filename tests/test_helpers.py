@@ -27,6 +27,74 @@ def fake_translator(monkeypatch):
     return client
 
 
+class FakeMessage:
+    def __init__(self, content):
+        self.content = content
+
+
+class FakeChoice:
+    def __init__(self, content, finish_reason="stop"):
+        self.message = FakeMessage(content)
+        self.finish_reason = finish_reason
+
+
+class FakeCompletion:
+    def __init__(self, text="answer", finish_reason="stop"):
+        self.choices = [FakeChoice(text, finish_reason)]
+
+
+class FakeIncompleteDetails:
+    def __init__(self, reason):
+        self.reason = reason
+
+
+class FakeResponse:
+    def __init__(self, text="answer", status=None, incomplete_reason=None):
+        self.output_text = text
+        if status is not None:
+            self.status = status
+        if incomplete_reason is not None:
+            self.incomplete_details = FakeIncompleteDetails(incomplete_reason)
+
+
+class FakeResponsesAPI:
+    def __init__(self):
+        self.calls = []
+        self.next_response = FakeResponse()
+    
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.next_response
+
+
+class FakeCompletionsAPI:
+    def __init__(self):
+        self.calls = []
+        self.next_response = FakeCompletion()
+    
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.next_response
+
+
+class FakeChatNamespace:
+    def __init__(self):
+        self.completions = FakeCompletionsAPI()
+
+
+class FakeOpenAIClient:
+    def __init__(self):
+        self.responses = FakeResponsesAPI()
+        self.chat = FakeChatNamespace()
+
+
+@pytest.fixture
+def fake_openai(monkeypatch):
+    client = FakeOpenAIClient()
+    monkeypatch.setattr(helpers, "get_azure_client", lambda: client)
+    return client
+
+
 class TestSizeLimit:
     def test_constant_is_ten_megabytes(self):
         assert SYNC_DOCUMENT_TRANSLATION_MAX_BYTES == 10 * 1024 * 1024
@@ -93,6 +161,92 @@ class TestTranslateDocumentFile:
 
 
 class TestChat:
-    def test_unknown_client_type_raises_value_error(self):
-        with pytest.raises(ValueError):
-            chat("hello", model="some-model", client_type="bogus")
+    def test_completions_path_posts_user_message_and_returns_content(self, fake_openai):
+        fake_openai.chat.completions.next_response = FakeCompletion(text="hi back")
+        result = chat("hello", model="m")
+        assert result == "hi back"
+        call = fake_openai.chat.completions.calls[0]
+        assert call["model"] == "m"
+        assert call["messages"] == [{"role": "user", "content": "hello"}]
+    
+    def test_completions_path_prepends_system_message(self, fake_openai):
+        chat("hello", model="m", system="be terse")
+        messages = fake_openai.chat.completions.calls[0]["messages"]
+        assert messages == [
+            {"role": "system", "content": "be terse"},
+            {"role": "user", "content": "hello"},
+        ]
+    
+    def test_completions_path_maps_max_output_tokens_to_max_tokens(self, fake_openai):
+        chat("hello", model="m", max_output_tokens=128)
+        assert fake_openai.chat.completions.calls[0]["max_tokens"] == 128
+    
+    def test_completions_path_omits_max_tokens_when_unset(self, fake_openai):
+        chat("hello", model="m")
+        assert "max_tokens" not in fake_openai.chat.completions.calls[0]
+    
+    def test_completions_finish_reason_length_raises_truncated(self, fake_openai):
+        fake_openai.chat.completions.next_response = FakeCompletion(finish_reason="length")
+        with pytest.raises(helpers.LLMTruncatedError):
+            chat("hello", model="m")
+    
+    def test_codex_path_posts_input_and_returns_output_text(self, fake_openai):
+        fake_openai.responses.next_response = FakeResponse(text="codex answer")
+        result = chat("hello", model="m", codex=True)
+        assert result == "codex answer"
+        call = fake_openai.responses.calls[0]
+        assert call["model"] == "m"
+        assert call["input"] == "hello"
+    
+    def test_codex_path_passes_system_as_instructions(self, fake_openai):
+        chat("hello", model="m", codex=True, system="be terse")
+        assert fake_openai.responses.calls[0]["instructions"] == "be terse"
+    
+    def test_codex_path_passes_max_output_tokens_unchanged(self, fake_openai):
+        chat("hello", model="m", codex=True, max_output_tokens=128)
+        assert fake_openai.responses.calls[0]["max_output_tokens"] == 128
+    
+    def test_codex_status_incomplete_raises_truncated(self, fake_openai):
+        fake_openai.responses.next_response = FakeResponse(status="incomplete", incomplete_reason="max_output_tokens")
+        with pytest.raises(helpers.LLMTruncatedError):
+            chat("hello", model="m", codex=True)
+
+
+class TestChatWith:
+    # chat_with is the public entry point for named models; the registry maps
+    # each name to its (model, codex) tuple. Pin gpt-4.1 (used by proofreader)
+    # and one non-codex entry so the registry cannot silently redirect callers.
+    def test_gpt_41_forwards_to_chat_with_codex_true(self, monkeypatch):
+        captured = {}
+
+        def fake_chat(msg, model, **kwargs):
+            captured["msg"] = msg
+            captured["model"] = model
+            captured.update(kwargs)
+            return "ok"
+
+        monkeypatch.setattr(helpers, "chat", fake_chat)
+        result = helpers.chat_with("gpt-4.1", "hello", system="sys", max_output_tokens=256)
+        assert result == "ok"
+        assert captured["msg"] == "hello"
+        assert captured["model"] == "gpt-4.1"
+        assert captured["codex"] is True
+        assert captured["system"] == "sys"
+        assert captured["max_output_tokens"] == 256
+
+    def test_gpt_mini_forwards_to_chat_with_codex_false(self, monkeypatch):
+        captured = {}
+
+        def fake_chat(msg, model, **kwargs):
+            captured["model"] = model
+            captured.update(kwargs)
+            return "ok"
+
+        monkeypatch.setattr(helpers, "chat", fake_chat)
+        helpers.chat_with("gpt-mini", "hello")
+        assert captured["model"] == "gpt-4.1-mini"
+        assert captured["codex"] is False
+
+    def test_unknown_name_raises_key_error(self):
+        with pytest.raises(KeyError):
+            helpers.chat_with("not-a-model", "hello")
