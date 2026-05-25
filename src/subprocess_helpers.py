@@ -1,9 +1,12 @@
 import gc
+import logging
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+logger = logging.getLogger("doc_tools.subprocess_helpers")
 
 # We run the heavy doc operations (image compression, LLM proofreading) in
 # child Python processes so their RSS is reclaimed by the OS on exit. The
@@ -72,8 +75,12 @@ def release_upload(source):
         mgr = getattr(runtime, "uploaded_file_mgr", None) or getattr(runtime, "_uploaded_file_mgr", None)
         if mgr is not None and hasattr(mgr, "remove_file"):
             mgr.remove_file(ctx.session_id, source.file_id)
-    except Exception:
-        pass
+    except Exception as e:
+        # We poke streamlit private internals (uploaded_file_mgr.remove_file) to
+        # free the upload's bytes ref. A future streamlit release could rename,
+        # move, or change the semantics of any of these; surface it loudly enough
+        # to be investigated rather than silently leak memory.
+        logger.warning("release_upload: failed to remove upload from streamlit cache: %s", e)
 
 
 def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True, extreme_only=False):
