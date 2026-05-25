@@ -93,6 +93,8 @@ def apply_format_spec_bytes(docx_bytes, template_id):
     spec_styles.update(template["character_styles"])
     _apply_styles(doc, spec_styles, summary)
     _apply_page_setup(doc, template["page_setup"], summary)
+    # template["document_defaults"] (default font / size / line spacing) is
+    # reserved for future <w:docDefaults> wiring; intentionally not consumed.
     
     logger.info(
         f"[styler] {template['display_name']}: "
