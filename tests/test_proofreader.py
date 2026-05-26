@@ -251,17 +251,19 @@ class TestRewriteChangeLinesGlobal:
 
 
 class TestProofreadBytes:
-    def test_no_changes_returns_original_document(self, make_docx, monkeypatch):
+    def test_no_changes_returns_original_document(self, make_docx, monkeypatch, seeded_db):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
         data = make_docx(["Hello world.", "Second."])
-        out_bytes, changes_text = proofread_bytes(data, max_iterations=1)
+        out_bytes, changes_text = proofread_bytes(
+            data, workflow_slug="target_only", max_iterations=1, db_path=seeded_db,
+        )
         
         assert read_docx_paragraphs(out_bytes) == ["Hello world.", "Second."]
         assert changes_text == "No changes.\n"
     
-    def test_applies_a_suggested_change(self, make_docx, monkeypatch):
+    def test_applies_a_suggested_change(self, make_docx, monkeypatch, seeded_db):
         response = (
             "CHANGED\n"
             "[1] Hello, world!\n"
@@ -272,48 +274,60 @@ class TestProofreadBytes:
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
         data = make_docx(["Hello world.", "Second."])
-        out_bytes, changes_text = proofread_bytes(data, max_iterations=1)
+        out_bytes, changes_text = proofread_bytes(
+            data, workflow_slug="target_only", max_iterations=1, db_path=seeded_db,
+        )
         
         assert read_docx_paragraphs(out_bytes) == ["Hello, world!", "Second."]
         assert "Hello, world!" in changes_text
     
-    def test_target_only_uses_the_target_only_prompt(self, make_docx, monkeypatch):
+    def test_target_only_uses_the_target_only_prompt(self, make_docx, monkeypatch, seeded_db):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
-        proofread_bytes(make_docx(["text"]), max_iterations=1)
+        proofread_bytes(
+            make_docx(["text"]), workflow_slug="target_only",
+            max_iterations=1, db_path=seeded_db,
+        )
         assert fake.calls[0]["system"] == SYSTEM_PROMPT_TARGET_ONLY
     
-    def test_with_source_uses_the_translation_prompt(self, make_docx, monkeypatch):
+    def test_with_source_uses_the_translation_prompt(self, make_docx, monkeypatch, seeded_db):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
         proofread_bytes(
             make_docx(["text"]),
+            workflow_slug="translation",
             source_bytes=make_docx(["texte"]),
             max_iterations=1,
+            db_path=seeded_db,
         )
         assert fake.calls[0]["system"] == SYSTEM_PROMPT_TRANSLATION
     
-    def test_progress_callback_is_invoked(self, make_docx, monkeypatch):
+    def test_progress_callback_is_invoked(self, make_docx, monkeypatch, seeded_db):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
         progress = []
         proofread_bytes(
             make_docx(["text"]),
+            workflow_slug="target_only",
             max_iterations=1,
             progress_callback=lambda done, total: progress.append((done, total)),
+            db_path=seeded_db,
         )
         assert progress == [(1, 1)]
     
-    def test_oversized_document_is_rejected(self, make_docx, monkeypatch):
+    def test_oversized_document_is_rejected(self, make_docx, monkeypatch, seeded_db):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         monkeypatch.setattr(proofreader, "MAX_ABSOLUTE_CHARS", 5)
         
         with pytest.raises(ValueError):
-            proofread_bytes(make_docx(["this is well over five chars"]), max_iterations=1)
+            proofread_bytes(
+                make_docx(["this is well over five chars"]),
+                workflow_slug="target_only", max_iterations=1, db_path=seeded_db,
+            )
 
 
 class TestProofreadChunk:

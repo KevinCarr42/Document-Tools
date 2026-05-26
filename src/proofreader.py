@@ -1,11 +1,8 @@
 """LLM-driven proofreader for translated .docx documents.
 
 Compares a target .docx against an optional source .docx and rewrites the target
-to be a better translation. Loops the LLM to convergence (text-equality stop).
-
-Usage:
-    python src/proofreader.py path/to/translated.docx --source path/to/original.docx
-    python src/proofreader.py path/to/translated.docx --max-iterations 1
+to be a better translation. The pipeline is data-driven: a workflow (from the
+SQLite store) names an ordered list of steps, each dispatched by `step_kind`.
 """
 
 import argparse
@@ -19,6 +16,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from src.helpers import chat_with
+from src.repositories import PromptRepository, WorkflowRepository
 
 CHUNK_CHAR_BUDGET = 40_000
 SOURCE_CHAR_BUDGET = 60_000
@@ -26,6 +24,8 @@ SOURCE_PAD_PARAGRAPHS = 5
 MAX_ABSOLUTE_CHARS = 5_000_000
 DEFAULT_MAX_ITERATIONS = 3
 MAX_OUTPUT_TOKENS = 16_000
+
+DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "document_tools.db"
 
 _HYPERLINK = qn("w:hyperlink")
 _FLD_SIMPLE = qn("w:fldSimple")
@@ -363,16 +363,79 @@ def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iteratio
     return current, changes_per_iteration
 
 
+def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callback):
+    prompt = prompt_repo.active(step.prompt_name)
+    if prompt is None:
+        raise ValueError(
+            f"prompt {step.prompt_name!r} not found (deleted or never seeded)"
+        )
+    
+    chunks = _chunk_target_paragraphs(state["paragraphs"])
+    total_chunks = len(chunks)
+    
+    for chunk_idx, (global_start, chunk_paragraphs) in enumerate(chunks):
+        chunk_end = global_start + len(chunk_paragraphs)
+        source_slice = _slice_source_for_chunk(
+            state["source_paragraphs"], global_start, chunk_end,
+            len(state["paragraphs"]),
+        )
+        updated_chunk, chunk_changes_per_iter = _proofread_chunk(
+            chunk_paragraphs, source_slice, prompt.body, max_iterations,
+        )
+        for k, new_text in enumerate(updated_chunk):
+            state["paragraphs"][global_start + k] = new_text
+        
+        for iter_idx, changes in enumerate(chunk_changes_per_iter, start=1):
+            global_changes = _rewrite_change_lines_global(changes, global_start)
+            if total_chunks == 1:
+                header = f"{step.prompt_name} - Iteration {iter_idx}"
+            else:
+                header = (
+                    f"{step.prompt_name} - Chunk {chunk_idx + 1}/{total_chunks}, "
+                    f"Iteration {iter_idx}"
+                )
+            state["iteration_blocks"].append((header, global_changes))
+        
+        if progress_callback is not None:
+            progress_callback(chunk_idx + 1, total_chunks)
+
+
+def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_callback):
+    # Placeholder for the lexical-constraints scanner (ROADMAP §a). It will
+    # consult the glossary table and rewrite preferential terms in-place.
+    return
+
+
+STEP_HANDLERS = {
+    "prompt": _handle_prompt_step,
+    "lexical": _handle_lexical_step,
+}
+
+
 def proofread_bytes(
         target_bytes,
+        workflow_slug,
         source_bytes=None,
         max_iterations=DEFAULT_MAX_ITERATIONS,
         progress_callback=None,
+        db_path=None,
 ):
-    """Proofread target_bytes against optional source_bytes.
+    """Proofread target_bytes through the named workflow.
 
     Returns (corrected_docx_bytes, changes_text).
     """
+    db_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    workflow_repo = WorkflowRepository(str(db_path))
+    prompt_repo = PromptRepository(str(db_path))
+    
+    workflow = workflow_repo.get(workflow_slug)
+    if workflow is None or workflow.deleted_at is not None:
+        raise ValueError(f"workflow {workflow_slug!r} not found")
+    if workflow.requires_source and source_bytes is None:
+        raise ValueError(
+            f"workflow {workflow_slug!r} requires a source document"
+        )
+    
     target_paragraphs = read_docx_paragraphs(target_bytes)
     source_paragraphs = read_docx_paragraphs(source_bytes) if source_bytes else None
     
@@ -383,46 +446,33 @@ def proofread_bytes(
             f"limit {MAX_ABSOLUTE_CHARS:,})."
         )
     
-    system_prompt = (
-        SYSTEM_PROMPT_TRANSLATION if source_paragraphs is not None else SYSTEM_PROMPT_TARGET_ONLY
-    )
+    steps = workflow_repo.steps(workflow.id)
+    if not steps:
+        raise ValueError(f"workflow {workflow_slug!r} has no steps")
     
-    chunks = _chunk_target_paragraphs(target_paragraphs)
-    total_chunks = len(chunks)
-    current = list(target_paragraphs)
-    iteration_blocks = []
+    state = {
+        "paragraphs": list(target_paragraphs),
+        "source_paragraphs": source_paragraphs,
+        "iteration_blocks": [],
+    }
     
-    for chunk_idx, (global_start, chunk_paragraphs) in enumerate(chunks):
-        chunk_end = global_start + len(chunk_paragraphs)
-        source_slice = _slice_source_for_chunk(
-            source_paragraphs, global_start, chunk_end, len(target_paragraphs)
-        )
-        updated_chunk, chunk_changes_per_iter = _proofread_chunk(
-            chunk_paragraphs, source_slice, system_prompt, max_iterations
-        )
-        for k, new_text in enumerate(updated_chunk):
-            current[global_start + k] = new_text
-        
-        for iter_idx, changes in enumerate(chunk_changes_per_iter, start=1):
-            global_changes = _rewrite_change_lines_global(changes, global_start)
-            if total_chunks == 1:
-                header = f"Iteration {iter_idx}"
-            else:
-                header = f"Chunk {chunk_idx + 1}/{total_chunks}, Iteration {iter_idx}"
-            iteration_blocks.append((header, global_changes))
-        
-        if progress_callback is not None:
-            progress_callback(chunk_idx + 1, total_chunks)
+    for step in steps:
+        handler = STEP_HANDLERS.get(step.step_kind)
+        if handler is None:
+            raise ValueError(f"unknown step_kind {step.step_kind!r}")
+        handler(state, step, prompt_repo, max_iterations, progress_callback)
     
     output_buffer = io.BytesIO()
-    warnings = apply_corrections(target_bytes, current, output_buffer)
+    warnings = apply_corrections(target_bytes, state["paragraphs"], output_buffer)
     output_buffer.seek(0)
     
-    changes_text = _render_changes_text(iteration_blocks, warnings)
+    changes_text = _render_changes_text(state["iteration_blocks"], warnings)
     return output_buffer.getvalue(), changes_text
 
 
-def proofread(target_path, source_path=None, max_iterations=DEFAULT_MAX_ITERATIONS, output_dir=None):
+def proofread(target_path, workflow_slug, source_path=None,
+              max_iterations=DEFAULT_MAX_ITERATIONS, output_dir=None,
+              db_path=None):
     """File-based entrypoint. Writes <stem>_proofread.docx and <stem>_changes.txt."""
     target_path = Path(target_path)
     if not target_path.exists():
@@ -443,8 +493,10 @@ def proofread(target_path, source_path=None, max_iterations=DEFAULT_MAX_ITERATIO
     
     out_docx_bytes, changes_text = proofread_bytes(
         target_bytes=target_bytes,
+        workflow_slug=workflow_slug,
         source_bytes=source_bytes,
         max_iterations=max_iterations,
+        db_path=db_path,
     )
     
     output_dir = Path(output_dir) if output_dir is not None else target_path.parent
@@ -461,8 +513,13 @@ def proofread(target_path, source_path=None, max_iterations=DEFAULT_MAX_ITERATIO
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Proofread a translated .docx against an optional source.")
-    parser.add_argument("target", help="Path to the translated .docx to proofread.")
+    parser = argparse.ArgumentParser(description="Proofread a .docx through a workflow.")
+    parser.add_argument("target", help="Path to the .docx to proofread.")
+    parser.add_argument(
+        "--workflow", default=None,
+        help="Workflow slug (e.g. translation, target_only). "
+             "If omitted, picks based on whether --source was provided.",
+    )
     parser.add_argument("--source", default=None, help="Path to the original .docx (optional).")
     parser.add_argument(
         "--max-iterations",
@@ -471,14 +528,21 @@ def main():
         help=f"Maximum LLM passes before stopping (default: {DEFAULT_MAX_ITERATIONS}).",
     )
     parser.add_argument("--output-dir", default=None, help="Where to write outputs (defaults to target's directory).")
+    parser.add_argument("--db-path", default=None, help="Override path to document_tools.db.")
     args = parser.parse_args()
+    
+    workflow_slug = args.workflow
+    if workflow_slug is None:
+        workflow_slug = "translation" if args.source else "target_only"
     
     try:
         proofread(
             target_path=args.target,
+            workflow_slug=workflow_slug,
             source_path=args.source,
             max_iterations=args.max_iterations,
             output_dir=args.output_dir,
+            db_path=args.db_path,
         )
     except (FileNotFoundError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)

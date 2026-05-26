@@ -10,10 +10,12 @@ def main():
     configure_logging()
     parser = argparse.ArgumentParser()
     parser.add_argument("target")
+    parser.add_argument("--workflow-slug", required=True)
     parser.add_argument("--source", default=None)
     parser.add_argument("--max-iterations", type=int, default=3)
     parser.add_argument("--docx-out", required=True)
     parser.add_argument("--changes-out", required=True)
+    parser.add_argument("--db-path", default=None)
     args = parser.parse_args()
     
     target_bytes = Path(args.target).read_bytes()
@@ -24,9 +26,11 @@ def main():
     
     docx_bytes, changes_text = proofread_bytes(
         target_bytes=target_bytes,
+        workflow_slug=args.workflow_slug,
         source_bytes=source_bytes,
         max_iterations=args.max_iterations,
         progress_callback=on_progress,
+        db_path=args.db_path,
     )
     
     Path(args.docx_out).write_bytes(docx_bytes)

@@ -5,6 +5,34 @@ import pytest
 from docx import Document
 from PIL import Image
 
+from src.proofreader import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION
+from src.repositories import PromptRepository, WorkflowRepository
+
+
+@pytest.fixture
+def seeded_db(tmp_path):
+    # A throwaway SQLite file with the two locked workflows + their default
+    # prompts wired up. Lets proofreader tests exercise the workflow-driven
+    # path without touching the real data/document_tools.db.
+    db_path = tmp_path / "test.db"
+    prompts = PromptRepository(str(db_path))
+    prompts.save_version("translation_default", SYSTEM_PROMPT_TRANSLATION, author="test")
+    prompts.save_version("target_only_default", SYSTEM_PROMPT_TARGET_ONLY, author="test")
+    workflows = WorkflowRepository(str(db_path))
+    tx = workflows.create(
+        "translation", "Translation review",
+        requires_source=True, locked=True,
+    )
+    workflows.add_step(tx.id, 100, "prompt", prompt_name="translation_default")
+    workflows.add_step(tx.id, 9999, "lexical", locked_order=True)
+    tg = workflows.create(
+        "target_only", "Target-only review",
+        requires_source=False, locked=True,
+    )
+    workflows.add_step(tg.id, 100, "prompt", prompt_name="target_only_default")
+    workflows.add_step(tg.id, 9999, "lexical", locked_order=True)
+    return str(db_path)
+
 
 # Dict that also supports attribute access, mimicking st.session_state closely
 # enough for i18n / tab_guard (which use both `state["k"]` and `state.k`).

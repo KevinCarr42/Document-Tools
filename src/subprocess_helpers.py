@@ -118,7 +118,7 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
         return out
 
 
-def run_proofread(target_source, source_source=None, target_filename="document.docx", max_iterations=3, progress_callback=None):
+def run_proofread(target_source, workflow_slug, source_source=None, target_filename="document.docx", max_iterations=3, progress_callback=None):
     with tempfile.TemporaryDirectory(prefix="proofread_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / target_filename
@@ -136,6 +136,7 @@ def run_proofread(target_source, source_source=None, target_filename="document.d
         cmd = [
             _python(), "-m", "src.proofread_cli",
             str(in_path),
+            "--workflow-slug", workflow_slug,
             "--max-iterations", str(max_iterations),
             "--docx-out", str(docx_out),
             "--changes-out", str(changes_out),

@@ -4,13 +4,14 @@ import streamlit as st
 
 from src.i18n import t
 from src.page_state import PageState
-from src.proofreader import DEFAULT_MAX_ITERATIONS
+from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS
+from src.repositories import WorkflowRepository
 from src.subprocess_helpers import run_proofread
 from src.utils import mb
 
 
-def _dedupe_key(target, source):
-    parts = [target.file_id]
+def _dedupe_key(workflow_slug, target, source):
+    parts = [workflow_slug, target.file_id]
     if source is not None:
         parts.append(source.file_id)
     return "|".join(parts)
@@ -18,16 +19,42 @@ def _dedupe_key(target, source):
 
 st.caption(t("proofread.caption"))
 
+workflow_repo = WorkflowRepository(str(DEFAULT_DB_PATH))
+workflows = workflow_repo.list_active()
+
+if not workflows:
+    st.warning(t("proofread.no_workflows"))
+    st.stop()
+
+workflow_slugs = [wf.slug for wf in workflows]
+workflow_labels = {wf.slug: wf.name for wf in workflows}
+default_slug = st.session_state.get("proofread_workflow_slug", workflow_slugs[0])
+if default_slug not in workflow_slugs:
+    default_slug = workflow_slugs[0]
+
+selected_slug = st.selectbox(
+    t("proofread.workflow_label"),
+    options=workflow_slugs,
+    index=workflow_slugs.index(default_slug),
+    format_func=lambda s: workflow_labels[s],
+    key="proofread_workflow_slug",
+)
+selected_workflow = next(wf for wf in workflows if wf.slug == selected_slug)
+if selected_workflow.description:
+    st.caption(selected_workflow.description)
+
 target = st.file_uploader(
     t("proofread.uploader_target"),
     type=["docx"],
     key="proofread_target_uploader",
 )
-source = st.file_uploader(
-    t("proofread.uploader_source"),
-    type=["docx"],
-    key="proofread_source_uploader",
-)
+source = None
+if selected_workflow.requires_source:
+    source = st.file_uploader(
+        t("proofread.uploader_source"),
+        type=["docx"],
+        key="proofread_source_uploader",
+    )
 
 max_iterations = st.number_input(
     t("proofread.max_iterations_label"),
@@ -41,29 +68,34 @@ page_state = PageState("proofread")
 page_state.init()
 
 if target is not None:
-    current_key = _dedupe_key(target, source)
-    
+    current_key = _dedupe_key(selected_slug, target, source)
+
     result = st.session_state.proofread_result
     if result is not None and result.get("dedupe_key") != current_key:
         st.session_state.proofread_result = None
         result = None
-    
+
     st.write(f"**{target.name}** — {mb(target.size)}")
     if source is not None:
         st.write(f"**{source.name}** — {mb(source.size)}")
-    
-    if result is None and st.button(t("proofread.button"), type="primary"):
+
+    source_missing = selected_workflow.requires_source and source is None
+    if source_missing:
+        st.info(t("proofread.source_required"))
+
+    if result is None and not source_missing and st.button(t("proofread.button"), type="primary"):
         progress = st.progress(0.0, text=t("proofread.spinner"))
-        
-        
+
+
         def _on_chunk(done, total):
             progress.progress(done / total, text=t("proofread.progress", done=done, total=total))
-        
-        
+
+
         with st.spinner(t("proofread.spinner")):
             try:
                 docx_bytes, changes_text = run_proofread(
                     target_source=target,
+                    workflow_slug=selected_slug,
                     source_source=source,
                     target_filename=target.name,
                     max_iterations=int(max_iterations),
@@ -82,7 +114,7 @@ if target is not None:
                 docx_bytes = None
                 changes_text = None
         progress.empty()
-        
+
         if docx_bytes is not None:
             stem = Path(target.name).stem
             st.session_state.proofread_result = {
@@ -103,7 +135,7 @@ if st.session_state.proofread_result is not None:
         st.warning(t("proofread.skipped_warnings"))
     elif result["changes_text"].strip() == "No changes.":
         st.info(t("proofread.no_changes"))
-    
+
     st.download_button(
         label=t("proofread.download_docx", filename=result["docx_name"]),
         data=result["docx_bytes"],
