@@ -6,6 +6,7 @@ from src.repositories import (
     OrderCollisionError, PromptRepository, VALID_STEP_KINDS, WorkflowRepository,
 )
 from src.views import back_to_settings
+from src.styles import _SETTINGS_VIEWS_CSS
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
@@ -132,17 +133,22 @@ def _render_steps(workflow_repo, workflow, prompt_names):
 
 
 def render():
+    st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
+    
     prompt_repo = PromptRepository(DB_PATH)
     workflow_repo = WorkflowRepository(DB_PATH)
     
-    if st.button(
-            t("settings.breadcrumb_home"),
-            icon=":material/arrow_back:",
-            key="back_workflows",
-            type="tertiary",
-    ):
-        back_to_settings()
-    st.markdown(f"## {t('settings.workflows')}")
+    col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
+    with col1:
+        if st.button(
+                t("settings.breadcrumb_home"),
+                icon=":material/arrow_back:",
+                key="back_workflows",
+                type="tertiary",
+        ):
+            back_to_settings()
+    with col2:
+        st.markdown(f"## {t('settings.workflows')}")
     
     st.divider()
     

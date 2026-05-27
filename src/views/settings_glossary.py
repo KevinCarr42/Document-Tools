@@ -8,16 +8,10 @@ from src.repositories import (
     TableVariableRepository, TechnicalTermRepository,
 )
 from src.views import back_to_settings
+from src.styles import _SETTINGS_VIEWS_CSS
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
-_LOCAL_CSS = """
-<style>
-  [data-testid="stMainBlockContainer"] {
-    padding-top: 2rem !important;
-  }
-</style>
-"""
 
 # Per-category config: which repository, which editable columns (in display
 # order — en_term and fr_term go first so they stay pinned), and how to label
@@ -204,22 +198,15 @@ def _confirm_save(category, before, after, pending_deletes):
 
 
 def _render_category(category):
-    st.markdown(_LOCAL_CSS, unsafe_allow_html=True)
-    
     repo = CATEGORY_REPOS[category](DB_PATH)
     columns = _columns_for(category)
     
-    col_query, col_limit, col_save = st.columns([4, 1, 1], vertical_alignment="bottom")
+    col_query, col_save = st.columns([5, 1], vertical_alignment="bottom")
     query = col_query.text_input(
         t("settings.glossary.search"), key=f"q_{category}",
     )
-    limit = col_limit.number_input(
-        t("settings.glossary.limit"),
-        min_value=10, max_value=10000, value=100, step=10,
-        key=f"limit_{category}",
-    )
     
-    entries = repo.search(query=query or None, limit=int(limit))
+    entries = repo.search(query=query or None)
     total = repo.count()
     st.caption(
         t("settings.glossary.showing", shown=len(entries), total=total)
@@ -233,15 +220,16 @@ def _render_category(category):
     df = _entries_to_df(entries, columns)
     snapshot_key = f"glossary_snapshot_{category}"
     snapshot_key_key = f"glossary_snapshot_key_{category}"
-    filter_key = (query, limit)
+    filter_key = query
     if snapshot_key not in st.session_state or st.session_state.get(snapshot_key_key) != filter_key:
         st.session_state[snapshot_key] = df.copy()
         st.session_state[snapshot_key_key] = filter_key
     
     edited = st.data_editor(
         df,
-        height="content",
+        height="auto",
         num_rows="dynamic",
+        row_height=24,
         use_container_width=True,
         column_order=columns,
         column_config=_column_config(category),
@@ -267,14 +255,19 @@ def _render_category(category):
 
 
 def render():
-    if st.button(
-            t("settings.breadcrumb_home"),
-            icon=":material/arrow_back:",
-            key="back_glossary",
-            type="tertiary",
-    ):
-        back_to_settings()
-    st.markdown(f"## {t('settings.lexical_constraints')}")
+    st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
+    
+    col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
+    with col1:
+        if st.button(
+                t("settings.breadcrumb_home"),
+                icon=":material/arrow_back:",
+                key="back_glossary",
+                type="tertiary",
+        ):
+            back_to_settings()
+    with col2:
+        st.markdown(f"## {t('settings.lexical_constraints')}")
     
     tabs = st.tabs([
         t("settings.glossary.tab.acronym"),

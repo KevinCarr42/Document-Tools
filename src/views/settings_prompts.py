@@ -4,6 +4,7 @@ from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import PromptRepository
 from src.views import back_to_settings
+from src.styles import _SETTINGS_VIEWS_CSS
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
@@ -34,16 +35,23 @@ def _confirm_delete_prompt(name):
 
 
 def render():
-    prompt_repo = PromptRepository(DB_PATH)
-    if st.button(
-            t("settings.breadcrumb_home"),
-            icon=":material/arrow_back:",
-            key="back_prompts",
-            type="tertiary",
-    ):
-        back_to_settings()
+    st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
     
-    st.markdown(f"## {t('settings.proofreader_prompts')}")
+    prompt_repo = PromptRepository(DB_PATH)
+    
+    col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
+    with col1:
+        if st.button(
+                t("settings.breadcrumb_home"),
+                icon=":material/arrow_back:",
+                key="back_prompts",
+                type="tertiary",
+        ):
+            back_to_settings()
+    with col2:
+        st.markdown(f"## {t('settings.proofreader_prompts')}")
+    
+    st.divider()
     
     active_names = prompt_repo.list_active_names()
     if not active_names:

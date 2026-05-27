@@ -412,14 +412,16 @@ class _TermRepoBase:
         rows = self._conn.execute(sql).fetchall()
         return [self._ROW_TYPE(*r) for r in rows]
     
-    def search(self, query=None, limit=200):
+    def search(self, query=None, limit=None):
         sql = f"SELECT {self._SELECT_COLS} FROM {self._TABLE}"
         params = []
         if query:
             sql += " WHERE en_term LIKE ? OR fr_term LIKE ?"
             params.extend([f"%{query}%", f"%{query}%"])
-        sql += " ORDER BY en_term LIMIT ?"
-        params.append(limit)
+        sql += " ORDER BY en_term"
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(limit)
         rows = self._conn.execute(sql, params).fetchall()
         return [self._ROW_TYPE(*r) for r in rows]
     

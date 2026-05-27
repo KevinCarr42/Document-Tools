@@ -73,6 +73,16 @@ _GLOBAL_CSS = """
 </style>
 """
 
+# tighter padding for the wider settings views
+_SETTINGS_VIEWS_CSS = """
+<style>
+  [data-testid="stMainBlockContainer"] {
+    padding-top: 1rem !important;
+    padding-bottom: 2rem !important;
+  }
+</style>
+"""
+
 
 def _build_theme_css(palette):
     return f"""
