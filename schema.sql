@@ -34,21 +34,57 @@ CREATE TABLE IF NOT EXISTS workflow_steps (
 
 CREATE INDEX IF NOT EXISTS idx_workflow_steps_workflow ON workflow_steps (workflow_id, order_index);
 
-CREATE TABLE IF NOT EXISTS glossary (
+-- Per-category source tables. Each mirrors a sheet from the original CSAS
+-- terms spreadsheet; columns reflect only the fields that category actually
+-- carries, so there are no "this field doesn't apply" nulls.
+
+CREATE TABLE IF NOT EXISTS acronyms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    category TEXT NOT NULL,
     en_term TEXT NOT NULL,
-    en_lemma TEXT NOT NULL,
     fr_term TEXT NOT NULL,
-    fr_lemma TEXT NOT NULL,
+    detail_en TEXT,
+    detail_fr TEXT,
+    comments TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS technical_terms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    en_term TEXT NOT NULL,
+    fr_term TEXT NOT NULL,
     alternate TEXT,
     french_to_avoid TEXT,
-    scientific_name TEXT,
     context TEXT,
     comments TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_glossary_en_lemma ON glossary (en_lemma, category);
+CREATE TABLE IF NOT EXISTS place_names (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    en_term TEXT NOT NULL,
+    fr_term TEXT NOT NULL,
+    french_to_avoid TEXT,
+    context TEXT,
+    guidance_type TEXT,
+    link TEXT,
+    comments TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
-CREATE INDEX IF NOT EXISTS idx_glossary_fr_lemma ON glossary (fr_lemma, category);
+CREATE TABLE IF NOT EXISTS species_names (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    en_term TEXT NOT NULL,
+    fr_term TEXT NOT NULL,
+    scientific_name TEXT,
+    french_to_avoid TEXT,
+    comments TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS table_variables (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    en_term TEXT NOT NULL,
+    fr_term TEXT NOT NULL,
+    comments TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

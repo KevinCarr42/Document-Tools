@@ -1,0 +1,107 @@
+import streamlit as st
+
+from src.i18n import t
+from src.proofreader import DEFAULT_DB_PATH
+from src.repositories import PromptRepository
+from src.views import back_to_settings
+
+DB_PATH = str(DEFAULT_DB_PATH)
+
+
+# sqlite3 connections are bound to the thread that opened them. Streamlit
+# reruns a script in whichever thread the runtime gives us, so the repos
+# must be created inside render() (not at module load) to stay on the
+# current run's thread.
+@st.dialog(" ")
+def _confirm_delete_prompt(name):
+    prompt_repo = PromptRepository(DB_PATH)
+    st.warning(t("settings.prompts.delete_confirm_body", name=name))
+    cols = st.columns(2)
+    if cols[0].button(
+            t("settings.prompts.confirm_delete"),
+            type="primary",
+            key=f"confirm_delete_prompt__{name}",
+            use_container_width=True,
+    ):
+        prompt_repo.soft_delete(name)
+        st.rerun()
+    if cols[1].button(
+            t("common.cancel"),
+            key=f"cancel_delete_prompt__{name}",
+            use_container_width=True,
+    ):
+        st.rerun()
+
+
+def render():
+    prompt_repo = PromptRepository(DB_PATH)
+    if st.button(
+            t("settings.breadcrumb_home"),
+            icon=":material/arrow_back:",
+            key="back_prompts",
+            type="tertiary",
+    ):
+        back_to_settings()
+    
+    st.markdown(f"## {t('settings.proofreader_prompts')}")
+    
+    active_names = prompt_repo.list_active_names()
+    if not active_names:
+        st.info(t("settings.prompts.empty"))
+    
+    for name, latest_version in active_names:
+        with st.expander(f"{name}  (v{latest_version})"):
+            active = prompt_repo.active(name)
+            body = st.text_area(
+                t("settings.prompts.body"),
+                value=active.body,
+                height=300,
+                key=f"prompt_body__{name}",
+            )
+            
+            _spacer, col_save, col_delete = st.columns([5, 1, 1])
+            if col_save.button(
+                    t("settings.prompts.save_new_version"),
+                    key=f"save_prompt__{name}",
+                    use_container_width=True,
+                    type="primary",
+            ):
+                if body.strip() and body != active.body:
+                    new_v = prompt_repo.save_version(name, body, author="user")
+                    st.success(t("settings.prompts.saved_version", version=new_v))
+                    st.rerun()
+                else:
+                    st.warning(t("settings.prompts.no_changes"))
+            if col_delete.button(
+                    t("settings.prompts.delete"),
+                    key=f"delete_prompt__{name}",
+                    use_container_width=True,
+            ):
+                _confirm_delete_prompt(name)
+            
+            history = prompt_repo.list_versions(name)
+            if len(history) > 1:
+                st.caption(t("settings.prompts.history"))
+                for version in history:
+                    deleted_marker = " (deleted)" if version.deleted_at else ""
+                    st.text(
+                        f"  v{version.version} — {version.created_at} — "
+                        f"{version.author or '?'}{deleted_marker}"
+                    )
+    
+    st.markdown(f"#### {t('settings.prompts.add_new')}")
+    with st.form("add_prompt_form", clear_on_submit=True):
+        new_name = st.text_input(t("settings.prompts.new_name"))
+        new_body = st.text_area(t("settings.prompts.body"), height=200)
+        submitted = st.form_submit_button(t("settings.prompts.create"), type="primary")
+        if submitted:
+            if not new_name.strip():
+                st.warning(t("settings.prompts.name_required"))
+            elif not new_body.strip():
+                st.warning(t("settings.prompts.body_required"))
+            elif prompt_repo.active(new_name) is not None:
+                st.warning(t("settings.prompts.name_exists"))
+            else:
+                prompt_repo.save_version(new_name.strip(), new_body, author="user")
+                st.success(t("settings.prompts.created", name=new_name.strip()))
+                st.rerun()

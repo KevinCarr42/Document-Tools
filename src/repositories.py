@@ -2,8 +2,6 @@ import sqlite3
 from collections import namedtuple
 from pathlib import Path
 
-from src.nlp import lemma
-
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schema.sql"
 
 # Cascade pivot: collisions at order < PIVOT push displaced rows up (+1),
@@ -34,10 +32,28 @@ WorkflowStep = namedtuple("WorkflowStep", [
     "locked_order",
 ])
 
-GlossaryEntry = namedtuple("GlossaryEntry", [
-    "id", "category", "en_term", "en_lemma", "fr_term", "fr_lemma",
-    "alternate", "french_to_avoid", "scientific_name",
+Acronym = namedtuple("Acronym", [
+    "id", "en_term", "fr_term", "detail_en", "detail_fr", "comments",
+    "created_at",
+])
+
+TechnicalTerm = namedtuple("TechnicalTerm", [
+    "id", "en_term", "fr_term", "alternate", "french_to_avoid",
     "context", "comments", "created_at",
+])
+
+PlaceName = namedtuple("PlaceName", [
+    "id", "en_term", "fr_term", "french_to_avoid", "context",
+    "guidance_type", "link", "comments", "created_at",
+])
+
+SpeciesName = namedtuple("SpeciesName", [
+    "id", "en_term", "fr_term", "scientific_name", "french_to_avoid",
+    "comments", "created_at",
+])
+
+TableVariable = namedtuple("TableVariable", [
+    "id", "en_term", "fr_term", "comments", "created_at",
 ])
 
 
@@ -67,31 +83,48 @@ def _migrate(conn):
     # v1 -> v2: prompts had (step, name, version); merge step+name into name.
     if prompts_cols and "step" in prompts_cols:
         cursor.executescript("""
-                             CREATE TABLE prompts_new (
-                                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                 name TEXT NOT NULL,
-                                 version INTEGER NOT NULL,
-                                 body TEXT NOT NULL,
-                                 author TEXT,
-                                 deleted_at TIMESTAMP,
-                                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                                 UNIQUE (name, version)
-                             );
-                             INSERT INTO
-                                 prompts_new (id, name, version, body, author, created_at)
-                             SELECT id, step || '_' || name, version, body, author, created_at
-                             FROM prompts;
-                             DROP TABLE prompts;
-                             ALTER TABLE prompts_new RENAME TO prompts;
-                             """)
+             CREATE TABLE prompts_new (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT NOT NULL,
+                 version INTEGER NOT NULL,
+                 body TEXT NOT NULL,
+                 author TEXT,
+                 deleted_at TIMESTAMP,
+                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 UNIQUE (name, version)
+             );
+             INSERT INTO
+                 prompts_new (id, name, version, body, author, created_at)
+             SELECT id, step || '_' || name, version, body, author, created_at
+             FROM prompts;
+             DROP TABLE prompts;
+             ALTER TABLE prompts_new RENAME TO prompts;
+        """)
         conn.commit()
     
-    # Some older versions may have created prompts without deleted_at.
     prompts_cols = _table_columns(conn, "prompts")
     if prompts_cols and "deleted_at" not in prompts_cols:
         cursor.execute("ALTER TABLE prompts ADD COLUMN deleted_at TIMESTAMP")
         conn.commit()
+    
+    # v2 -> v3: replace the single `glossary` table with per-category source
+    # tables + a derived lemma table. Data is fully reproducible from the
+    # source files in data/lexical_constraints/, so we drop the old table
+    # rather than migrating rows; user re-runs the import script after.
+    glossary_cols = _table_columns(conn, "glossary")
+    if glossary_cols and "category" in glossary_cols:
+        cursor.execute("DROP TABLE glossary")
+        conn.commit()
+    
+    # v3 -> v4: drop the derived glossary_lemmas index. Lemmatisation
+    # moved to inline computation inside the future lexical step; the
+    # persisted table is no longer maintained.
+    if _table_columns(conn, "glossary_lemmas"):
+        cursor.execute("DROP TABLE glossary_lemmas")
+        conn.commit()
 
+
+# ---- Prompts / Workflows (unchanged below) ----
 
 class PromptRepository:
     _COLS = "id, name, version, body, author, deleted_at, created_at"
@@ -100,7 +133,6 @@ class PromptRepository:
         self._conn = _connect(db_path)
     
     def active(self, name):
-        # Latest non-deleted version of `name`, or None.
         row = self._conn.execute(
             f"SELECT {self._COLS} FROM prompts "
             "WHERE name = ? AND deleted_at IS NULL "
@@ -110,8 +142,6 @@ class PromptRepository:
         return Prompt(*row) if row else None
     
     def save_version(self, name, body, author):
-        # Next version is max(version) + 1 regardless of deletion state, so a
-        # restored prompt keeps a monotonic version sequence.
         row = self._conn.execute(
             "SELECT MAX(version) FROM prompts WHERE name = ?", (name,),
         ).fetchone()
@@ -132,8 +162,6 @@ class PromptRepository:
         return [Prompt(*r) for r in rows]
     
     def list_active_names(self):
-        # Names with at least one non-deleted version, sorted alphabetically,
-        # paired with their latest version number.
         rows = self._conn.execute(
             "SELECT name, MAX(version) FROM prompts "
             "WHERE deleted_at IS NULL "
@@ -167,8 +195,6 @@ class WorkflowRepository:
     
     def __init__(self, db_path):
         self._conn = _connect(db_path)
-    
-    # ---- workflows ----
     
     def list_active(self):
         rows = self._conn.execute(
@@ -237,8 +263,6 @@ class WorkflowRepository:
         )
         self._conn.commit()
     
-    # ---- workflow steps ----
-    
     def steps(self, workflow_id):
         rows = self._conn.execute(
             f"SELECT {self._STEP_COLS} FROM workflow_steps "
@@ -255,8 +279,6 @@ class WorkflowRepository:
         return WorkflowStep(*row) if row else None
     
     def used_orders(self, workflow_id):
-        # Returns [(order_index, locked_order), ...] for the workflow's steps,
-        # ordered ascending. Useful for the UI's "in use" hint.
         rows = self._conn.execute(
             "SELECT order_index, locked_order FROM workflow_steps "
             "WHERE workflow_id = ? ORDER BY order_index",
@@ -307,9 +329,6 @@ class WorkflowRepository:
         self._conn.commit()
     
     def _make_room(self, workflow_id, target_order, exclude_step_id):
-        # If the target slot is occupied by a non-locked step, cascade
-        # consecutive occupants in the pivot-derived direction. Raise if a
-        # locked occupant or the [1, 9999] boundary blocks the cascade.
         if not ORDER_MIN <= target_order <= ORDER_MAX:
             raise OrderCollisionError(
                 f"order_index {target_order} outside {ORDER_MIN}..{ORDER_MAX}"
@@ -341,9 +360,6 @@ class WorkflowRepository:
         
         if not chain_orders:
             return
-        # SQLite enforces UNIQUE per row inside an UPDATE, so a single
-        # arithmetic statement over the chain would collide mid-walk. Shift
-        # rows individually, starting from the farthest end of the chain.
         for old_order in reversed(chain_orders):
             self._conn.execute(
                 "UPDATE workflow_steps SET order_index = ? "
@@ -365,163 +381,272 @@ def _validate_step(step_kind, prompt_name, order_index):
         )
 
 
-class GlossaryRepository:
-    _COLS = (
-        "id, category, en_term, en_lemma, fr_term, fr_lemma, "
-        "alternate, french_to_avoid, scientific_name, "
-        "context, comments, created_at"
-    )
+# ---- Glossary source tables ----
+
+class _TermRepoBase:
+    # Subclasses set: _TABLE, _CATEGORY, _ROW_TYPE, _SELECT_COLS.
+    _TABLE = None
+    _CATEGORY = None
+    _ROW_TYPE = None
+    _SELECT_COLS = None
     
     def __init__(self, db_path):
         self._conn = _connect(db_path)
     
-    def add(self, category, en_term, fr_term,
-            alternate=None, french_to_avoid=None, scientific_name=None,
-            context=None, comments=None):
-        en_lemma = lemma(en_term, "en", category=category)
-        fr_lemma = lemma(fr_term, "fr", category=category)
+    def delete(self, entry_id):
+        self._conn.execute(f"DELETE FROM {self._TABLE} WHERE id = ?", (entry_id,))
+        self._conn.commit()
+    
+    def count(self):
+        row = self._conn.execute(f"SELECT COUNT(*) FROM {self._TABLE}").fetchone()
+        return row[0]
+    
+    def wipe(self):
+        self._conn.execute(f"DELETE FROM {self._TABLE}")
+        self._conn.commit()
+    
+    def entries(self, limit=None):
+        sql = f"SELECT {self._SELECT_COLS} FROM {self._TABLE} ORDER BY en_term"
+        if limit is not None:
+            sql += f" LIMIT {int(limit)}"
+        rows = self._conn.execute(sql).fetchall()
+        return [self._ROW_TYPE(*r) for r in rows]
+    
+    def search(self, query=None, limit=200):
+        sql = f"SELECT {self._SELECT_COLS} FROM {self._TABLE}"
+        params = []
+        if query:
+            sql += " WHERE en_term LIKE ? OR fr_term LIKE ?"
+            params.extend([f"%{query}%", f"%{query}%"])
+        sql += " ORDER BY en_term LIMIT ?"
+        params.append(limit)
+        rows = self._conn.execute(sql, params).fetchall()
+        return [self._ROW_TYPE(*r) for r in rows]
+    
+    def get(self, entry_id):
+        row = self._conn.execute(
+            f"SELECT {self._SELECT_COLS} FROM {self._TABLE} WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+        return self._ROW_TYPE(*row) if row else None
+
+
+class AcronymRepository(_TermRepoBase):
+    _TABLE = "acronyms"
+    _CATEGORY = "acronym"
+    _ROW_TYPE = Acronym
+    _SELECT_COLS = "id, en_term, fr_term, detail_en, detail_fr, comments, created_at"
+    
+    def add(self, en_term, fr_term, detail_en=None, detail_fr=None, comments=None):
+        cur = self._conn.cursor()
+        cur.execute(
+            "INSERT INTO acronyms (en_term, fr_term, detail_en, detail_fr, comments) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (en_term, fr_term, detail_en, detail_fr, comments),
+        )
+        source_id = cur.lastrowid
+        self._conn.commit()
+        return source_id
+    
+    def update(self, entry_id, en_term, fr_term,
+               detail_en=None, detail_fr=None, comments=None):
         self._conn.execute(
-            "INSERT INTO glossary (category, en_term, en_lemma, fr_term, fr_lemma, "
-            "alternate, french_to_avoid, scientific_name, context, comments) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (category, en_term, en_lemma, fr_term, fr_lemma,
-             alternate, french_to_avoid, scientific_name, context, comments),
+            "UPDATE acronyms SET en_term = ?, fr_term = ?, detail_en = ?, "
+            "detail_fr = ?, comments = ? WHERE id = ?",
+            (en_term, fr_term, detail_en, detail_fr, comments, entry_id),
         )
         self._conn.commit()
     
-    def update(self, entry_id, category=None, en_term=None, fr_term=None,
-               alternate=None, french_to_avoid=None, scientific_name=None,
+    def import_rows(self, rows):
+        # rows: iterable of dicts. Bulk insert.
+        count = 0
+        for r in rows:
+            self.add(
+                en_term=r["en_term"], fr_term=r["fr_term"],
+                detail_en=r.get("detail_en"), detail_fr=r.get("detail_fr"),
+                comments=r.get("comments"),
+            )
+            count += 1
+        return count
+
+
+class TechnicalTermRepository(_TermRepoBase):
+    _TABLE = "technical_terms"
+    _CATEGORY = "technical"
+    _ROW_TYPE = TechnicalTerm
+    _SELECT_COLS = ("id, en_term, fr_term, alternate, french_to_avoid, "
+                    "context, comments, created_at")
+    
+    def add(self, en_term, fr_term, alternate=None, french_to_avoid=None,
+            context=None, comments=None):
+        cur = self._conn.cursor()
+        cur.execute(
+            "INSERT INTO technical_terms "
+            "(en_term, fr_term, alternate, french_to_avoid, context, comments) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (en_term, fr_term, alternate, french_to_avoid, context, comments),
+        )
+        source_id = cur.lastrowid
+        self._conn.commit()
+        return source_id
+    
+    def update(self, entry_id, en_term, fr_term,
+               alternate=None, french_to_avoid=None,
                context=None, comments=None):
-        existing = self._conn.execute(
-            "SELECT category, en_term, fr_term FROM glossary WHERE id = ?",
-            (entry_id,),
-        ).fetchone()
-        if existing is None:
-            raise ValueError(f"glossary entry {entry_id} not found")
-        cur_category, cur_en, cur_fr = existing
-        new_category = cur_category if category is None else category
-        new_en = cur_en if en_term is None else en_term
-        new_fr = cur_fr if fr_term is None else fr_term
-        en_lemma = lemma(new_en, "en", category=new_category)
-        fr_lemma = lemma(new_fr, "fr", category=new_category)
         self._conn.execute(
-            "UPDATE glossary SET category = ?, en_term = ?, en_lemma = ?, "
-            "fr_term = ?, fr_lemma = ?, alternate = ?, french_to_avoid = ?, "
-            "scientific_name = ?, context = ?, comments = ? WHERE id = ?",
-            (new_category, new_en, en_lemma, new_fr, fr_lemma,
-             alternate, french_to_avoid, scientific_name, context, comments,
+            "UPDATE technical_terms SET en_term = ?, fr_term = ?, alternate = ?, "
+            "french_to_avoid = ?, context = ?, comments = ? WHERE id = ?",
+            (en_term, fr_term, alternate, french_to_avoid, context, comments,
              entry_id),
         )
         self._conn.commit()
     
-    def delete(self, entry_id):
-        self._conn.execute("DELETE FROM glossary WHERE id = ?", (entry_id,))
+    def import_rows(self, rows):
+        count = 0
+        for r in rows:
+            self.add(
+                en_term=r["en_term"], fr_term=r["fr_term"],
+                alternate=r.get("alternate"),
+                french_to_avoid=r.get("french_to_avoid"),
+                context=r.get("context"), comments=r.get("comments"),
+            )
+            count += 1
+        return count
+
+
+class PlaceNameRepository(_TermRepoBase):
+    _TABLE = "place_names"
+    _CATEGORY = "place"
+    _ROW_TYPE = PlaceName
+    _SELECT_COLS = ("id, en_term, fr_term, french_to_avoid, context, "
+                    "guidance_type, link, comments, created_at")
+    
+    def add(self, en_term, fr_term, french_to_avoid=None, context=None,
+            guidance_type=None, link=None, comments=None):
+        cur = self._conn.cursor()
+        cur.execute(
+            "INSERT INTO place_names "
+            "(en_term, fr_term, french_to_avoid, context, "
+            "guidance_type, link, comments) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (en_term, fr_term, french_to_avoid, context,
+             guidance_type, link, comments),
+        )
+        source_id = cur.lastrowid
+        self._conn.commit()
+        return source_id
+    
+    def update(self, entry_id, en_term, fr_term,
+               french_to_avoid=None, context=None,
+               guidance_type=None, link=None, comments=None):
+        self._conn.execute(
+            "UPDATE place_names SET en_term = ?, fr_term = ?, "
+            "french_to_avoid = ?, context = ?, guidance_type = ?, "
+            "link = ?, comments = ? WHERE id = ?",
+            (en_term, fr_term, french_to_avoid, context,
+             guidance_type, link, comments, entry_id),
+        )
         self._conn.commit()
     
     def import_rows(self, rows):
-        # rows: iterable of dicts with keys 'category', 'en_term', 'fr_term' and
-        # optional 'alternate', 'french_to_avoid', 'scientific_name', 'context',
-        # 'comments'. Bulk-insert; computes both lemmas per row.
-        prepared = []
-        for row in rows:
-            category = row["category"]
-            en_term = row["en_term"]
-            fr_term = row["fr_term"]
-            prepared.append((
-                category, en_term, lemma(en_term, "en", category=category),
-                fr_term, lemma(fr_term, "fr", category=category),
-                row.get("alternate"), row.get("french_to_avoid"),
-                row.get("scientific_name"),
-                row.get("context"), row.get("comments"),
-            ))
-        self._conn.executemany(
-            "INSERT INTO glossary (category, en_term, en_lemma, fr_term, fr_lemma, "
-            "alternate, french_to_avoid, scientific_name, context, comments) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            prepared,
+        count = 0
+        for r in rows:
+            self.add(
+                en_term=r["en_term"], fr_term=r["fr_term"],
+                french_to_avoid=r.get("french_to_avoid"),
+                context=r.get("context"),
+                guidance_type=r.get("guidance_type"),
+                link=r.get("link"),
+                comments=r.get("comments"),
+            )
+            count += 1
+        return count
+
+
+class SpeciesNameRepository(_TermRepoBase):
+    _TABLE = "species_names"
+    _CATEGORY = "species"
+    _ROW_TYPE = SpeciesName
+    _SELECT_COLS = ("id, en_term, fr_term, scientific_name, french_to_avoid, "
+                    "comments, created_at")
+    
+    def add(self, en_term, fr_term, scientific_name=None,
+            french_to_avoid=None, comments=None):
+        cur = self._conn.cursor()
+        cur.execute(
+            "INSERT INTO species_names "
+            "(en_term, fr_term, scientific_name, french_to_avoid, comments) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (en_term, fr_term, scientific_name, french_to_avoid, comments),
+        )
+        source_id = cur.lastrowid
+        self._conn.commit()
+        return source_id
+    
+    def update(self, entry_id, en_term, fr_term, scientific_name=None,
+               french_to_avoid=None, comments=None):
+        self._conn.execute(
+            "UPDATE species_names SET en_term = ?, fr_term = ?, "
+            "scientific_name = ?, french_to_avoid = ?, comments = ? WHERE id = ?",
+            (en_term, fr_term, scientific_name, french_to_avoid, comments,
+             entry_id),
         )
         self._conn.commit()
-        return len(prepared)
     
-    def wipe(self):
-        self._conn.execute("DELETE FROM glossary")
+    def import_rows(self, rows):
+        count = 0
+        for r in rows:
+            self.add(
+                en_term=r["en_term"], fr_term=r["fr_term"],
+                scientific_name=r.get("scientific_name"),
+                french_to_avoid=r.get("french_to_avoid"),
+                comments=r.get("comments"),
+            )
+            count += 1
+        return count
+
+
+class TableVariableRepository(_TermRepoBase):
+    _TABLE = "table_variables"
+    _CATEGORY = "table_variable"
+    _ROW_TYPE = TableVariable
+    _SELECT_COLS = "id, en_term, fr_term, comments, created_at"
+    
+    def add(self, en_term, fr_term, comments=None):
+        cur = self._conn.cursor()
+        cur.execute(
+            "INSERT INTO table_variables (en_term, fr_term, comments) "
+            "VALUES (?, ?, ?)",
+            (en_term, fr_term, comments),
+        )
+        source_id = cur.lastrowid
         self._conn.commit()
+        return source_id
     
-    def entries(self, categories=None):
-        sql = f"SELECT {self._COLS} FROM glossary"
-        params = []
-        if categories:
-            placeholders = ",".join("?" * len(categories))
-            sql += f" WHERE category IN ({placeholders})"
-            params.extend(categories)
-        rows = self._conn.execute(sql, params).fetchall()
-        return [GlossaryEntry(*row) for row in rows]
-    
-    def search(self, query=None, categories=None, limit=200):
-        # Case-insensitive substring match across en_term and fr_term.
-        clauses = []
-        params = []
-        if query:
-            clauses.append("(en_term LIKE ? OR fr_term LIKE ?)")
-            params.extend([f"%{query}%", f"%{query}%"])
-        if categories:
-            placeholders = ",".join("?" * len(categories))
-            clauses.append(f"category IN ({placeholders})")
-            params.extend(categories)
-        sql = f"SELECT {self._COLS} FROM glossary"
-        if clauses:
-            sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY category, en_term LIMIT ?"
-        params.append(limit)
-        rows = self._conn.execute(sql, params).fetchall()
-        return [GlossaryEntry(*row) for row in rows]
-    
-    def lookup_lemma(self, lemma_text, lang, categories=None):
-        if lang == "en":
-            col = "en_lemma"
-        elif lang == "fr":
-            col = "fr_lemma"
-        else:
-            raise ValueError(f"lang must be 'en' or 'fr', got {lang!r}")
-        sql = f"SELECT {self._COLS} FROM glossary WHERE {col} = ?"
-        params = [lemma_text]
-        if categories:
-            placeholders = ",".join("?" * len(categories))
-            sql += f" AND category IN ({placeholders})"
-            params.extend(categories)
-        rows = self._conn.execute(sql, params).fetchall()
-        return [GlossaryEntry(*row) for row in rows]
-    
-    def count(self, category=None):
-        if category is None:
-            row = self._conn.execute("SELECT COUNT(*) FROM glossary").fetchone()
-        else:
-            row = self._conn.execute(
-                "SELECT COUNT(*) FROM glossary WHERE category = ?", (category,),
-            ).fetchone()
-        return row[0]
-    
-    def categories(self):
-        rows = self._conn.execute(
-            "SELECT DISTINCT category FROM glossary ORDER BY category"
-        ).fetchall()
-        return [row[0] for row in rows]
-    
-    def recompute_lemmas(self):
-        # Refresh en_lemma and fr_lemma for every row. Call from a maintenance
-        # script when the spaCy model version changes.
-        rows = self._conn.execute(
-            "SELECT id, category, en_term, fr_term FROM glossary"
-        ).fetchall()
-        updates = [
-            (lemma(en_term, "en", category=category),
-             lemma(fr_term, "fr", category=category),
-             row_id)
-            for row_id, category, en_term, fr_term in rows
-        ]
-        self._conn.executemany(
-            "UPDATE glossary SET en_lemma = ?, fr_lemma = ? WHERE id = ?",
-            updates,
+    def update(self, entry_id, en_term, fr_term, comments=None):
+        self._conn.execute(
+            "UPDATE table_variables SET en_term = ?, fr_term = ?, comments = ? "
+            "WHERE id = ?",
+            (en_term, fr_term, comments, entry_id),
         )
         self._conn.commit()
-        return len(updates)
+    
+    def import_rows(self, rows):
+        count = 0
+        for r in rows:
+            self.add(
+                en_term=r["en_term"], fr_term=r["fr_term"],
+                comments=r.get("comments"),
+            )
+            count += 1
+        return count
+
+
+# Registry used by the UI to iterate categories without a switch statement.
+TERM_REPOS = {
+    "acronym": AcronymRepository,
+    "technical": TechnicalTermRepository,
+    "place": PlaceNameRepository,
+    "species": SpeciesNameRepository,
+    "table_variable": TableVariableRepository,
+}

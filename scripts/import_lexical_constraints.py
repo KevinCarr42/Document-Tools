@@ -8,49 +8,16 @@ sys.path.insert(0, str(ROOT))
 
 from openpyxl import load_workbook
 
-from src.repositories import GlossaryRepository
+from src.repositories import (
+    AcronymRepository, PlaceNameRepository,
+    SpeciesNameRepository, TableVariableRepository, TechnicalTermRepository,
+)
 
 DB_PATH = ROOT / "data" / "document_tools.db"
 DATA_DIR = ROOT / "data" / "lexical_constraints"
 XLSX_PATH = DATA_DIR / "CSAS Technical Terms Master doc.xlsx"
 TABLE_TRANSLATIONS_PATH = DATA_DIR / "table_translations.json"
 PLACE_NAMES_CSV_PATH = DATA_DIR / "vw_Place_Names_Noms_Lieux_APCA_V2_FGP.csv"
-
-# Per-sheet column mapping. Keys are normalised header text (whitespace
-# stripped, newlines collapsed). All XLSX sheets are EN -> FR.
-SHEET_CONFIG = {
-    "Technical Terms": {
-        "category": "technical",
-        "en_term": "Term (E)",
-        "fr_term": "Term (F)",
-        "alternate": "Alternate (F)",
-        "french_to_avoid": "French to avoid",
-        "context": "Context",
-        "comments": "Comments",
-    },
-    "Place Names": {
-        "category": "place",
-        "en_term": "Term (E)",
-        "fr_term": "Term (F)",
-        "french_to_avoid": "French to Avoid",
-        "context": "Context",
-        "extra_into_comments": ["Type of guidance", "Link"],
-    },
-    "Species Names": {
-        "category": "species",
-        "en_term": "Species Name (E)",
-        "fr_term": "Species Name (F)",
-        "french_to_avoid": "French to Avoid",
-        "scientific_name": "Scientific Name",
-    },
-    "Aconyms & Abbreviations": {
-        "category": "acronym",
-        "en_term": "Acronym/ Abbreviation (E)",
-        "fr_term": "Acronym/ Abbreviation (F)",
-        "comments": "Comments",
-        "extra_into_context": ["Full Name/ Meaning (E)", "Full Name/ Meaning (F)"],
-    },
-}
 
 
 def _normalize_header(value):
@@ -66,91 +33,171 @@ def _clean_cell(value):
     return text or None
 
 
-def _build_xlsx_rows():
+def _iter_sheet_rows(sheet):
+    iter_rows = sheet.iter_rows(values_only=True)
+    header_row = next(iter_rows, None)
+    if header_row is None:
+        return None, iter([])
+    header_index = {
+        _normalize_header(name): i for i, name in enumerate(header_row)
+    }
+    return header_index, iter_rows
+
+
+def _cell(raw_row, header_index, header_name):
+    idx = header_index.get(header_name)
+    if idx is None:
+        return None
+    return _clean_cell(raw_row[idx])
+
+
+def _build_technical_rows(sheet):
+    header_index, rows = _iter_sheet_rows(sheet)
+    if header_index is None:
+        return []
+    output = []
+    rejected = 0
+    for raw_row in rows:
+        en = _cell(raw_row, header_index, "Term (E)")
+        fr = _cell(raw_row, header_index, "Term (F)")
+        if not en or not fr:
+            rejected += 1
+            continue
+        output.append({
+            "en_term": en,
+            "fr_term": fr,
+            "alternate": _cell(raw_row, header_index, "Alternate (F)"),
+            "french_to_avoid": _cell(raw_row, header_index, "French to avoid"),
+            "context": _cell(raw_row, header_index, "Context"),
+            "comments": _cell(raw_row, header_index, "Comments"),
+        })
+    return output, rejected
+
+
+def _build_xlsx_place_rows(sheet):
+    header_index, rows = _iter_sheet_rows(sheet)
+    if header_index is None:
+        return [], 0
+    output = []
+    rejected = 0
+    for raw_row in rows:
+        en = _cell(raw_row, header_index, "Term (E)")
+        fr = _cell(raw_row, header_index, "Term (F)")
+        if not en or not fr:
+            rejected += 1
+            continue
+        output.append({
+            "en_term": en,
+            "fr_term": fr,
+            "french_to_avoid": _cell(raw_row, header_index, "French to Avoid"),
+            "context": _cell(raw_row, header_index, "Context"),
+            "guidance_type": _cell(raw_row, header_index, "Type of guidance"),
+            "link": _cell(raw_row, header_index, "Link"),
+            "comments": None,
+        })
+    return output, rejected
+
+
+def _build_species_rows(sheet):
+    header_index, rows = _iter_sheet_rows(sheet)
+    if header_index is None:
+        return [], 0
+    output = []
+    rejected = 0
+    for raw_row in rows:
+        en = _cell(raw_row, header_index, "Species Name (E)")
+        fr = _cell(raw_row, header_index, "Species Name (F)")
+        if not en or not fr:
+            rejected += 1
+            continue
+        output.append({
+            "en_term": en,
+            "fr_term": fr,
+            "scientific_name": _cell(raw_row, header_index, "Scientific Name"),
+            "french_to_avoid": _cell(raw_row, header_index, "French to Avoid"),
+            "comments": None,
+        })
+    return output, rejected
+
+
+def _build_acronym_rows(sheet):
+    header_index, rows = _iter_sheet_rows(sheet)
+    if header_index is None:
+        return [], 0
+    output = []
+    rejected = 0
+    for raw_row in rows:
+        en = _cell(raw_row, header_index, "Acronym/ Abbreviation (E)")
+        fr = _cell(raw_row, header_index, "Acronym/ Abbreviation (F)")
+        if not en or not fr:
+            rejected += 1
+            continue
+        output.append({
+            "en_term": en,
+            "fr_term": fr,
+            "detail_en": _cell(raw_row, header_index, "Full Name/ Meaning (E)"),
+            "detail_fr": _cell(raw_row, header_index, "Full Name/ Meaning (F)"),
+            "comments": _cell(raw_row, header_index, "Comments"),
+        })
+    return output, rejected
+
+
+# Maps the XLSX sheet name to the builder that turns it into row dicts.
+_SHEET_BUILDERS = {
+    "Technical Terms": _build_technical_rows,
+    "Place Names": _build_xlsx_place_rows,
+    "Species Names": _build_species_rows,
+    "Aconyms & Abbreviations": _build_acronym_rows,
+}
+
+
+def _build_xlsx():
     wb = load_workbook(XLSX_PATH, read_only=True, data_only=True)
-    rows = []
+    out = {
+        "technical": [],
+        "place": [],
+        "species": [],
+        "acronym": [],
+    }
     rejected = []
-    counts_by_category = {}
+    sheet_to_category = {
+        "Technical Terms": "technical",
+        "Place Names": "place",
+        "Species Names": "species",
+        "Aconyms & Abbreviations": "acronym",
+    }
     for sheet in wb.worksheets:
-        config = SHEET_CONFIG.get(sheet.title)
-        if config is None:
+        builder = _SHEET_BUILDERS.get(sheet.title)
+        if builder is None:
             print(f"warning: unknown sheet '{sheet.title}' — skipping")
             continue
-        iter_rows = sheet.iter_rows(values_only=True)
-        header_row = next(iter_rows, None)
-        if header_row is None:
-            continue
-        header_index = {
-            _normalize_header(name): i for i, name in enumerate(header_row)
-        }
-        kept = 0
-        for raw_row in iter_rows:
-            row = _row_from_xlsx(raw_row, header_index, config)
-            if row is None:
-                rejected.append((sheet.title, raw_row))
+        rows, rejected_count = builder(sheet)
+        out[sheet_to_category[sheet.title]].extend(rows)
+        if rejected_count:
+            rejected.append((sheet.title, rejected_count))
+    return out, rejected
+
+
+def _build_place_names_csv_rows():
+    rows = []
+    with PLACE_NAMES_CSV_PATH.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        for entry in reader:
+            en = _clean_cell(entry.get("Name_e"))
+            fr = _clean_cell(entry.get("Nom_f"))
+            # Skip identical EN/FR pairs — no translation guidance to add.
+            if not en or not fr or en == fr:
                 continue
-            rows.append(row)
-            kept += 1
-        counts_by_category[config["category"]] = (
-                counts_by_category.get(config["category"], 0) + kept
-        )
-    return rows, counts_by_category, rejected
+            rows.append({"en_term": en, "fr_term": fr})
+    return rows
 
 
-_SIMPLE_FIELDS = (
-    "alternate", "french_to_avoid", "scientific_name", "context", "comments",
-)
-
-
-def _row_from_xlsx(raw_row, header_index, config):
-    en_idx = header_index.get(config["en_term"])
-    fr_idx = header_index.get(config["fr_term"])
-    en_term = _clean_cell(raw_row[en_idx]) if en_idx is not None else None
-    fr_term = _clean_cell(raw_row[fr_idx]) if fr_idx is not None else None
-    if not en_term or not fr_term:
-        return None
-    row = {
-        "category": config["category"],
-        "en_term": en_term,
-        "fr_term": fr_term,
-    }
-    for field in _SIMPLE_FIELDS:
-        header = config.get(field)
-        if header is None:
-            continue
-        idx = header_index.get(header)
-        if idx is None:
-            continue
-        row[field] = _clean_cell(raw_row[idx])
-    extras = _collect_extras(
-        raw_row, header_index, config.get("extra_into_context", []),
-    )
-    if extras:
-        row["context"] = _merge_text(row.get("context"), extras)
-    extras = _collect_extras(
-        raw_row, header_index, config.get("extra_into_comments", []),
-    )
-    if extras:
-        row["comments"] = _merge_text(row.get("comments"), extras)
-    return row
-
-
-def _collect_extras(raw_row, header_index, extra_headers):
-    parts = []
-    for header in extra_headers:
-        idx = header_index.get(header)
-        if idx is None:
-            continue
-        value = _clean_cell(raw_row[idx])
-        if value:
-            parts.append(f"{header}: {value}")
-    return parts
-
-
-def _merge_text(existing, parts):
-    if existing:
-        return existing + " | " + " | ".join(parts)
-    return " | ".join(parts)
+def _merge_place_rows(xlsx_rows, csv_rows):
+    # XLSX Place Names entries carry rich guidance (kept-in-English notes,
+    # links, french_to_avoid). The CSV is the bulk gazetteer (~2400 rows).
+    # On case-insensitive en_term collision, the XLSX row wins.
+    xlsx_keys = {row["en_term"].lower() for row in xlsx_rows}
+    return [row for row in csv_rows if row["en_term"].lower() not in xlsx_keys]
 
 
 def _build_table_variable_rows():
@@ -167,7 +214,6 @@ def _build_table_variable_rows():
         if not entry.get("en") or not entry.get("fr"):
             continue
         rows.append({
-            "category": "table_variable",
             "en_term": entry["en"],
             "fr_term": entry["fr"],
             "comments": f"count={entry.get('count', 0)}",
@@ -175,62 +221,45 @@ def _build_table_variable_rows():
     return rows
 
 
-def _build_place_names_csv_rows():
-    rows = []
-    with PLACE_NAMES_CSV_PATH.open("r", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f)
-        for entry in reader:
-            en = _clean_cell(entry.get("Name_e"))
-            fr = _clean_cell(entry.get("Nom_f"))
-            # Skip identical EN/FR pairs — they don't need translation guidance.
-            if not en or not fr or en == fr:
-                continue
-            rows.append({
-                "category": "place",
-                "en_term": en,
-                "fr_term": fr,
-            })
-    return rows
-
-
-def _merge_place_rows(xlsx_rows, csv_rows):
-    # XLSX Place Names entries carry rich guidance ("kept in English", links,
-    # french_to_avoid). The CSV is the bulk gazetteer (~2400 rows). On
-    # case-insensitive en_term collision, the XLSX row wins.
-    xlsx_keys = {row["en_term"].lower() for row in xlsx_rows if row["category"] == "place"}
-    merged_csv = [row for row in csv_rows if row["en_term"].lower() not in xlsx_keys]
-    return merged_csv
-
-
 def main():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    repo = GlossaryRepository(str(DB_PATH))
-    repo.wipe()
-    print(f"wiped glossary table at {DB_PATH}")
     
-    xlsx_rows, counts_by_category, rejected = _build_xlsx_rows()
+    acronyms = AcronymRepository(str(DB_PATH))
+    technical = TechnicalTermRepository(str(DB_PATH))
+    places = PlaceNameRepository(str(DB_PATH))
+    species = SpeciesNameRepository(str(DB_PATH))
+    table_vars = TableVariableRepository(str(DB_PATH))
     
-    csv_rows = _build_place_names_csv_rows()
-    csv_kept = _merge_place_rows(xlsx_rows, csv_rows)
-    counts_by_category["place"] = counts_by_category.get("place", 0) + len(csv_kept)
-    all_rows = xlsx_rows + csv_kept
+    for repo in (acronyms, technical, places, species, table_vars):
+        repo.wipe()
+    print(f"wiped per-category tables at {DB_PATH}")
     
-    table_rows = _build_table_variable_rows()
-    all_rows.extend(table_rows)
+    xlsx_data, rejected = _build_xlsx()
     
-    repo.import_rows(all_rows)
-    for category, count in sorted(counts_by_category.items()):
-        print(f"  {category}: {count} rows")
-    print(f"  table_variable: {len(table_rows)} rows (deduped to highest count per en term)")
+    csv_places = _build_place_names_csv_rows()
+    csv_kept = _merge_place_rows(xlsx_data["place"], csv_places)
+    all_places = xlsx_data["place"] + csv_kept
+    
+    table_var_rows = _build_table_variable_rows()
+    
+    acronyms.import_rows(xlsx_data["acronym"])
+    technical.import_rows(xlsx_data["technical"])
+    places.import_rows(all_places)
+    species.import_rows(xlsx_data["species"])
+    table_vars.import_rows(table_var_rows)
+    
+    print(f"  acronym:        {acronyms.count()} rows")
+    print(f"  technical:      {technical.count()} rows")
+    print(f"  place:          {places.count()} rows "
+          f"({len(xlsx_data['place'])} xlsx + {len(csv_kept)} csv)")
+    print(f"  species:        {species.count()} rows")
+    print(f"  table_variable: {table_vars.count()} rows "
+          f"(deduped to highest count per en term)")
     
     if rejected:
-        print(f"\nrejected {len(rejected)} rows (empty source or target term):")
-        for sheet_name, raw_row in rejected[:10]:
-            print(f"  [{sheet_name}] {raw_row}")
-        if len(rejected) > 10:
-            print(f"  ... and {len(rejected) - 10} more")
-    
-    print(f"\ntotal rows in glossary: {repo.count()}")
+        print("\nrejected rows by sheet (empty en/fr term):")
+        for sheet_name, count in rejected:
+            print(f"  [{sheet_name}] {count}")
 
 
 if __name__ == "__main__":

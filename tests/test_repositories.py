@@ -1,20 +1,10 @@
 import pytest
 
-from src import repositories
 from src.repositories import (
-    GlossaryRepository, OrderCollisionError, PromptRepository,
-    WorkflowRepository,
+    AcronymRepository, OrderCollisionError, PlaceNameRepository,
+    PromptRepository, SpeciesNameRepository, TableVariableRepository,
+    TechnicalTermRepository, WorkflowRepository,
 )
-
-
-@pytest.fixture
-def stub_lemma(monkeypatch):
-    # Avoid loading spaCy in tests. The repository imports `lemma` at module
-    # load time, so we patch the binding in src.repositories itself.
-    monkeypatch.setattr(
-        repositories, "lemma",
-        lambda term, lang, category=None: term.lower(),
-    )
 
 
 class TestPromptRepository:
@@ -51,7 +41,7 @@ class TestPromptRepository:
         repo.save_version("foo", "body", author="alice")
         repo.soft_delete("foo")
         assert repo.active("foo") is None
-        assert repo.list_versions("foo")  # versions still recoverable
+        assert repo.list_versions("foo")
     
     def test_restore_brings_back_active(self):
         repo = PromptRepository(":memory:")
@@ -65,7 +55,6 @@ class TestPromptRepository:
         repo.save_version("foo", "v1", author="a")
         repo.save_version("foo", "v2", author="b")
         repo.soft_delete("foo")
-        # New version after deletion picks up where the prior sequence left off.
         v = repo.save_version("foo", "v3", author="c")
         assert v == 3
     
@@ -144,11 +133,9 @@ class TestWorkflowRepository:
     def test_cascade_up_displaces_unlocked_chain(self):
         repo = WorkflowRepository(":memory:")
         wf = repo.create("foo", "Foo")
-        # Build a contiguous chain at 100, 101, 102 (all below pivot -> cascade up).
         repo.add_step(wf.id, 100, "prompt", prompt_name="p1")
         repo.add_step(wf.id, 101, "prompt", prompt_name="p2")
         repo.add_step(wf.id, 102, "prompt", prompt_name="p3")
-        # Insert at 100 -> chain shifts to 101, 102, 103.
         repo.add_step(wf.id, 100, "prompt", prompt_name="p_new")
         orders = sorted(s.order_index for s in repo.steps(wf.id))
         assert orders == [100, 101, 102, 103]
@@ -159,22 +146,15 @@ class TestWorkflowRepository:
     def test_cascade_down_above_pivot(self):
         repo = WorkflowRepository(":memory:")
         wf = repo.create("foo", "Foo")
-        # Above pivot -> cascade down.
         repo.add_step(wf.id, 9000, "prompt", prompt_name="a")
         repo.add_step(wf.id, 9001, "prompt", prompt_name="b")
         repo.add_step(wf.id, 9001, "prompt", prompt_name="new")
         names_by_order = {s.order_index: s.prompt_name for s in repo.steps(wf.id)}
-        # Inserting at 9001 above pivot cascades the existing chain down.
-        # Chain at insert time is [9001] only (9000 is not contiguous DOWN of 9001).
-        # Wait — cascade direction is -1 here, so we walk 9001, 9000, ...
-        # both 9001 and 9000 are occupied non-locked. Both shift to 9000, 8999.
         assert names_by_order[9001] == "new"
         assert names_by_order[9000] == "b"
         assert names_by_order[8999] == "a"
     
     def test_cascade_does_not_disturb_distant_locked(self):
-        # A locked row sufficiently far from the insert point isn't reached
-        # by the cascade and so doesn't block it.
         repo = WorkflowRepository(":memory:")
         wf = repo.create("foo", "Foo")
         repo.add_step(wf.id, 9999, "lexical", locked_order=True)
@@ -188,13 +168,10 @@ class TestWorkflowRepository:
         repo = WorkflowRepository(":memory:")
         wf = repo.create("foo", "Foo")
         repo.add_step(wf.id, 9999, "lexical", locked_order=True)
-        # Direct insert into the locked slot must fail.
         with pytest.raises(OrderCollisionError):
             repo.add_step(wf.id, 9999, "prompt", prompt_name="x")
     
     def test_cascade_blocked_by_locked_neighbor(self):
-        # Cascade direction at target>=5000 is DOWN. A locked row immediately
-        # below an unlocked occupant blocks the displacement.
         repo = WorkflowRepository(":memory:")
         wf = repo.create("foo", "Foo")
         repo.add_step(wf.id, 9000, "prompt", prompt_name="a")
@@ -207,7 +184,6 @@ class TestWorkflowRepository:
         wf = repo.create("foo", "Foo")
         repo.add_step(wf.id, 100, "prompt", prompt_name="a")
         repo.add_step(wf.id, 200, "prompt", prompt_name="b")
-        # Move 'a' to 200, displacing 'b'.
         a_step = [s for s in repo.steps(wf.id) if s.prompt_name == "a"][0]
         repo.update_step(a_step.id, order_index=200)
         orders = sorted(s.order_index for s in repo.steps(wf.id))
@@ -240,8 +216,6 @@ class TestWorkflowRepository:
 
 class TestMigration:
     def test_v1_prompts_table_migrates_to_v2_shape(self, tmp_path):
-        # Manually create the OLD shape, then open via PromptRepository and
-        # verify migration ran.
         import sqlite3
         db = tmp_path / "legacy.db"
         conn = sqlite3.connect(str(db))
@@ -266,130 +240,126 @@ class TestMigration:
         conn.close()
         
         repo = PromptRepository(str(db))
-        # Old (step='translation', name='default') becomes name='translation_default'.
         active = repo.active("translation_default")
         assert active is not None
         assert active.body == "tx body"
         assert repo.active("target_only_default").body == "tg body"
+    
+    def test_old_glossary_table_is_dropped(self, tmp_path):
+        import sqlite3
+        db = tmp_path / "legacy.db"
+        conn = sqlite3.connect(str(db))
+        conn.executescript("""
+                           CREATE TABLE glossary (
+                               id INTEGER PRIMARY KEY AUTOINCREMENT,
+                               category TEXT NOT NULL,
+                               en_term TEXT NOT NULL,
+                               en_lemma TEXT NOT NULL,
+                               fr_term TEXT NOT NULL,
+                               fr_lemma TEXT NOT NULL
+                           );
+                           INSERT INTO
+                               glossary (category, en_term, en_lemma, fr_term, fr_lemma)
+                           VALUES ('species', 'Lobster', 'lobster', 'Homard', 'homard');
+                           """)
+        conn.commit()
+        conn.close()
+        
+        # Opening any repository triggers _migrate, which drops the old table.
+        AcronymRepository(str(db))
+        conn = sqlite3.connect(str(db))
+        cols = [
+            row[1] for row in conn.execute("PRAGMA table_info(glossary)").fetchall()
+        ]
+        assert cols == []  # table no longer exists
 
 
-class TestGlossaryRepository:
-    def test_add_computes_both_lemmas(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("species", "Lobsters", "Homards")
+class TestAcronymRepository:
+    def test_add_and_entries(self):
+        repo = AcronymRepository(":memory:")
+        repo.add("AAR", "RAA", detail_en="As-Anti-Reflection",
+                 detail_fr="Anti-Reflet", comments="example")
         entries = repo.entries()
         assert len(entries) == 1
-        assert entries[0].en_term == "Lobsters"
-        assert entries[0].en_lemma == "lobsters"
-        assert entries[0].fr_term == "Homards"
-        assert entries[0].fr_lemma == "homards"
+        assert entries[0].en_term == "AAR"
+        assert entries[0].fr_term == "RAA"
+        assert entries[0].detail_en == "As-Anti-Reflection"
+        assert entries[0].detail_fr == "Anti-Reflet"
     
-    def test_lookup_lemma_by_en(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("species", "Lobster", "Homard")
-        repo.add("species", "Crab", "Crabe")
-        found = repo.lookup_lemma("lobster", "en")
-        assert len(found) == 1
-        assert found[0].fr_term == "Homard"
+    def test_update_replaces_all_fields(self):
+        repo = AcronymRepository(":memory:")
+        rid = repo.add("AAR", "RAA", detail_en="orig")
+        repo.update(rid, en_term="AAR", fr_term="RAA",
+                    detail_en="new", detail_fr=None, comments=None)
+        e = repo.entries()[0]
+        assert e.detail_en == "new"
+        assert e.detail_fr is None
     
-    def test_lookup_lemma_by_fr(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("species", "Lobster", "Homard")
-        repo.add("species", "Crab", "Crabe")
-        found = repo.lookup_lemma("crabe", "fr")
-        assert len(found) == 1
-        assert found[0].en_term == "Crab"
+    def test_delete_removes_row(self):
+        repo = AcronymRepository(":memory:")
+        rid = repo.add("AAR", "RAA")
+        repo.delete(rid)
+        assert repo.count() == 0
     
-    def test_lookup_lemma_rejects_unknown_lang(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        with pytest.raises(ValueError):
-            repo.lookup_lemma("anything", "es")
-    
-    def test_entries_filters_by_category(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("species", "Lobster", "Homard")
-        repo.add("place", "Lobster Cove", "Anse aux Homards")
-        only_place = repo.entries(categories=["place"])
-        assert len(only_place) == 1
-        assert only_place[0].en_term == "Lobster Cove"
-    
-    def test_scientific_name_round_trips(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("species", "Lobster", "Homard",
-                 scientific_name="Homarus americanus")
-        entries = repo.entries()
-        assert entries[0].scientific_name == "Homarus americanus"
-    
-    def test_acronym_category_skips_lemma_lowercasing(self, monkeypatch):
-        seen = []
-        
-        def fake_lemma(term, lang, category=None):
-            seen.append((term, lang, category))
-            return term
-        
-        monkeypatch.setattr(repositories, "lemma", fake_lemma)
-        repo = GlossaryRepository(":memory:")
-        repo.add("acronym", "AAR", "RAA")
-        assert ("AAR", "en", "acronym") in seen
-        assert ("RAA", "fr", "acronym") in seen
-        entry = repo.entries()[0]
-        assert entry.en_lemma == "AAR"
-        assert entry.fr_lemma == "RAA"
-    
-    def test_import_rows_bulk_inserts(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        count = repo.import_rows([
-            {"category": "technical", "en_term": "X", "fr_term": "Y"},
-            {"category": "technical", "en_term": "A", "fr_term": "B",
-             "context": "ctx"},
-        ])
-        assert count == 2
-        assert repo.count() == 2
-    
-    def test_wipe_clears_table(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("technical", "X", "Y")
+    def test_wipe_clears_table(self):
+        repo = AcronymRepository(":memory:")
+        repo.add("AAR", "RAA")
+        repo.add("BBR", "RBB")
         repo.wipe()
         assert repo.count() == 0
     
-    def test_search_filters_query_and_category(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("technical", "Lobster", "Homard")
-        repo.add("species", "Lobster bisque", "Bisque de homard")
-        repo.add("place", "Mount Turbulent", "Mont Turbulent")
-        results = repo.search(query="lobster")
-        assert len(results) == 2
-        results = repo.search(query="lobster", categories=["species"])
-        assert len(results) == 1
-        assert results[0].en_term == "Lobster bisque"
+    def test_search_matches_substring_in_either_lang(self):
+        repo = AcronymRepository(":memory:")
+        repo.add("AAR", "RAA", detail_en="One")
+        repo.add("BBR", "RBB", detail_en="Two")
+        found = repo.search(query="AA")
+        assert len(found) == 1
+        assert found[0].en_term == "AAR"
+        found = repo.search(query="RB")
+        assert len(found) == 1
+        assert found[0].fr_term == "RBB"
+
+
+class TestPerCategoryRepoFieldRoundTrip:
+    # One quick test per non-acronym repo to verify the table-specific
+    # columns are persisted and returned correctly. Common behaviour is
+    # already exercised by TestAcronymRepository via the shared base class.
     
-    def test_update_recomputes_lemmas(self, stub_lemma):
-        repo = GlossaryRepository(":memory:")
-        repo.add("technical", "Lobster", "Homard")
-        entry = repo.entries()[0]
-        repo.update(entry.id, en_term="Crab", fr_term="Crabe")
-        refreshed = repo.entries()[0]
-        assert refreshed.en_term == "Crab"
-        assert refreshed.en_lemma == "crab"
-        assert refreshed.fr_term == "Crabe"
-        assert refreshed.fr_lemma == "crabe"
+    def test_technical_term_round_trip(self, tmp_path):
+        db = str(tmp_path / "t.db")
+        repo = TechnicalTermRepository(db)
+        repo.add("abiotic", "abiotique",
+                 alternate="abiotique (alt)", french_to_avoid="non-biotique",
+                 context="ecology", comments="note")
+        e = repo.entries()[0]
+        assert e.alternate == "abiotique (alt)"
+        assert e.french_to_avoid == "non-biotique"
+        assert e.context == "ecology"
+        assert e.comments == "note"
     
-    def test_recompute_lemmas_refreshes_both_columns(self, monkeypatch):
-        monkeypatch.setattr(
-            repositories, "lemma", lambda term, lang, category=None: "stale",
-        )
-        repo = GlossaryRepository(":memory:")
-        repo.add("technical", "Lobster", "Homard")
-        repo.add("technical", "Crab", "Crabe")
-        
-        monkeypatch.setattr(
-            repositories, "lemma",
-            lambda term, lang, category=None: f"{lang}:{term.lower()}",
-        )
-        updated = repo.recompute_lemmas()
-        assert updated == 2
-        entries = sorted(repo.entries(), key=lambda e: e.en_term)
-        assert entries[0].en_lemma == "en:crab"
-        assert entries[0].fr_lemma == "fr:crabe"
-        assert entries[1].en_lemma == "en:lobster"
-        assert entries[1].fr_lemma == "fr:homard"
+    def test_place_name_round_trip(self, tmp_path):
+        db = str(tmp_path / "t.db")
+        repo = PlaceNameRepository(db)
+        repo.add("Mount Turbulent", "Mont Turbulent",
+                 guidance_type="kept in English",
+                 link="https://example.com")
+        e = repo.entries()[0]
+        assert e.guidance_type == "kept in English"
+        assert e.link == "https://example.com"
+    
+    def test_species_name_round_trip(self, tmp_path):
+        db = str(tmp_path / "t.db")
+        repo = SpeciesNameRepository(db)
+        repo.add("Lobster", "Homard", scientific_name="Homarus americanus",
+                 french_to_avoid="langouste")
+        e = repo.entries()[0]
+        assert e.scientific_name == "Homarus americanus"
+        assert e.french_to_avoid == "langouste"
+    
+    def test_table_variable_round_trip(self, tmp_path):
+        db = str(tmp_path / "t.db")
+        repo = TableVariableRepository(db)
+        repo.add("/pHOS/_{local}", "/pGÉF/_{local}", comments="count=90")
+        e = repo.entries()[0]
+        assert e.en_term == "/pHOS/_{local}"
+        assert e.fr_term == "/pGÉF/_{local}"

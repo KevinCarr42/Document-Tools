@@ -9,7 +9,7 @@ from src.utils import configure_logging
 load_dotenv(override=True)
 configure_logging()
 
-st.set_page_config(page_title="Document Tools", page_icon=None)
+st.set_page_config(page_title="Document Tools", page_icon=None, layout="wide")
 inject_global_styles()
 inject_text_replacements(widget_text_map())
 
