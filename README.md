@@ -5,8 +5,10 @@ A bilingual (English / French) Streamlit app that bundles a few `.docx` utilitie
 ## Features
 
 - **Translate** — upload a `.docx`, pick **English → French** or **French → English**, download the translated file. Files over 10 MB are auto-shrunk before translation.
+- **Proofread** — pick a workflow (translation review with a source document, or target-only), upload the `.docx`, and the proofreader runs the configured passes: a base LLM grammar / phrasing / mistranslation pass followed (on translation workflows) by a deterministic lexical pass that enforces the preferred glossary translations (e.g. `DFO → MPO`, `Lobster → Homard`) via spaCy lemma matching plus an LLM grammar-fitting step. Outputs the corrected `.docx` plus a changes report.
 - **Shrink** — upload a `.docx` and re-encode embedded images to a target size (default 10 MB).
 - **Format** — upload a `.docx`, optionally shrink its images, then clean up formatting: manual font colours are reset to automatic, fragmented (disjointed) text runs are merged, smart-tag wrappers are unwrapped, and stray proofing marks and orphaned field runs are removed. Optionally localize numbers and punctuation for English or French — thousands/decimal separators (`1,234.5` ↔ `1 234,5`), spacing around `%`, and spacing before `: ; ? !`. Finally the proofing language is auto-detected and pinned to English (Canada) or French (Canada), and all calculated fields (table of contents, table of figures, cross-references) are flagged so Word refreshes them on open. A downloadable summary reports what changed.
+- **Settings** — edit the proofreader's versioned prompts, define or reorder workflow steps, and edit the five per-category glossary tables (acronyms, technical terms, place names, species names, table variables) directly in the UI.
 - Full English / French UI via a toggle in the top nav.
 - Library functions in `src/helpers.py` and `src/doc_shrinker.py` are also usable from notebooks / CLI scripts.
 
@@ -41,29 +43,33 @@ OLLAMA_ENDPOINT=http://localhost:11434/v1
 OLLAMA_API_KEY=<any-string>
 ```
 
-## Database setup
+## Build the database
 
-The proofreader's system prompts and the bilingual glossary live in a SQLite file at `data/document_tools.db`. The schema (`schema.sql`) is created on first connection; populate it from the in-repo source data with two scripts:
+The proofreader's prompts + workflows and the bilingual glossary live in a SQLite file at `data/document_tools.db`. On a fresh checkout — or any new dev server — that file doesn't exist yet. Build it with two scripts:
 
 ```bash
-# Seed the existing system prompts (translation + target-only) as version 1.
-# Idempotent — re-runs are no-ops.
+# 1. Seed the three system prompts (translation_default, target_only_default,
+#    lexical_default) at version 1 and create the two locked workflows
+#    (translation, target_only) with their step rows pointing at those
+#    prompts. Idempotent — re-runs are no-ops apart from one-time
+#    maintenance fixups (e.g. backfilling prompt_name on legacy lexical
+#    step rows).
 uv run python scripts/seed_prompts.py
 
-# Wipe and reload the `glossary` table from data/lexical_constraints/:
-#   - CSAS Technical Terms Master doc.xlsx        (4 sheets — canonical source)
-#   - vw_Place_Names_Noms_Lieux_APCA_V2_FGP.csv   (~2,400 place names)
-#   - table_translations.json                     (deduped to most-common per EN term)
+# 2. Wipe and reload the five per-category glossary tables (acronyms,
+#    technical_terms, place_names, species_names, table_variables) from
+#    the source files in data/lexical_constraints/:
+#      - CSAS Technical Terms Master doc.xlsx        (4 sheets — canonical)
+#      - vw_Place_Names_Noms_Lieux_APCA_V2_FGP.csv   (~2,400 place names)
+#      - table_translations.json                     (deduped to most-common per EN term)
 uv run python scripts/import_lexical_constraints.py
 ```
 
-Each glossary row stores `en_term`, `en_lemma`, `fr_term`, `fr_lemma`, with lemmas computed at insert via spaCy (`en_core_web_sm`, `fr_core_news_md`). The spaCy models are declared as URL dependencies in `pyproject.toml`, so they install automatically with `uv sync` — no separate `python -m spacy download` step is needed.
+The schema (`schema.sql`) is created on first connection. Migrations are applied in-place by `_migrate()` on every connection, so older DB shapes are reshaped automatically — no manual migration tooling.
 
-If you upgrade the spaCy models later, refresh stored lemmas in place:
+Both scripts are safe to re-run. `seed_prompts.py` is fully idempotent, and `import_lexical_constraints.py` wipes the per-category tables before reloading from source, so it's the right command whenever the in-repo source data has changed.
 
-```bash
-uv run python -c "from src.repositories import GlossaryRepository as G; print(G('data/document_tools.db').recompute_lemmas(), 'rows updated')"
-```
+Lemmas and part-of-speech tags are **not** persisted. The lexical proofreader step computes them inline at scan time via spaCy (`en_core_web_sm`, `fr_core_news_md`). Both models are declared as URL dependencies in `pyproject.toml` and install automatically with `uv sync` — no separate `python -m spacy download` step is needed, and spaCy upgrades never leave stale data behind.
 
 ## Run the Streamlit app
 
@@ -120,32 +126,37 @@ Document-Tools/
 ├── streamlit_app.py            # Web UI entry point + page router
 ├── pages/
 │   ├── translate.py            # Translate tab
-│   ├── proofread.py            # Proofread tab
+│   ├── proofread.py            # Proofread tab (workflow picker + uploader)
 │   ├── shrink.py               # Shrink tab
 │   ├── format.py               # Format tab
-│   └── settings.py             # Settings tab
-├── schema.sql                  # SQLite schema for prompts + glossary tables
+│   └── settings.py             # Settings tab (sub-page router via query_params)
+├── schema.sql                  # SQLite schema: prompts, workflows + steps, 5 glossary tables
 ├── scripts/
-│   ├── seed_prompts.py         # Seeds the two existing system prompts
-│   └── import_lexical_constraints.py  # Loads XLSX + CSV + JSON into glossary
+│   ├── seed_prompts.py         # Seeds three prompts + two workflows; idempotent maintenance
+│   └── import_lexical_constraints.py  # Loads XLSX + CSV + JSON into the per-category tables
 ├── src/
 │   ├── helpers.py              # Azure Translator + Azure OpenAI/Ollama chat helpers
-│   ├── nlp.py                  # spaCy lemmatizer (lazy load, category-aware)
-│   ├── repositories.py         # PromptRepository + GlossaryRepository (sqlite3)
+│   ├── nlp.py                  # spaCy lemmatizer + language detector (lazy load)
+│   ├── lexical.py              # Glossary scanner (lemma + NER guard) + MANDATORY SUBSTITUTIONS prompt builder
+│   ├── repositories.py         # PromptRepository, WorkflowRepository, five per-category glossary repos
+│   ├── proofreader.py          # Workflow-driven proofreader (prompt + lexical step kinds)
 │   ├── doc_formatter.py        # Resets manual colours + merges disjointed text runs
 │   ├── doc_localizer.py        # Localizes numbers/punctuation between EN and FR
 │   ├── doc_finalizer.py        # Sets en-CA/fr-CA proofing language + flags fields to refresh
 │   ├── doc_shrinker.py         # Image re-encoder (vendored from KevinCarr42/Doc-Shrinker)
-│   ├── proofreader.py          # LLM proofreading pass over a translated .docx
 │   ├── proofread_cli.py        # CLI entry point for the proofread subprocess
 │   ├── shrink_cli.py           # CLI entry point for the shrink subprocess
 │   ├── subprocess_helpers.py   # Runs shrink/proofread in child processes to reclaim memory
 │   ├── tab_guard.py            # Clears stale page state + nav-confirmation guard
 │   ├── i18n.py                 # EN/FR string table + widget-text overrides
 │   ├── styles.py               # Global CSS + JS text replacements for Streamlit chrome
-│   └── utils.py                # Small formatting helpers
+│   ├── utils.py                # Small formatting helpers
+│   └── views/                  # Settings sub-pages (prompts, workflows, glossary editor)
+├── data/
+│   ├── document_tools.db       # SQLite store (gitignored; built by the two scripts above)
+│   └── lexical_constraints/    # Source files for the glossary import
 ├── tests/
-│   ├── conftest.py             # Shared pytest fixtures (docx/image builders, fakes)
+│   ├── conftest.py             # Shared pytest fixtures (seeded_db, docx/image builders, fakes)
 │   └── test_*.py               # Unit tests, one file per src/ module
 ├── .streamlit/config.toml      # Streamlit theme + server config
 ├── Dockerfile
@@ -169,12 +180,14 @@ The `Dockerfile` is the portable contract. Host-specific bits to add when the ta
 
 ## Roadmap
 
-Feature planning (extra proofreader passes, prompt + glossary database,
-agentic formatting, generic chat agent) lives in [`ROADMAP.md`](ROADMAP.md).
+Feature planning (agentic formatting, generic chat agent, additional
+proofreader passes) lives in [`ROADMAP.md`](ROADMAP.md). The prompt /
+workflow / glossary database is done and lexical-constraint enforcement
+has shipped as the tail pass of the translation workflow.
 
 Pending platform-level items not covered there:
 
 - Async batch translation client for files >10 MB after shrinking.
 - Custom Translator `category` support for domain-tuned models.
-- Auto-detect source language.
+- Auto-detect source language on the Translate tab.
 - Additional document formats (`.pdf`, `.pptx`, `.xlsx`).
