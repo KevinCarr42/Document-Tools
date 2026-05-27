@@ -11,6 +11,13 @@ from src.views import back_to_settings
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
+_LOCAL_CSS = """
+<style>
+  [data-testid="stMainBlockContainer"] {
+    padding-top: 2rem !important;
+  }
+</style>
+"""
 
 # Per-category config: which repository, which editable columns (in display
 # order — en_term and fr_term go first so they stay pinned), and how to label
@@ -197,16 +204,18 @@ def _confirm_save(category, before, after, pending_deletes):
 
 
 def _render_category(category):
+    st.markdown(_LOCAL_CSS, unsafe_allow_html=True)
+    
     repo = CATEGORY_REPOS[category](DB_PATH)
     columns = _columns_for(category)
     
-    col_query, col_limit = st.columns([4, 1])
+    col_query, col_limit, col_save = st.columns([4, 1, 1], vertical_alignment="bottom")
     query = col_query.text_input(
         t("settings.glossary.search"), key=f"q_{category}",
     )
     limit = col_limit.number_input(
         t("settings.glossary.limit"),
-        min_value=10, max_value=2000, value=100, step=10,
+        min_value=10, max_value=10000, value=100, step=10,
         key=f"limit_{category}",
     )
     
@@ -231,7 +240,7 @@ def _render_category(category):
     
     edited = st.data_editor(
         df,
-        height="stretch",
+        height="content",
         num_rows="dynamic",
         use_container_width=True,
         column_order=columns,
@@ -239,39 +248,33 @@ def _render_category(category):
         key=f"glossary_editor_{category}",
     )
     
-    if st.button(
-            t("settings.glossary.save_changes"),
-            type="primary",
-            key=f"glossary_save_{category}",
-    ):
-        pending = _count_pending_deletes(
-            st.session_state[snapshot_key], edited,
-        )
-        if pending > 0:
-            _confirm_save(
-                category, st.session_state[snapshot_key], edited, pending,
+    with col_save:
+        if st.button(
+                t("settings.glossary.save_changes"),
+                type="primary",
+                width="stretch",
+                key=f"glossary_save_{category}",
+        ):
+            pending = _count_pending_deletes(
+                st.session_state[snapshot_key], edited,
             )
-        else:
-            _commit(category, st.session_state[snapshot_key], edited)
+            if pending > 0:
+                _confirm_save(
+                    category, st.session_state[snapshot_key], edited, pending,
+                )
+            else:
+                _commit(category, st.session_state[snapshot_key], edited)
 
 
 def render():
-    header_left, header_right = st.columns([4, 1], vertical_alignment="center")
-    with header_left:
-        if st.button(
-                t("settings.breadcrumb_home"),
-                icon=":material/arrow_back:",
-                key="back_glossary",
-                type="tertiary",
-        ):
-            back_to_settings()
-        st.markdown(f"## {t('settings.lexical_constraints')}")
-    with header_right:
-        if st.button(t("settings.exit"), key="exit_glossary",
-                     use_container_width=True):
-            back_to_settings()
-    
-    st.divider()
+    if st.button(
+            t("settings.breadcrumb_home"),
+            icon=":material/arrow_back:",
+            key="back_glossary",
+            type="tertiary",
+    ):
+        back_to_settings()
+    st.markdown(f"## {t('settings.lexical_constraints')}")
     
     tabs = st.tabs([
         t("settings.glossary.tab.acronym"),
