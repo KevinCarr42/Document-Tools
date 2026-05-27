@@ -12,6 +12,8 @@ from src.styles import _SETTINGS_VIEWS_CSS
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
+CATEGORIES = ("acronym", "technical", "place", "species", "table_variable")
+
 
 # Per-category config: which repository, which editable columns (in display
 # order — en_term and fr_term go first so they stay pinned), and how to label
@@ -164,6 +166,21 @@ def _count_pending_deletes(before_df, after_df):
     return len(before_ids - after_ids)
 
 
+def _has_unsaved_changes(category):
+    state = st.session_state.get(f"glossary_editor_{category}")
+    if not state:
+        return False
+    return bool(
+        state.get("edited_rows")
+        or state.get("added_rows")
+        or state.get("deleted_rows")
+    )
+
+
+def any_unsaved_changes():
+    return any(_has_unsaved_changes(c) for c in CATEGORIES)
+
+
 def _commit(category, before, after):
     repo = CATEGORY_REPOS[category](DB_PATH)
     added, updated, deleted = _apply_edits(repo, before, after, _columns_for(category))
@@ -192,6 +209,25 @@ def _confirm_save(category, before, after, pending_deletes):
     if cols[1].button(
             t("common.cancel"),
             key=f"cancel_save_{category}",
+            use_container_width=True,
+    ):
+        st.rerun()
+
+
+@st.dialog(" ")
+def _confirm_leave():
+    st.warning(t("settings.glossary.confirm_leave_body"))
+    cols = st.columns(2)
+    if cols[0].button(
+            t("settings.glossary.discard_and_leave"),
+            type="primary",
+            key="confirm_leave_glossary",
+            use_container_width=True,
+    ):
+        back_to_settings()
+    if cols[1].button(
+            t("common.cancel"),
+            key="cancel_leave_glossary",
             use_container_width=True,
     ):
         st.rerun()
@@ -236,12 +272,14 @@ def _render_category(category):
         key=f"glossary_editor_{category}",
     )
     
+    has_changes = _has_unsaved_changes(category)
     with col_save:
         if st.button(
                 t("settings.glossary.save_changes"),
                 type="primary",
                 width="stretch",
                 key=f"glossary_save_{category}",
+                disabled=not has_changes,
         ):
             pending = _count_pending_deletes(
                 st.session_state[snapshot_key], edited,
@@ -265,7 +303,10 @@ def render():
                 key="back_glossary",
                 type="tertiary",
         ):
-            back_to_settings()
+            if any_unsaved_changes():
+                _confirm_leave()
+            else:
+                back_to_settings()
     with col2:
         st.markdown(f"## {t('settings.lexical_constraints')}")
     
@@ -276,7 +317,6 @@ def render():
         t("settings.glossary.tab.species"),
         t("settings.glossary.tab.table_variable"),
     ])
-    categories = ["acronym", "technical", "place", "species", "table_variable"]
-    for category, tab in zip(categories, tabs):
+    for category, tab in zip(CATEGORIES, tabs):
         with tab:
             _render_category(category)
