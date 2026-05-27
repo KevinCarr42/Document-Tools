@@ -441,7 +441,65 @@ class TestHandleLexicalStep:
             PromptRepository(seeded_db), 1, None,
         )
         assert state["paragraphs"] == ["Le homard est délicieux."]
-        assert state["iteration_blocks"] and state["iteration_blocks"][0][0] == "lexical"
+        assert state["iteration_blocks"]
+        assert state["iteration_blocks"][0][0] == "lexical - Iteration 1"
+    
+    def test_runs_multiple_iterations_until_convergence(self, monkeypatch, seeded_db):
+        from src.lexical import Hit
+        from src.repositories import PromptRepository
+        
+        fake_hit = Hit(
+            category="species", source_term="Lobster", target_term="Homard",
+            alternate=None, french_to_avoid=None, scientific_name=None,
+            detail_en=None, detail_fr=None, guidance_type=None,
+        )
+        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        # Iter 1 makes a change; iter 2 reports no further changes -> loop exits.
+        responses = [
+            "CHANGED\n[1] Le homard est délicieux.\nCHANGES\n1. [1] \"lobster\" -> \"homard\" - applied\n",
+            "CHANGED\nNONE\nCHANGES\nNONE\n",
+        ]
+        fake = FakeLLM(responses)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["Le lobster est délicieux."], ["The lobster is tasty."], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 3, None,
+        )
+        assert len(fake.calls) == 2
+        assert state["paragraphs"] == ["Le homard est délicieux."]
+        headers = [block[0] for block in state["iteration_blocks"]]
+        assert headers == ["lexical - Iteration 1"]
+    
+    def test_substitution_block_is_appended_every_iteration(self, monkeypatch, seeded_db):
+        from src.lexical import Hit
+        from src.repositories import PromptRepository
+        
+        fake_hit = Hit(
+            category="species", source_term="Lobster", target_term="Homard",
+            alternate=None, french_to_avoid=None, scientific_name=None,
+            detail_en=None, detail_fr=None, guidance_type=None,
+        )
+        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        # Both iters return a change so we keep going until oscillation or cap.
+        responses = [
+            "CHANGED\n[1] Pass 1 result.\nCHANGES\n1. [1] \"x\" -> \"y\" - applied\n",
+            "CHANGED\n[1] Pass 2 result.\nCHANGES\n1. [1] \"a\" -> \"b\" - applied\n",
+            "CHANGED\nNONE\nCHANGES\nNONE\n",
+        ]
+        fake = FakeLLM(responses)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["paragraph"], ["source"], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 3, None,
+        )
+        assert len(fake.calls) == 3
+        for call in fake.calls:
+            assert "MANDATORY SUBSTITUTIONS" in call["msg"]
+            assert "Homard" in call["msg"]
 
 
 class TestProofreadChunk:

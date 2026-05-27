@@ -269,13 +269,16 @@ def _rewrite_change_lines_global(changes, global_offset):
     return rewritten
 
 
-def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iterations):
+def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iterations,
+                     user_msg_suffix=None):
     current = list(chunk_paragraphs)
     changes_per_iteration = []
     previous_changes = None
     
     for _ in range(max_iterations):
         user_msg = build_user_message(current, source_slice)
+        if user_msg_suffix:
+            user_msg = user_msg + "\n\n" + user_msg_suffix
         response = chat_with("gpt-4.1", user_msg, system=system_prompt, max_output_tokens=MAX_OUTPUT_TOKENS)
         changed, changes = parse_response(response, expected_paragraph_count=len(current))
         
@@ -331,8 +334,11 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
 
 
 def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_callback):
-    # One-shot enforcement pass. The deterministic scanner produces the
-    # substitution list; the LLM applies it in grammatical context.
+    # The deterministic scanner produces the substitution list; the LLM
+    # applies it in grammatical context. Reuses _proofread_chunk's
+    # convergence + oscillation handling so multi-pass behaviour matches
+    # the prompt step — a single shot routinely misses or under-reports
+    # substitutions.
     if state["source_paragraphs"] is None:
         return
     source_lang = detect_language("\n".join(state["source_paragraphs"]))
@@ -359,22 +365,22 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
             state["source_paragraphs"], global_start, chunk_end,
             len(state["paragraphs"]),
         )
-        user_msg = build_user_message(chunk_paragraphs, source_slice)
-        user_msg = user_msg + "\n\n" + substitution_block
-        response = chat_with(
-            "gpt-4.1", user_msg, system=prompt.body,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
+        updated_chunk, chunk_changes_per_iter = _proofread_chunk(
+            chunk_paragraphs, source_slice, prompt.body, max_iterations,
+            user_msg_suffix=substitution_block,
         )
-        changed, changes = parse_response(response, expected_paragraph_count=len(chunk_paragraphs))
-        for idx, new_text in changed.items():
-            state["paragraphs"][global_start + idx - 1] = new_text
+        for k, new_text in enumerate(updated_chunk):
+            state["paragraphs"][global_start + k] = new_text
         
-        if changes:
+        for iter_idx, changes in enumerate(chunk_changes_per_iter, start=1):
             global_changes = _rewrite_change_lines_global(changes, global_start)
             if total_chunks == 1:
-                header = "lexical"
+                header = f"lexical - Iteration {iter_idx}"
             else:
-                header = f"lexical - Chunk {chunk_idx + 1}/{total_chunks}"
+                header = (
+                    f"lexical - Chunk {chunk_idx + 1}/{total_chunks}, "
+                    f"Iteration {iter_idx}"
+                )
             state["iteration_blocks"].append((header, global_changes))
         
         if progress_callback is not None:
