@@ -16,6 +16,8 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from src.helpers import chat_with
+from src.lexical import build_substitution_block, find_hits
+from src.nlp import detect_language
 from src.repositories import PromptRepository, WorkflowRepository
 
 CHUNK_CHAR_BUDGET = 40_000
@@ -33,78 +35,6 @@ _FLD_CHAR = qn("w:fldChar")
 _DRAWING = qn("w:drawing")
 _RUN = qn("w:r")
 _P_PR = qn("w:pPr")
-
-SYSTEM_PROMPT_TRANSLATION = """\
-You are a professional proofreader specialising in English-French translation quality.
-
-You will receive TARGET paragraphs (the translated document) and SOURCE paragraphs (the original).
-Use SOURCE as reference context to verify the translation is faithful, accurate, and natural.
-Do NOT assume one-to-one paragraph mapping between SOURCE and TARGET — translation routinely
-merges or splits paragraphs. Only TARGET paragraphs are rewritten.
-
-Your tasks:
-1. Fix mistranslations, false cognates, and incorrect word choice.
-2. Fix awkward or unnatural phrasing caused by literal translation.
-3. Fix grammar, spelling, and punctuation errors.
-4. Apply correct French punctuation spacing rules (space before : ; ! ?) if the document is in French.
-5. Preserve TARGET paragraph meaning. DO NOT add, remove, or reorder paragraphs.
-6. Do not insert newlines within a paragraph — each [N] block must be a single line.
-
-Respond in EXACTLY this format — no extra text before or after:
-
-CHANGED
-[N] <full corrected text of TARGET paragraph N>
-[M] <full corrected text of TARGET paragraph M>
-...
-CHANGES
-1. [N] "<original phrase>" -> "<corrected phrase>" - <brief reason>
-2. [M] "<original phrase>" -> "<corrected phrase>" - <brief reason>
-...
-
-Only include paragraphs in CHANGED that actually need rewriting. List them in ascending order
-of N. Do NOT echo unchanged paragraphs. The CHANGED block contains the FULL corrected text of
-each listed paragraph (not a diff).
-
-If NO TARGET paragraphs need any changes, write exactly:
-CHANGED
-NONE
-CHANGES
-NONE
-"""
-
-SYSTEM_PROMPT_TARGET_ONLY = """\
-You are a professional proofreader.
-
-You will receive paragraphs of a document, each prefixed with [N].
-
-Your tasks:
-1. Fix grammar, spelling, and punctuation errors.
-2. Fix awkward or unnatural phrasing.
-3. Apply correct French punctuation spacing rules (space before : ; ! ?) if the document is in French.
-4. Preserve paragraph meaning. DO NOT add, remove, or reorder paragraphs.
-5. Do not insert newlines within a paragraph — each [N] block must be a single line.
-
-Respond in EXACTLY this format — no extra text before or after:
-
-CHANGED
-[N] <full corrected text of paragraph N>
-[M] <full corrected text of paragraph M>
-...
-CHANGES
-1. [N] "<original phrase>" -> "<corrected phrase>" - <brief reason>
-2. [M] "<original phrase>" -> "<corrected phrase>" - <brief reason>
-...
-
-Only include paragraphs in CHANGED that actually need rewriting. List them in ascending order
-of N. Do NOT echo unchanged paragraphs. The CHANGED block contains the FULL corrected text of
-each listed paragraph (not a diff).
-
-If NO paragraphs need any changes, write exactly:
-CHANGED
-NONE
-CHANGES
-NONE
-"""
 
 
 def read_docx_paragraphs(source):
@@ -401,9 +331,54 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
 
 
 def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_callback):
-    # Placeholder for the lexical-constraints scanner (ROADMAP §a). It will
-    # consult the glossary table and rewrite preferential terms in-place.
-    return
+    # One-shot enforcement pass. The deterministic scanner produces the
+    # substitution list; the LLM applies it in grammatical context.
+    if state["source_paragraphs"] is None:
+        return
+    source_lang = detect_language("\n".join(state["source_paragraphs"]))
+    if source_lang is None:
+        return
+    hits = find_hits(state["source_paragraphs"], source_lang, state["db_path"])
+    if not hits:
+        return
+    
+    prompt = prompt_repo.active(step.prompt_name)
+    if prompt is None:
+        raise ValueError(
+            f"prompt {step.prompt_name!r} not found (deleted or never seeded)"
+        )
+    
+    substitution_block = build_substitution_block(hits, source_lang)
+    
+    chunks = _chunk_target_paragraphs(state["paragraphs"])
+    total_chunks = len(chunks)
+    
+    for chunk_idx, (global_start, chunk_paragraphs) in enumerate(chunks):
+        chunk_end = global_start + len(chunk_paragraphs)
+        source_slice = _slice_source_for_chunk(
+            state["source_paragraphs"], global_start, chunk_end,
+            len(state["paragraphs"]),
+        )
+        user_msg = build_user_message(chunk_paragraphs, source_slice)
+        user_msg = user_msg + "\n\n" + substitution_block
+        response = chat_with(
+            "gpt-4.1", user_msg, system=prompt.body,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+        )
+        changed, changes = parse_response(response, expected_paragraph_count=len(chunk_paragraphs))
+        for idx, new_text in changed.items():
+            state["paragraphs"][global_start + idx - 1] = new_text
+        
+        if changes:
+            global_changes = _rewrite_change_lines_global(changes, global_start)
+            if total_chunks == 1:
+                header = "lexical"
+            else:
+                header = f"lexical - Chunk {chunk_idx + 1}/{total_chunks}"
+            state["iteration_blocks"].append((header, global_changes))
+        
+        if progress_callback is not None:
+            progress_callback(chunk_idx + 1, total_chunks)
 
 
 STEP_HANDLERS = {
@@ -450,10 +425,24 @@ def proofread_bytes(
     if not steps:
         raise ValueError(f"workflow {workflow_slug!r} has no steps")
     
+    # Lexical enforcement must be the terminal pass — any later prompt step
+    # will happily un-correct the glossary-enforced terms.
+    seen_lexical = False
+    for s in steps:
+        if s.step_kind == "lexical":
+            seen_lexical = True
+        elif seen_lexical:
+            raise ValueError(
+                f"workflow {workflow_slug!r}: step_kind={s.step_kind!r} at "
+                f"order_index={s.order_index} appears after a lexical step; "
+                "lexical must be last"
+            )
+    
     state = {
         "paragraphs": list(target_paragraphs),
         "source_paragraphs": source_paragraphs,
         "iteration_blocks": [],
+        "db_path": str(db_path),
     }
     
     for step in steps:

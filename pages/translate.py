@@ -141,6 +141,7 @@ with col:
                     try:
                         proofread_docx, proofread_changes = run_proofread(
                             target_source=st.session_state.translated_bytes,
+                            workflow_slug="translation",
                             source_source=st.session_state.translate_source_bytes,
                             target_filename=st.session_state.translated_name,
                             max_iterations=int(proofread_iterations),

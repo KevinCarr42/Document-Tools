@@ -4,10 +4,9 @@ import pytest
 from docx import Document
 from docx.oxml import OxmlElement
 
+from scripts.seed_prompts import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION
 from src import proofreader
 from src.proofreader import (
-    SYSTEM_PROMPT_TARGET_ONLY,
-    SYSTEM_PROMPT_TRANSLATION,
     _chunk_target_paragraphs,
     _paragraph_is_complex,
     _proofread_chunk,
@@ -328,6 +327,121 @@ class TestProofreadBytes:
                 make_docx(["this is well over five chars"]),
                 workflow_slug="target_only", max_iterations=1, db_path=seeded_db,
             )
+    
+    def test_rejects_prompt_step_after_lexical(self, make_docx, monkeypatch, tmp_path):
+        from scripts.seed_prompts import SYSTEM_PROMPT_TARGET_ONLY
+        from src.repositories import PromptRepository, WorkflowRepository
+        
+        db = str(tmp_path / "bad.db")
+        PromptRepository(db).save_version("p", SYSTEM_PROMPT_TARGET_ONLY, author="t")
+        wf_repo = WorkflowRepository(db)
+        wf = wf_repo.create("bad", "Bad", requires_source=False, locked=False)
+        wf_repo.add_step(wf.id, 100, "prompt", prompt_name="p")
+        wf_repo.add_step(wf.id, 200, "lexical", prompt_name="p")
+        wf_repo.add_step(wf.id, 300, "prompt", prompt_name="p")
+        
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        with pytest.raises(ValueError, match="lexical must be last"):
+            proofread_bytes(
+                make_docx(["text"]), workflow_slug="bad",
+                max_iterations=1, db_path=db,
+            )
+        assert fake.calls == []
+
+
+class _StubStep:
+    def __init__(self, prompt_name):
+        self.step_kind = "lexical"
+        self.prompt_name = prompt_name
+
+
+class TestHandleLexicalStep:
+    def _state(self, paragraphs, source_paragraphs, db_path):
+        return {
+            "paragraphs": list(paragraphs),
+            "source_paragraphs": source_paragraphs,
+            "iteration_blocks": [],
+            "db_path": db_path,
+        }
+    
+    def test_returns_immediately_when_no_source(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["text"], None, seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 1, None,
+        )
+        assert fake.calls == []
+        assert state["iteration_blocks"] == []
+    
+    def test_noop_when_no_hits(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [])
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["text"], ["source"], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 1, None,
+        )
+        assert fake.calls == []
+    
+    def test_sends_substitution_block_to_llm_when_hits_exist(
+            self, monkeypatch, seeded_db):
+        from src.lexical import Hit
+        from src.repositories import PromptRepository
+        
+        fake_hit = Hit(
+            category="species", source_term="Lobster", target_term="Homard",
+            alternate=None, french_to_avoid=None, scientific_name=None,
+            detail_en=None, detail_fr=None, guidance_type=None,
+        )
+        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["A lobster paragraph."], ["Source talks about lobsters."], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 1, None,
+        )
+        assert len(fake.calls) == 1
+        msg = fake.calls[0]["msg"]
+        assert "MANDATORY SUBSTITUTIONS" in msg
+        assert "Lobster" in msg and "Homard" in msg
+    
+    def test_applies_llm_change_to_state_paragraphs(self, monkeypatch, seeded_db):
+        from src.lexical import Hit
+        from src.repositories import PromptRepository
+        
+        fake_hit = Hit(
+            category="species", source_term="Lobster", target_term="Homard",
+            alternate=None, french_to_avoid=None, scientific_name=None,
+            detail_en=None, detail_fr=None, guidance_type=None,
+        )
+        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        response = (
+            "CHANGED\n"
+            "[1] Le homard est délicieux.\n"
+            "CHANGES\n"
+            '1. [1] "lobster" -> "homard" - applied glossary substitution\n'
+        )
+        fake = FakeLLM(response)
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["Le lobster est délicieux."], ["The lobster is tasty."], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 1, None,
+        )
+        assert state["paragraphs"] == ["Le homard est délicieux."]
+        assert state["iteration_blocks"] and state["iteration_blocks"][0][0] == "lexical"
 
 
 class TestProofreadChunk:

@@ -5,7 +5,11 @@ import pytest
 from docx import Document
 from PIL import Image
 
-from src.proofreader import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION
+from scripts.seed_prompts import (
+    SYSTEM_PROMPT_LEXICAL,
+    SYSTEM_PROMPT_TARGET_ONLY,
+    SYSTEM_PROMPT_TRANSLATION,
+)
 from src.repositories import PromptRepository, WorkflowRepository
 
 
@@ -18,19 +22,22 @@ def seeded_db(tmp_path):
     prompts = PromptRepository(str(db_path))
     prompts.save_version("translation_default", SYSTEM_PROMPT_TRANSLATION, author="test")
     prompts.save_version("target_only_default", SYSTEM_PROMPT_TARGET_ONLY, author="test")
+    prompts.save_version("lexical_default", SYSTEM_PROMPT_LEXICAL, author="test")
     workflows = WorkflowRepository(str(db_path))
     tx = workflows.create(
         "translation", "Translation review",
         requires_source=True, locked=True,
     )
     workflows.add_step(tx.id, 100, "prompt", prompt_name="translation_default")
-    workflows.add_step(tx.id, 9999, "lexical", locked_order=True)
+    workflows.add_step(
+        tx.id, 9999, "lexical",
+        prompt_name="lexical_default", locked_order=True,
+    )
     tg = workflows.create(
         "target_only", "Target-only review",
         requires_source=False, locked=True,
     )
     workflows.add_step(tg.id, 100, "prompt", prompt_name="target_only_default")
-    workflows.add_step(tg.id, 9999, "lexical", locked_order=True)
     return str(db_path)
 
 

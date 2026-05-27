@@ -26,6 +26,22 @@ def lemma(term, lang, category=None):
     return " ".join(token.lemma_.lower() for token in _nlp(lang)(term))
 
 
+# Characters that occur in French but not in English text. Used by
+# detect_language as a frequency-based language guess — robust at document
+# scale, no extra dependency.
+_FR_ONLY_DIACRITICS = set("àâäéèêëîïôöùûüÿçÀÂÄÉÈÊËÎÏÔÖÙÛÜŸÇ")
+
+
+def detect_language(text):
+    if not text:
+        return None
+    sample = text[:5000]
+    fr_only = sum(1 for c in sample if c in _FR_ONLY_DIACRITICS)
+    if fr_only / len(sample) > 0.005:
+        return "fr"
+    return "en"
+
+
 @cache
 def _spacy_available():
     import importlib.util
