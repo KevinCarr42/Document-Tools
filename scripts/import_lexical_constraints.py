@@ -179,7 +179,14 @@ def _build_xlsx():
 
 
 def _build_place_names_csv_rows():
-    rows = []
+    # Gazetteer rows often repeat the same place. Most repeats agree on the
+    # French form, but a handful disagree (e.g. "Rocky Mountains" → "Rocky
+    # Monts" once vs. "Montagnes Rocheuses" four times). Tally each (en, fr)
+    # pair and keep the highest-count fr per en; ties broken by first
+    # occurrence, matching the table-variable dedupe policy.
+    counts = {}
+    order = {}
+    seq = 0
     with PLACE_NAMES_CSV_PATH.open("r", encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         for entry in reader:
@@ -188,7 +195,17 @@ def _build_place_names_csv_rows():
             # Skip identical EN/FR pairs — no translation guidance to add.
             if not en or not fr or en == fr:
                 continue
-            rows.append({"en_term": en, "fr_term": fr})
+            key = (en, fr)
+            counts[key] = counts.get(key, 0) + 1
+            if key not in order:
+                order[key] = seq
+                seq += 1
+    best = {}
+    for (en, fr), count in counts.items():
+        prev = best.get(en)
+        if prev is None or count > prev[0] or (count == prev[0] and order[(en, fr)] < prev[1]):
+            best[en] = (count, order[(en, fr)], fr)
+    rows = [{"en_term": en, "fr_term": fr} for en, (_, _, fr) in best.items()]
     return rows
 
 

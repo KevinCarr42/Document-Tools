@@ -65,6 +65,48 @@ def test_place_names_csv_skips_identical_pairs(monkeypatch, tmp_path):
     assert rows[0]["fr_term"] == "Mont Turbulent"
 
 
+def test_place_names_csv_dedupes_exact_duplicates(monkeypatch, tmp_path):
+    fixture = tmp_path / "places.csv"
+    with fixture.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["Name_e", "Nom_f"])
+        writer.writeheader()
+        for _ in range(5):
+            writer.writerow({"Name_e": "Mount Turbulent", "Nom_f": "Mont Turbulent"})
+    monkeypatch.setattr(importer, "PLACE_NAMES_CSV_PATH", fixture)
+    rows = importer._build_place_names_csv_rows()
+    assert len(rows) == 1
+    assert rows[0]["fr_term"] == "Mont Turbulent"
+
+
+def test_place_names_csv_ambiguous_picks_most_common(monkeypatch, tmp_path):
+    fixture = tmp_path / "places.csv"
+    with fixture.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["Name_e", "Nom_f"])
+        writer.writeheader()
+        writer.writerow({"Name_e": "Rocky Mountains", "Nom_f": "Rocky Monts"})
+        writer.writerow({"Name_e": "Rocky Mountains", "Nom_f": "Montagnes Rocheuses"})
+        writer.writerow({"Name_e": "Rocky Mountains", "Nom_f": "Montagnes Rocheuses"})
+        writer.writerow({"Name_e": "Rocky Mountains", "Nom_f": "Montagnes Rocheuses"})
+        writer.writerow({"Name_e": "Rocky Mountains", "Nom_f": "Montagnes Rocheuses"})
+    monkeypatch.setattr(importer, "PLACE_NAMES_CSV_PATH", fixture)
+    rows = importer._build_place_names_csv_rows()
+    assert len(rows) == 1
+    assert rows[0]["fr_term"] == "Montagnes Rocheuses"
+
+
+def test_place_names_csv_ambiguous_ties_keep_first(monkeypatch, tmp_path):
+    fixture = tmp_path / "places.csv"
+    with fixture.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["Name_e", "Nom_f"])
+        writer.writeheader()
+        writer.writerow({"Name_e": "Downstream Jetty", "Nom_f": "Jetée aval"})
+        writer.writerow({"Name_e": "Downstream Jetty", "Nom_f": "Jetée Aval"})
+    monkeypatch.setattr(importer, "PLACE_NAMES_CSV_PATH", fixture)
+    rows = importer._build_place_names_csv_rows()
+    assert len(rows) == 1
+    assert rows[0]["fr_term"] == "Jetée aval"
+
+
 def test_merge_place_rows_xlsx_wins():
     xlsx = [
         {"en_term": "Hopedale Saddle", "fr_term": "Hopedale Saddle",
