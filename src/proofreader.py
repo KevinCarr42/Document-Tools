@@ -315,13 +315,17 @@ def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iteratio
     return current, changes_per_iteration
 
 
-def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callback):
-    prompt = prompt_repo.active(step.prompt_name)
+def _resolve_prompt(prompt_repo, prompt_name):
+    prompt = prompt_repo.active(prompt_name)
     if prompt is None:
         raise ValueError(
-            f"prompt {step.prompt_name!r} not found (deleted or never seeded)"
+            f"prompt {prompt_name!r} not found (deleted or never seeded)"
         )
-    
+    return prompt
+
+
+def _run_chunked_pass(state, prompt_body, label, max_iterations,
+                      progress_callback, user_msg_suffix=None):
     chunks = _chunk_target_paragraphs(state["paragraphs"])
     total_chunks = len(chunks)
     
@@ -332,7 +336,8 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
             len(state["paragraphs"]),
         )
         updated_chunk, chunk_changes_per_iter = _proofread_chunk(
-            chunk_paragraphs, source_slice, prompt.body, max_iterations,
+            chunk_paragraphs, source_slice, prompt_body, max_iterations,
+            user_msg_suffix=user_msg_suffix,
         )
         for k, new_text in enumerate(updated_chunk):
             state["paragraphs"][global_start + k] = new_text
@@ -340,10 +345,10 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
         for iter_idx, changes in enumerate(chunk_changes_per_iter, start=1):
             global_changes = _rewrite_change_lines_global(changes, global_start)
             if total_chunks == 1:
-                header = f"{step.prompt_name} - Iteration {iter_idx}"
+                header = f"{label} - Iteration {iter_idx}"
             else:
                 header = (
-                    f"{step.prompt_name} - Chunk {chunk_idx + 1}/{total_chunks}, "
+                    f"{label} - Chunk {chunk_idx + 1}/{total_chunks}, "
                     f"Iteration {iter_idx}"
                 )
             state["iteration_blocks"].append((header, global_changes))
@@ -352,12 +357,18 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
             progress_callback(chunk_idx + 1, total_chunks)
 
 
+def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callback):
+    prompt = _resolve_prompt(prompt_repo, step.prompt_name)
+    _run_chunked_pass(
+        state, prompt.body, step.prompt_name, max_iterations, progress_callback,
+    )
+
+
 def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_callback):
     # The deterministic scanner produces the substitution list; the LLM
-    # applies it in grammatical context. Reuses _proofread_chunk's
-    # convergence + oscillation handling so multi-pass behaviour matches
-    # the prompt step — a single shot routinely misses or under-reports
-    # substitutions.
+    # applies it in grammatical context. Reuses _run_chunked_pass so the
+    # convergence + oscillation handling matches the prompt step — a single
+    # shot routinely misses or under-reports substitutions.
     if state["source_paragraphs"] is None:
         return
     source_lang = detect_language("\n".join(state["source_paragraphs"]))
@@ -370,43 +381,12 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     if not hits:
         return
     
-    prompt = prompt_repo.active(step.prompt_name)
-    if prompt is None:
-        raise ValueError(
-            f"prompt {step.prompt_name!r} not found (deleted or never seeded)"
-        )
-    
+    prompt = _resolve_prompt(prompt_repo, step.prompt_name)
     substitution_block = build_substitution_block(hits, source_lang)
-    
-    chunks = _chunk_target_paragraphs(state["paragraphs"])
-    total_chunks = len(chunks)
-    
-    for chunk_idx, (global_start, chunk_paragraphs) in enumerate(chunks):
-        chunk_end = global_start + len(chunk_paragraphs)
-        source_slice = _slice_source_for_chunk(
-            state["source_paragraphs"], global_start, chunk_end,
-            len(state["paragraphs"]),
-        )
-        updated_chunk, chunk_changes_per_iter = _proofread_chunk(
-            chunk_paragraphs, source_slice, prompt.body, max_iterations,
-            user_msg_suffix=substitution_block,
-        )
-        for k, new_text in enumerate(updated_chunk):
-            state["paragraphs"][global_start + k] = new_text
-        
-        for iter_idx, changes in enumerate(chunk_changes_per_iter, start=1):
-            global_changes = _rewrite_change_lines_global(changes, global_start)
-            if total_chunks == 1:
-                header = f"lexical - Iteration {iter_idx}"
-            else:
-                header = (
-                    f"lexical - Chunk {chunk_idx + 1}/{total_chunks}, "
-                    f"Iteration {iter_idx}"
-                )
-            state["iteration_blocks"].append((header, global_changes))
-        
-        if progress_callback is not None:
-            progress_callback(chunk_idx + 1, total_chunks)
+    _run_chunked_pass(
+        state, prompt.body, "lexical", max_iterations, progress_callback,
+        user_msg_suffix=substitution_block,
+    )
 
 
 STEP_HANDLERS = {
