@@ -320,7 +320,11 @@ def _render_category(category):
         # UI-only selector column; excluded from `columns` so it's never saved.
         # Bake the single resolved selection so only that row stays ticked.
         selected = _resolve_preview_selection(f"glossary_editor_{category}", df)
-        df["preview"] = [idx == selected for idx in df.index]
+        # Force bool dtype: an empty search result makes this an empty list,
+        # which pandas would type as float64 and CheckboxColumn then rejects.
+        df["preview"] = pd.Series(
+            [idx == selected for idx in df.index], index=df.index, dtype=bool,
+        )
         display_columns = ["preview", *columns]
         editor_col, preview_col = st.columns([3, 1])
     else:
