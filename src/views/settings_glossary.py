@@ -46,7 +46,10 @@ CATEGORY_REPOS = {
 
 def _column_config(category):
     cfg = {
-        "id": None,
+        "id": st.column_config.Column(
+            required=False,
+            disabled=True,
+        ),
         "en_term": st.column_config.TextColumn(
             t("settings.glossary.col.en_term"),
             required=True, pinned=False, width="medium",
