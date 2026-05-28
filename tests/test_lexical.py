@@ -93,17 +93,52 @@ class TestFindHits:
         # Lowercase doesn't match — acronyms are exact-surface.
         assert find_hits(["dfo operates the fleet."], "en", db) == []
     
-    def test_table_variable_matches_verbatim_latex(self, stub_lemma, tmp_path):
+    def test_table_variable_matches_plain_cell_text(self, stub_lemma, tmp_path):
         db = str(tmp_path / "t.db")
         TableVariableRepository(db).add(
             r"\textit{pHOS}_{\text{local}}", r"\textit{pGÉF}_{\text{local}}",
         )
-        hits = find_hits(
-            [r"The estimator is \textit{pHOS}_{\text{local}} in the table."],
-            "en", db,
-        )
+        # Word renders the stored LaTeX as the bare run text "pHOSlocal".
+        hits = find_hits([""], "en", db, table_cell_texts=["pHOSlocal"])
         assert len(hits) == 1
+        assert hits[0].source_term == r"\textit{pHOS}_{\text{local}}"
         assert hits[0].target_term == r"\textit{pGÉF}_{\text{local}}"
+    
+    def test_table_variable_matches_greek_glyph_cell_text(self, stub_lemma, tmp_path):
+        db = str(tmp_path / "t.db")
+        TableVariableRepository(db).add(r"\Delta\text{BIC}", r"\Delta\text{CIB}")
+        hits = find_hits([""], "en", db, table_cell_texts=["ΔBIC"])
+        assert len(hits) == 1
+        assert hits[0].target_term == r"\Delta\text{CIB}"
+    
+    def test_table_variable_not_searched_in_body_text(self, stub_lemma, tmp_path):
+        db = str(tmp_path / "t.db")
+        TableVariableRepository(db).add(
+            r"\textit{pHOS}_{\text{local}}", r"\textit{pGÉF}_{\text{local}}",
+        )
+        # The same surface in a body paragraph (no table cells) must not match.
+        assert find_hits(["pHOSlocal appears here."], "en", db) == []
+    
+    def test_table_variable_requires_full_cell_match(self, stub_lemma, tmp_path):
+        db = str(tmp_path / "t.db")
+        TableVariableRepository(db).add(r"\textit{F}", r"\textit{P}")
+        # "F" must not fire as a substring inside a longer cell value.
+        assert find_hits([""], "en", db, table_cell_texts=["Flow F-test"]) == []
+        hits = find_hits([""], "en", db, table_cell_texts=["F"])
+        assert len(hits) == 1
+    
+    def test_table_variable_collision_yields_all_candidates(self, stub_lemma, tmp_path):
+        db = str(tmp_path / "t.db")
+        # Both stored forms collapse to the plain text "BMSY"; without the
+        # formatting cues we can't tell them apart, so both are surfaced.
+        TableVariableRepository(db).add(
+            r"\textit{B}_{\textit{MSY}}", r"\textit{B}_{\textit{RMD}}",
+        )
+        TableVariableRepository(db).add(
+            r"\textit{B}_{\text{MSY}}", r"\textit{B}_{\text{RMD}}",
+        )
+        hits = find_hits([""], "en", db, table_cell_texts=["BMSY"])
+        assert len(hits) == 2
     
     def test_ner_guard_suppresses_species_inside_place_entity(
             self, stub_lemma, monkeypatch, tmp_path):

@@ -102,7 +102,7 @@ def _column_config(category):
         })
     elif category == "table_variable":
         cfg["preview"] = st.column_config.CheckboxColumn(
-            t("settings.glossary.col.preview"), width=1,
+            t("settings.glossary.col.preview"), width=32,
             help=t("settings.glossary.col.preview_help"),
         )
         cfg["comments"] = st.column_config.TextColumn(
@@ -269,7 +269,7 @@ def _resolve_preview_selection(editor_key, df):
 
 
 def _render_latex_preview(df, selected):
-    st.markdown(f"## {t('settings.glossary.preview.header')}", text_alignment="center")
+    st.markdown(f"### {t('settings.glossary.preview.header')}", text_alignment="center")
     
     if selected is None or not _has_content(df, selected):
         st.caption(t("settings.glossary.preview.empty"))
@@ -278,20 +278,20 @@ def _render_latex_preview(df, selected):
     en = str(df.loc[selected, "en_term"] or "")
     fr = str(df.loc[selected, "fr_term"] or "")
     
-    col1, col2 = st.columns(2)
+    col1, col2 = st.columns([1, 2])
     with col1:
         st.markdown(f"**{t('settings.glossary.col.en_term')}**")
     with col2:
         st.markdown(f"{en}" if en else "—")
-        st.markdown(f"${en}$" if en else "—")
+        st.markdown(f"#### ${en}$" if en else "—")
     
     st.divider()
-    col1, col2 = st.columns(2)
+    col1, col2 = st.columns([1, 2])
     with col1:
         st.markdown(f"**{t('settings.glossary.col.fr_term')}**")
     with col2:
         st.markdown(f"{fr}" if fr else "—")
-        st.markdown(f"${fr}$" if fr else "—")
+        st.markdown(f"#### ${fr}$" if fr else "—")
     
     with st.expander(t("settings.glossary.preview.help")):
         st.markdown(t("settings.glossary.preview.help_body"))
@@ -301,7 +301,7 @@ def _render_category(category):
     repo = CATEGORY_REPOS[category](DB_PATH)
     columns = _columns_for(category)
     
-    col_query, col_save = st.columns([5, 1], vertical_alignment="bottom")
+    col_query, col_save = st.columns([3, 1], vertical_alignment="bottom")
     query = col_query.text_input(
         t("settings.glossary.search"), key=f"q_{category}",
     )

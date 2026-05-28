@@ -357,10 +357,12 @@ class _StubStep:
 
 
 class TestHandleLexicalStep:
-    def _state(self, paragraphs, source_paragraphs, db_path):
+    def _state(self, paragraphs, source_paragraphs, db_path,
+               source_table_cell_texts=None):
         return {
             "paragraphs": list(paragraphs),
             "source_paragraphs": source_paragraphs,
+            "source_table_cell_texts": source_table_cell_texts,
             "iteration_blocks": [],
             "db_path": db_path,
         }

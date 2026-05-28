@@ -48,6 +48,26 @@ def read_docx_paragraphs(source):
     return [p.text for p in doc.paragraphs]
 
 
+def read_docx_table_cell_texts(source):
+    """Return the rendered text of every paragraph inside every table cell.
+
+    Table variables are stored as LaTeX but Word renders them as plain runs, so
+    matching happens against this stripped cell text rather than the body.
+    `source` may be a path, a file-like object, or bytes.
+    """
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
+    doc = Document(source)
+    texts = []
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    if paragraph.text.strip():
+                        texts.append(paragraph.text)
+    return texts
+
+
 def build_user_message(target_paragraphs, source_paragraphs=None):
     """Build the single-string user message for chat_with."""
     
@@ -344,7 +364,10 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     source_lang = detect_language("\n".join(state["source_paragraphs"]))
     if source_lang is None:
         return
-    hits = find_hits(state["source_paragraphs"], source_lang, state["db_path"])
+    hits = find_hits(
+        state["source_paragraphs"], source_lang, state["db_path"],
+        table_cell_texts=state["source_table_cell_texts"],
+    )
     if not hits:
         return
     
@@ -419,6 +442,9 @@ def proofread_bytes(
     
     target_paragraphs = read_docx_paragraphs(target_bytes)
     source_paragraphs = read_docx_paragraphs(source_bytes) if source_bytes else None
+    source_table_cell_texts = (
+        read_docx_table_cell_texts(source_bytes) if source_bytes else None
+    )
     
     total = _total_chars(target_paragraphs, source_paragraphs)
     if total > MAX_ABSOLUTE_CHARS:
@@ -447,6 +473,7 @@ def proofread_bytes(
     state = {
         "paragraphs": list(target_paragraphs),
         "source_paragraphs": source_paragraphs,
+        "source_table_cell_texts": source_table_cell_texts,
         "iteration_blocks": [],
         "db_path": str(db_path),
     }
