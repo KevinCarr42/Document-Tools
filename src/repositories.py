@@ -384,9 +384,8 @@ def _validate_step(step_kind, prompt_name, order_index):
 # ---- Glossary source tables ----
 
 class _TermRepoBase:
-    # Subclasses set: _TABLE, _CATEGORY, _ROW_TYPE, _SELECT_COLS.
+    # Subclasses set: _TABLE, _ROW_TYPE, _SELECT_COLS.
     _TABLE = None
-    _CATEGORY = None
     _ROW_TYPE = None
     _SELECT_COLS = None
     
@@ -437,7 +436,6 @@ class _TermRepoBase:
 
 class AcronymRepository(_TermRepoBase):
     _TABLE = "acronyms"
-    _CATEGORY = "acronym"
     _ROW_TYPE = Acronym
     _SELECT_COLS = "id, en_term, fr_term, detail_en, detail_fr, comments, created_at"
     
@@ -476,7 +474,6 @@ class AcronymRepository(_TermRepoBase):
 
 class TechnicalTermRepository(_TermRepoBase):
     _TABLE = "technical_terms"
-    _CATEGORY = "technical"
     _ROW_TYPE = TechnicalTerm
     _SELECT_COLS = ("id, en_term, fr_term, alternate, french_to_avoid, "
                     "context, comments, created_at")
@@ -520,7 +517,6 @@ class TechnicalTermRepository(_TermRepoBase):
 
 class PlaceNameRepository(_TermRepoBase):
     _TABLE = "place_names"
-    _CATEGORY = "place"
     _ROW_TYPE = PlaceName
     _SELECT_COLS = ("id, en_term, fr_term, french_to_avoid, context, "
                     "guidance_type, link, comments, created_at")
@@ -569,7 +565,6 @@ class PlaceNameRepository(_TermRepoBase):
 
 class SpeciesNameRepository(_TermRepoBase):
     _TABLE = "species_names"
-    _CATEGORY = "species"
     _ROW_TYPE = SpeciesName
     _SELECT_COLS = ("id, en_term, fr_term, scientific_name, french_to_avoid, "
                     "comments, created_at")
@@ -612,7 +607,6 @@ class SpeciesNameRepository(_TermRepoBase):
 
 class TableVariableRepository(_TermRepoBase):
     _TABLE = "table_variables"
-    _CATEGORY = "table_variable"
     _ROW_TYPE = TableVariable
     _SELECT_COLS = "id, en_term, fr_term, count, comments, created_at"
     

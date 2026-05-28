@@ -34,7 +34,6 @@ _FLD_SIMPLE = qn("w:fldSimple")
 _FLD_CHAR = qn("w:fldChar")
 _DRAWING = qn("w:drawing")
 _RUN = qn("w:r")
-_P_PR = qn("w:pPr")
 
 
 def read_docx_paragraphs(source):
@@ -138,7 +137,7 @@ def _paragraph_is_complex(paragraph):
     p_elem = paragraph._p
     for child in p_elem:
         tag = child.tag
-        if tag in (_HYPERLINK, _FLD_SIMPLE, _FLD_CHAR):
+        if tag in (_HYPERLINK, _FLD_SIMPLE):
             return True
         if tag == _RUN and child.find(f".//{_DRAWING}") is not None:
             return True

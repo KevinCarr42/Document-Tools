@@ -2,24 +2,13 @@ import re
 from collections import namedtuple
 
 from src.nlp import _nlp, _spacy_available, lemma as compute_lemma
-from src.repositories import (
-    AcronymRepository, PlaceNameRepository, SpeciesNameRepository,
-    TableVariableRepository, TechnicalTermRepository,
-)
+from src.repositories import TableVariableRepository, TERM_REPOS
 
 Hit = namedtuple("Hit", [
     "category", "source_term", "target_term",
     "alternate", "french_to_avoid", "scientific_name",
     "detail_en", "detail_fr", "guidance_type",
 ])
-
-_REPO_BY_CATEGORY = {
-    "acronym": AcronymRepository,
-    "technical": TechnicalTermRepository,
-    "place": PlaceNameRepository,
-    "species": SpeciesNameRepository,
-    "table_variable": TableVariableRepository,
-}
 
 _NER_PLACE_TYPES = {"GPE", "LOC"}
 _NER_GUARDED_CATEGORIES = {"species", "technical"}
@@ -127,7 +116,7 @@ def find_hits(source_paragraphs, source_lang, db_path, table_cell_texts=None):
     multi_token = []  # (pattern, source_term, category, entry)
     verbatim = []  # (pattern, source_term, category, entry)
     
-    for category, repo_cls in _REPO_BY_CATEGORY.items():
+    for category, repo_cls in TERM_REPOS.items():
         if category == "table_variable":
             continue
         for entry in repo_cls(db_path).entries():

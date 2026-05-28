@@ -4,6 +4,12 @@ Planning notes for the next batch of features. Each section: what to build, the
 design choice (if any), recommendation, and a small code sketch keyed to the
 existing seams. Keep this document short — it is a map, not a spec.
 
+**Status legend:** ✅ shipped · ⏸ deferred · ⬜ not started. Sections (a), (b),
+(e) and the lexical-constraints work have shipped; where the implementation
+diverged from the original sketch a **Shipped as** note records what actually
+landed. The code sketches below are kept as historical rationale — read the
+named modules for current behaviour.
+
 ---
 
 ## 0. Seams already in place
@@ -29,14 +35,26 @@ parallel mechanisms.
 
 ---
 
-## a. Extra proofreader passes
+## a. Extra proofreader passes — ✅ shipped
 
-**Today.** `_proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iterations)`
-runs *one* prompt. `proofread_bytes` picks between `SYSTEM_PROMPT_TRANSLATION`
-and `SYSTEM_PROMPT_TARGET_ONLY` based on whether a source was provided.
+**Shipped as.** A workflow (in the SQLite store) names an ordered list of
+*steps*, each with a `step_kind` dispatched by `STEP_HANDLERS` in
+`proofreader.py` (`prompt` and `lexical` today). `proofread_bytes` loads the
+workflow by slug, validates it, and runs each step in order. This is closer to
+the document-level **A2** option than the recommended A1 — each step re-chunks
+`state["paragraphs"]` rather than threading one chunk through every pass — but
+chunking is cheap relative to the LLM calls, so the simpler shape won.
 
-**Goal.** Run a *list* of passes per chunk — e.g. translation pass → style-guide
-pass → final polish — each with its own prompt, model, and iteration cap.
+Two deliberate simplifications vs. the sketch:
+- **Model is fixed at `gpt-4.1`** inside `_proofread_chunk`; there is no
+  per-step model column. Add one to `workflow_steps` if/when a cheaper pass is
+  wanted.
+- **`max_iterations` is global** (a runtime arg threaded to every handler), not
+  per-step.
+
+**Original goal (for reference).** Run a *list* of passes per chunk — e.g.
+translation pass → style-guide pass → final polish — each with its own prompt,
+model, and iteration cap.
 
 ### Design choice — where do passes live?
 
@@ -92,7 +110,17 @@ append a "previously corrected passages" section to the user message. Defer
 the design until the second pass actually exists and we can see the failure
 mode.
 
-### Lexical constraints (glossary-enforced substitutions)
+### Lexical constraints (glossary-enforced substitutions) — ✅ shipped
+
+**Shipped as.** `src/lexical.py` (`find_hits` deterministic scanner +
+`build_substitution_block`) and `src/nlp.py` (lazy spaCy lemmatiser + language
+detector). The `lexical` step kind runs last; `proofread_bytes` rejects any
+workflow with a non-lexical step after a lexical one. Scanner dispatch matches
+the design: verbatim word-boundary match for acronyms, longest-match-first for
+multi-token entries, lemma match + NER guard (`GPE`/`LOC`) for single-token
+species/technical terms, plus a table-variable path that matches LaTeX terms
+against stripped cell text. spaCy is optional at runtime (falls back to a
+lowercased surface form when unavailable).
 
 **Why this needs an LLM.** Deterministic find/replace, beam-forming, and
 token-substitution approaches all mangle context — wrong grammatical form,
@@ -151,12 +179,25 @@ DB write, not a code change.
 
 ---
 
-## b. Prompt / translation database
+## b. Prompt / translation database — ✅ shipped
 
-**Today.** Zero persistence; everything is stateless bytes-in/bytes-out.
+**Shipped as.** SQLite at `data/document_tools.db`, repository pattern in
+`src/repositories.py` (connections never escape; rows come back as
+`namedtuple`s). `PromptRepository` (versioned, soft-delete) and
+`WorkflowRepository` (workflows + ordered steps with a locked-order cascade)
+back the proofreader and the Settings UI. `schema.sql` is applied on first
+connection; in-place `_migrate()` reshapes older DB shapes — no Alembic.
 
-**Goal.** Versioned prompts (feature e), preferential translations / glossary,
-agent-step logs.
+Diverged from the sketch in one big way: **the glossary is five per-category
+tables** (`acronyms`, `technical_terms`, `place_names`, `species_names`,
+`table_variables`), not one wide `glossary` table with a `category` column. Each
+table carries only the fields that category uses, so there are no
+"doesn't-apply" nulls. Consequently **lemmas are not persisted** — there is no
+`glossary_lemmas` table; the lexical step computes lemmas inline at scan time.
+The `recompute_lemmas()` maintenance method in the sketch is therefore moot.
+
+**Original goal (for reference).** Versioned prompts (feature e), preferential
+translations / glossary, agent-step logs.
 
 ### Design choices
 
@@ -395,10 +436,11 @@ the column in sync without surprises.
 
 ---
 
-## c. Agentic formatting via LLM
+## c. Agentic formatting via LLM — ⏸ deferred
 
-**Today.** Unblocked by the pipeline + registry seams. No new infrastructure
-needed; this is just one more `Step`.
+**Deferred** (2026-05-27) to a later date. Still unblocked by the pipeline +
+registry seams when picked up — no new infrastructure needed; this is just one
+more `Step`.
 
 **Goal.** A pass that asks an LLM to suggest formatting edits (heading
 detection, list flattening, etc.) and applies them as OOXML changes.
@@ -434,11 +476,12 @@ That is the whole orchestration change.
 
 ---
 
-## d. Generic chat agent with tool access
+## d. Generic chat agent with tool access — ⏸ deferred
 
-**The biggest lift.** Needs three things: a tool registry, tool-call support
-in `chat()`, and an execution loop. Do this *last* — after every tool has been
-exercised through its individual page.
+**Deferred** (2026-05-27) to a later date. **The biggest lift.** Needs three
+things: a tool registry, tool-call support in `chat()`, and an execution loop.
+Do this *last* — after every tool has been exercised through its individual
+page.
 
 ### Design choices
 
@@ -500,11 +543,16 @@ def run_agent(user_msg, initial_path, tool_names, model_name="gpt-4.1"):
 
 ---
 
-## e. Prompt editing in Settings
+## e. Prompt editing in Settings — ✅ shipped
 
-**Today.** Placeholder Settings page. Gated on (b).
+**Shipped as.** `src/views/settings_prompts.py` — view/edit/version/soft-delete
+prompts. Went beyond the original §e scope: there is also a workflow editor
+(`settings_workflows.py` — add/reorder/lock steps) and a full glossary editor
+(`settings_glossary.py` — the five per-category tables edited inline via
+`st.data_editor`, with a LaTeX preview for table variables). The Settings page
+routes to these sub-views via `query_params`.
 
-**Goal.** UI to view, edit, and version system prompts.
+**Original goal (for reference).** UI to view, edit, and version system prompts.
 
 ### Sketch
 
@@ -525,22 +573,40 @@ other page.
 
 ---
 
+## f. Plain-language summary — ⬜ not started
+
+**Goal.** Generate a plain-language summary of a document (lay-reader rewrite of
+a technical CSAS doc). Likely the simplest of the remaining features.
+
+### Design choice — one-shot call vs. chat
+
+| Option | What it means | Trade-off |
+|---|---|---|
+| **F1 — single agent call (recommended start)** | One `chat_with(...)` with a "plain-language summary" system prompt over the document text. Output is a summary artifact (downloadable .txt/.docx). | Trivial to build; reuses the prompt store (add a `plain_language_summary` prompt) and the chunk/读 helpers in `proofreader.py`. No new infrastructure. Long docs need the same chunk-then-stitch handling the proofreader already has. |
+| **F2 — chat feature** | Interactive: user uploads, asks for a summary, then refines ("shorter", "grade-8 reading level", "focus on the methods"). | Better UX for iteration, but needs the chat/agent loop from §d — so it's gated on the deferred work. |
+
+**Recommendation.** Ship F1 first as its own page (or a button on an existing
+page), backed by a seeded prompt so the wording is tunable in Settings without a
+code change. Promote to F2 only once §d's chat loop exists. Whether it belongs
+as a proofreader *workflow* (a non-translation `prompt` step that emits a
+summary rather than a corrected doc) or a standalone tool is the first thing to
+decide — the workflow path reuses the most plumbing but assumes "rewrite the
+doc" semantics, which summary output doesn't fit cleanly.
+
+---
+
 ## Suggested order
 
-1. **b — database** *(greenfield)*. Repository scaffold + `schema.sql` +
-   seed for the existing two prompts. No UI yet. Ships invisibly; nothing
-   downstream depends on UI.
-2. **e — prompt editing UI** *(small, depends on b)*. First user-visible
-   benefit; lets the proofreader's prompts be tuned without code changes.
-3. **a — multi-pass proofreader** *(depends on b for prompt keys)*. The
-   single-pass convergence/oscillation tests already in
-   `TestProofreadChunk` will cover the inner loop; new tests pin the pass
-   sequence.
-4. **c — agentic formatting `Step`** *(independent; ship anytime)*. Touches
-   only `pages/format.py` and one new `src/doc_llm_formatter.py`.
-5. **d — generic chat agent** *(largest; do last)*. By the time you start it,
-   every tool will already have a battle-tested per-page contract — the
-   registry is mostly adapters.
+Done: **b** (database) → **e** (prompt/workflow/glossary UI) → **a**
+(multi-step proofreader) → lexical constraints. Remaining:
+
+1. **f — plain-language summary** *(small; F1 is a single agent call + a seeded
+   prompt)*. Good next pickup — low risk, user-visible, no dependency on the
+   deferred agent loop.
+2. **c — agentic formatting `Step`** ⏸ *(independent; deferred)*. Touches only
+   `pages/format.py` and one new `src/doc_llm_formatter.py` when resumed.
+3. **d — generic chat agent** ⏸ *(largest; deferred, do last)*. Unlocks the F2
+   interactive version of the summary feature.
 
 Each item is a small PR series in the rhythm of the review work: tests first
 where logic is being extended, then the implementation, then the wire-up.

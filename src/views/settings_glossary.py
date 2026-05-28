@@ -3,16 +3,13 @@ import streamlit as st
 
 from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
-from src.repositories import (
-    AcronymRepository, PlaceNameRepository, SpeciesNameRepository,
-    TableVariableRepository, TechnicalTermRepository,
-)
+from src.repositories import TERM_REPOS
 from src.views import back_to_settings
 from src.styles import _SETTINGS_VIEWS_CSS
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
-CATEGORIES = ("acronym", "technical", "place", "species", "table_variable")
+CATEGORIES = tuple(TERM_REPOS)
 
 
 # Per-category config: which repository, which editable columns (in display
@@ -33,15 +30,6 @@ def _columns_for(category):
     if category == "table_variable":
         return ["en_term", "fr_term", "count", "comments"]
     raise ValueError(category)
-
-
-CATEGORY_REPOS = {
-    "acronym": AcronymRepository,
-    "technical": TechnicalTermRepository,
-    "place": PlaceNameRepository,
-    "species": SpeciesNameRepository,
-    "table_variable": TableVariableRepository,
-}
 
 
 def _column_config(category):
@@ -177,7 +165,7 @@ def any_unsaved_changes():
 
 
 def _commit(category, before, after):
-    repo = CATEGORY_REPOS[category](DB_PATH)
+    repo = TERM_REPOS[category](DB_PATH)
     added, updated, deleted = _apply_edits(repo, before, after, _columns_for(category))
     st.session_state[f"glossary_last_save_{category}"] = {
         "added": added, "updated": updated, "deleted": deleted,
@@ -298,7 +286,7 @@ def _render_latex_preview(df, selected):
 
 
 def _render_category(category):
-    repo = CATEGORY_REPOS[category](DB_PATH)
+    repo = TERM_REPOS[category](DB_PATH)
     columns = _columns_for(category)
     
     col_query, col_save = st.columns([3, 1], vertical_alignment="bottom")
