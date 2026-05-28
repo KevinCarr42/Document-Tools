@@ -416,8 +416,10 @@ class _TermRepoBase:
         sql = f"SELECT {self._SELECT_COLS} FROM {self._TABLE}"
         params = []
         if query:
-            sql += " WHERE en_term LIKE ? OR fr_term LIKE ?"
-            params.extend([f"%{query}%", f"%{query}%"])
+            cols = [c.strip() for c in self._SELECT_COLS.split(",")]
+            search_cols = [c for c in cols if c not in ("id", "created_at")]
+            sql += " WHERE " + " OR ".join(f"{c} LIKE ?" for c in search_cols)
+            params.extend([f"%{query}%"] * len(search_cols))
         sql += " ORDER BY en_term"
         if limit is not None:
             sql += " LIMIT ?"
