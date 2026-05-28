@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS prompts (
     version INTEGER NOT NULL,
     body TEXT NOT NULL,
     author TEXT,
+    category TEXT NOT NULL DEFAULT 'proofread',
     deleted_at TIMESTAMP,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (name, version)

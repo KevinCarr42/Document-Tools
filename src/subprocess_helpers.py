@@ -118,6 +118,40 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
         return out
 
 
+def run_summarize(target_source, prompt_name, target_filename="document.docx", progress_callback=None):
+    with tempfile.TemporaryDirectory(prefix="summary_") as tmp:
+        tmp = Path(tmp)
+        in_path = tmp / target_filename
+        _write_source(target_source, in_path)
+        release_upload(target_source)
+        gc.collect()
+        summary_out = tmp / "summary.txt"
+        
+        cmd = [
+            _python(), "-m", "src.summary_cli",
+            str(in_path),
+            "--prompt-name", prompt_name,
+            "--summary-out", str(summary_out),
+        ]
+        
+        err_path = tmp / "stderr.txt"
+        with open(err_path, "w", encoding="utf-8") as errf:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf, text=True, bufsize=1)
+            for line in proc.stdout:
+                progress = _parse_progress(line.strip())
+                if progress is not None and progress_callback is not None:
+                    progress_callback(*progress)
+            proc.wait()
+        
+        if proc.returncode != 0:
+            err = err_path.read_text(encoding="utf-8", errors="replace").strip() or "summary subprocess failed"
+            raise _classify_subprocess_failure(err)
+        
+        out_text = summary_out.read_text(encoding="utf-8")
+        gc.collect()
+        return out_text
+
+
 def run_proofread(target_source, workflow_slug, source_source=None, target_filename="document.docx", max_iterations=3, progress_callback=None):
     with tempfile.TemporaryDirectory(prefix="proofread_") as tmp:
         tmp = Path(tmp)

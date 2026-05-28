@@ -31,6 +31,7 @@ class OrderCollisionError(ValueError):
 
 Prompt = namedtuple("Prompt", [
     "id", "name", "version", "body", "author", "deleted_at", "created_at",
+    "category",
 ])
 
 Workflow = namedtuple("Workflow", [
@@ -130,6 +131,13 @@ def _migrate(conn):
     if prompts_cols and "deleted_at" not in prompts_cols:
         cursor.execute("ALTER TABLE prompts ADD COLUMN deleted_at TIMESTAMP")
         conn.commit()
+
+    prompts_cols = _table_columns(conn, "prompts")
+    if prompts_cols and "category" not in prompts_cols:
+        cursor.execute(
+            "ALTER TABLE prompts ADD COLUMN category TEXT NOT NULL DEFAULT 'proofread'"
+        )
+        conn.commit()
     
     # v2 -> v3: replace the single `glossary` table with per-category source
     # tables + a derived lemma table. Data is fully reproducible from the
@@ -151,7 +159,7 @@ def _migrate(conn):
 # ---- Prompts / Workflows (unchanged below) ----
 
 class PromptRepository:
-    _COLS = "id, name, version, body, author, deleted_at, created_at"
+    _COLS = "id, name, version, body, author, deleted_at, created_at, category"
     
     def __init__(self, db_path):
         self._conn = _connect(db_path)
@@ -165,14 +173,22 @@ class PromptRepository:
         ).fetchone()
         return Prompt(*row) if row else None
     
-    def save_version(self, name, body, author):
+    def save_version(self, name, body, author, category=None):
         row = self._conn.execute(
-            "SELECT MAX(version) FROM prompts WHERE name = ?", (name,),
+            "SELECT MAX(version), "
+            "(SELECT category FROM prompts WHERE name = ? ORDER BY version DESC LIMIT 1) "
+            "FROM prompts WHERE name = ?",
+            (name, name),
         ).fetchone()
         next_version = (row[0] or 0) + 1
+        # New versions inherit the prompt's existing category so edits never
+        # reclassify it; an explicit category only applies when creating a name.
+        if category is None:
+            category = row[1] or "proofread"
         self._conn.execute(
-            "INSERT INTO prompts (name, version, body, author) VALUES (?, ?, ?, ?)",
-            (name, next_version, body, author),
+            "INSERT INTO prompts (name, version, body, author, category) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (name, next_version, body, author, category),
         )
         self._conn.commit()
         return next_version
@@ -185,12 +201,17 @@ class PromptRepository:
         ).fetchall()
         return [Prompt(*r) for r in rows]
     
-    def list_active_names(self):
-        rows = self._conn.execute(
+    def list_active_names(self, category=None):
+        sql = (
             "SELECT name, MAX(version) FROM prompts "
             "WHERE deleted_at IS NULL "
-            "GROUP BY name ORDER BY name"
-        ).fetchall()
+        )
+        params = []
+        if category is not None:
+            sql += "AND category = ? "
+            params.append(category)
+        sql += "GROUP BY name ORDER BY name"
+        rows = self._conn.execute(sql, params).fetchall()
         return [(name, version) for name, version in rows]
     
     def soft_delete(self, name):

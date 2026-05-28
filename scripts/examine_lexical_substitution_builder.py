@@ -26,17 +26,17 @@ def main():
     table_cell_texts = read_docx_table_cell_texts(doc_bytes)
     text = "\n".join(paragraphs + table_cell_texts)
     lang = detect_language(text)
-
+    
     print(f"file:       {DOCUMENT_PATH}")
     print(f"paragraphs: {len(paragraphs)}")
     print(f"table cells:{len(table_cell_texts)}")
     print(f"chars:      {len(text)}")
     print(f"language:   {lang}")
     print()
-
+    
     if lang is None:
         sys.exit("language not detected; aborting scan")
-
+    
     scan_start = time.perf_counter()
     hits = find_hits(paragraphs, lang, str(DB_PATH), table_cell_texts=table_cell_texts)
     scan_elapsed = time.perf_counter() - scan_start

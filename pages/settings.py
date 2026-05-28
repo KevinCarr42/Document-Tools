@@ -3,8 +3,14 @@ import streamlit as st
 from src.i18n import t, toggle_lang
 from src.views import open_view, settings_glossary, settings_prompts, settings_workflows
 
+
+def _render_summary_prompts():
+    settings_prompts.render(category="summary", title_key="settings.summary_prompts")
+
+
 VIEWS = {
     "prompts": settings_prompts.render,
+    "summary_prompts": _render_summary_prompts,
     "workflows": settings_workflows.render,
     "glossary": settings_glossary.render,
 }
@@ -43,6 +49,19 @@ def _render_hub():
     col3, col4 = st.columns(col_width, vertical_alignment="center")
     with col3:
         if st.button(
+                t("settings.summary_prompts"),
+                icon=":material/summarize:",
+                key="open_summary_prompts",
+                width="stretch",
+        ):
+            open_view("summary_prompts")
+    with col4:
+        st.markdown(t("settings.summary_prompts.hub_description"))
+    
+    st.space(size="medium")
+    col3, col4 = st.columns(col_width, vertical_alignment="center")
+    with col3:
+        if st.button(
                 t("settings.workflows"),
                 icon=":material/playlist_add_check:",
                 key="open_workflows",
@@ -64,6 +83,7 @@ def _render_hub():
             open_view("glossary")
     with col4:
         st.markdown(t("settings.glossary.hub_description"))
+
 
 _, col, _ = st.columns([1, 8, 1])
 view = st.query_params.get("view", "home")

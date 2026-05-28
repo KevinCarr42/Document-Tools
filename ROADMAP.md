@@ -5,7 +5,7 @@ design choice (if any), recommendation, and a small code sketch keyed to the
 existing seams. Keep this document short — it is a map, not a spec.
 
 **Status legend:** ✅ shipped · ⏸ deferred · ⬜ not started. Sections (a), (b),
-(e) and the lexical-constraints work have shipped; where the implementation
+(e), (f) and the lexical-constraints work have shipped; where the implementation
 diverged from the original sketch a **Shipped as** note records what actually
 landed. The code sketches below are kept as historical rationale — read the
 named modules for current behaviour.
@@ -573,7 +573,7 @@ other page.
 
 ---
 
-## f. Plain-language summary — ⬜ not started
+## f. Plain-language summary — ✅ shipped
 
 **Goal.** Generate a plain-language summary of a document (lay-reader rewrite of
 a technical CSAS doc). Likely the simplest of the remaining features.

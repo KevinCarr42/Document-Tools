@@ -126,10 +126,30 @@ CHANGES
 NONE
 """
 
+SYSTEM_PROMPT_PLAIN_LANGUAGE_SUMMARY = """\
+You are a science writer producing plain-language summaries of technical documents
+for a general audience with no specialist background.
+
+You will receive the text of a document (or a section of one).
+
+Write a single paragraph that summarises what the document is about, what it found,
+and why it matters. Follow these rules:
+- Use plain, everyday language. Avoid jargon, acronyms, and technical terms; if a
+  technical idea is essential, explain it in simple words.
+- Keep it to one paragraph of roughly 4-8 sentences.
+- Focus on the main message and conclusions, not methods or fine detail.
+- Be accurate and neutral. Do not add information that is not in the document.
+- Respond with ONLY the summary paragraph — no heading, preamble, or sign-off.
+"""
+
 PROMPT_SEED = [
     ("translation_default", SYSTEM_PROMPT_TRANSLATION),
     ("target_only_default", SYSTEM_PROMPT_TARGET_ONLY),
     ("lexical_default", SYSTEM_PROMPT_LEXICAL),
+]
+
+SUMMARY_PROMPT_SEED = [
+    ("summary_plain_language", SYSTEM_PROMPT_PLAIN_LANGUAGE_SUMMARY),
 ]
 
 # slug, display name, description, requires_source, prompt step name,
@@ -197,6 +217,14 @@ def main():
             print(f"skip prompt {name} (version {existing.version} already present)")
             continue
         version = prompt_repo.save_version(name, body, author="seed")
+        print(f"seeded prompt {name} v{version}")
+    
+    for name, body in SUMMARY_PROMPT_SEED:
+        existing = prompt_repo.active(name)
+        if existing is not None:
+            print(f"skip prompt {name} (version {existing.version} already present)")
+            continue
+        version = prompt_repo.save_version(name, body, author="seed", category="summary")
         print(f"seeded prompt {name} v{version}")
     
     for slug, name, description, requires_source, prompt_name, with_lexical in WORKFLOW_SEED:

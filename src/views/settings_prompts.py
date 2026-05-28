@@ -34,9 +34,9 @@ def _confirm_delete_prompt(name):
         st.rerun()
 
 
-def render():
+def render(category="proofread", title_key="settings.proofreader_prompts"):
     st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
-    
+
     prompt_repo = PromptRepository(DB_PATH)
     
     col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
@@ -49,11 +49,11 @@ def render():
         ):
             back_to_settings()
     with col2:
-        st.markdown(f"## {t('settings.proofreader_prompts')}")
-    
+        st.markdown(f"## {t(title_key)}")
+
     st.divider()
-    
-    active_names = prompt_repo.list_active_names()
+
+    active_names = prompt_repo.list_active_names(category)
     if not active_names:
         st.info(t("settings.prompts.empty"))
     
@@ -110,6 +110,6 @@ def render():
             elif prompt_repo.active(new_name) is not None:
                 st.warning(t("settings.prompts.name_exists"))
             else:
-                prompt_repo.save_version(new_name.strip(), new_body, author="user")
+                prompt_repo.save_version(new_name.strip(), new_body, author="user", category=category)
                 st.success(t("settings.prompts.created", name=new_name.strip()))
                 st.rerun()

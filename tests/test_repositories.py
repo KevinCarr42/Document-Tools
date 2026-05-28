@@ -68,6 +68,41 @@ class TestPromptRepository:
         assert names == [("a", 2)]
 
 
+class TestPromptCategory:
+    def test_new_prompt_defaults_to_proofread(self):
+        repo = PromptRepository(":memory:")
+        repo.save_version("p1", "body", author="a")
+        assert repo.active("p1").category == "proofread"
+    
+    def test_explicit_category_is_stored(self):
+        repo = PromptRepository(":memory:")
+        repo.save_version("s1", "body", author="a", category="summary")
+        assert repo.active("s1").category == "summary"
+    
+    def test_new_version_inherits_existing_category(self):
+        # An edit (save without category) must not reclassify the prompt.
+        repo = PromptRepository(":memory:")
+        repo.save_version("s1", "v1", author="a", category="summary")
+        version = repo.save_version("s1", "v2", author="a")
+        assert version == 2
+        assert repo.active("s1").category == "summary"
+        assert repo.active("s1").body == "v2"
+    
+    def test_list_active_names_filters_by_category(self):
+        repo = PromptRepository(":memory:")
+        repo.save_version("s1", "b", author="a", category="summary")
+        repo.save_version("p1", "b", author="a")
+        assert repo.list_active_names("summary") == [("s1", 1)]
+        assert ("p1", 1) in repo.list_active_names("proofread")
+        assert ("s1", 1) not in repo.list_active_names("proofread")
+    
+    def test_list_active_names_without_category_returns_all(self):
+        repo = PromptRepository(":memory:")
+        repo.save_version("s1", "b", author="a", category="summary")
+        repo.save_version("p1", "b", author="a")
+        assert dict(repo.list_active_names()) == {"s1": 1, "p1": 1}
+
+
 class TestWorkflowRepository:
     def test_create_and_get(self):
         repo = WorkflowRepository(":memory:")

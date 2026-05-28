@@ -29,6 +29,7 @@ PAGE_RESULT_KEYS = {
         "formatted_file_id",
         "formatted_pipeline_results",
     ],
+    "summary": ["summary_result"],
 }
 
 DOWNLOAD_KEYS = {
@@ -37,6 +38,7 @@ DOWNLOAD_KEYS = {
     "proofread_result",
     "shrunk_bytes",
     "formatted_bytes",
+    "summary_result",
 }
 
 # Per-page file_uploader widget keys. On tab change these are released from
@@ -48,6 +50,7 @@ PAGE_UPLOADER_KEYS = {
     "proofread": ["proofread_target_uploader", "proofread_source_uploader"],
     "shrink": ["shrink_uploader"],
     "format": ["format_uploader"],
+    "summary": ["summary_uploader"],
 }
 
 
