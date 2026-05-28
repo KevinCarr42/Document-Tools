@@ -203,13 +203,13 @@ def _confirm_save(category, before, after, pending_deletes):
             t("settings.glossary.confirm"),
             type="primary",
             key=f"confirm_save_{category}",
-            use_container_width=True,
+            width='stretch',
     ):
         _commit(category, before, after)
     if cols[1].button(
             t("common.cancel"),
             key=f"cancel_save_{category}",
-            use_container_width=True,
+            width='stretch',
     ):
         st.rerun()
 
@@ -222,13 +222,13 @@ def _confirm_leave():
             t("settings.glossary.discard_and_leave"),
             type="primary",
             key="confirm_leave_glossary",
-            use_container_width=True,
+            width='stretch',
     ):
         back_to_settings()
     if cols[1].button(
             t("common.cancel"),
             key="cancel_leave_glossary",
-            use_container_width=True,
+            width='stretch',
     ):
         st.rerun()
 
@@ -266,7 +266,7 @@ def _render_category(category):
         height="auto",
         num_rows="dynamic",
         row_height=24,
-        use_container_width=True,
+        width='stretch',
         column_order=columns,
         column_config=_column_config(category),
         key=f"glossary_editor_{category}",

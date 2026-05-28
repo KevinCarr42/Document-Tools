@@ -23,7 +23,7 @@ def _confirm_delete_workflow(workflow_id, name):
             t("settings.workflows.confirm_delete"),
             type="primary",
             key=f"confirm_delete_wf__{workflow_id}",
-            use_container_width=True,
+            width='stretch',
     ):
         workflow_repo.soft_delete(workflow_id)
         st.session_state.pop("workflows_pick", None)
@@ -31,7 +31,7 @@ def _confirm_delete_workflow(workflow_id, name):
     if cols[1].button(
             t("common.cancel"),
             key=f"cancel_delete_wf__{workflow_id}",
-            use_container_width=True,
+            width='stretch',
     ):
         st.rerun()
 
@@ -77,7 +77,7 @@ def _render_steps(workflow_repo, workflow, prompt_names):
         if cols[3].button(
                 t("settings.workflows.save"),
                 key=f"step_save__{step.id}",
-                use_container_width=True,
+                width='stretch',
         ):
             try:
                 workflow_repo.update_step(
@@ -93,7 +93,7 @@ def _render_steps(workflow_repo, workflow, prompt_names):
                 t("settings.workflows.delete"),
                 key=f"step_delete__{step.id}",
                 disabled=bool(step.locked_order),
-                use_container_width=True,
+                width='stretch',
         ):
             workflow_repo.delete_step(step.id)
             st.rerun()
@@ -117,7 +117,7 @@ def _render_steps(workflow_repo, workflow, prompt_names):
             options=[""] + prompt_names,
         )
         submitted = cols[3].form_submit_button(
-            t("settings.workflows.add"), use_container_width=True,
+            t("settings.workflows.add"), width='stretch',
         )
         if submitted:
             try:
@@ -212,12 +212,12 @@ def render():
             cols = st.columns([1, 1])
             saved = cols[0].form_submit_button(
                 t("settings.workflows.save_workflow"), type="primary",
-                use_container_width=True,
+                width='stretch',
             )
             delete_clicked = cols[1].form_submit_button(
                 t("settings.workflows.delete_workflow"),
                 disabled=bool(workflow.locked),
-                use_container_width=True,
+                width='stretch',
             )
             if saved:
                 workflow_repo.update(

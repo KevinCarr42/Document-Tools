@@ -22,14 +22,14 @@ def _confirm_delete_prompt(name):
             t("settings.prompts.confirm_delete"),
             type="primary",
             key=f"confirm_delete_prompt__{name}",
-            use_container_width=True,
+            width='stretch',
     ):
         prompt_repo.soft_delete(name)
         st.rerun()
     if cols[1].button(
             t("common.cancel"),
             key=f"cancel_delete_prompt__{name}",
-            use_container_width=True,
+            width='stretch',
     ):
         st.rerun()
 
@@ -71,7 +71,7 @@ def render():
             if col_save.button(
                     t("settings.prompts.save_new_version"),
                     key=f"save_prompt__{name}",
-                    use_container_width=True,
+                    width='stretch',
                     type="primary",
             ):
                 if body.strip() and body != active.body:
@@ -83,7 +83,7 @@ def render():
             if col_delete.button(
                     t("settings.prompts.delete"),
                     key=f"delete_prompt__{name}",
-                    use_container_width=True,
+                    width='stretch',
             ):
                 _confirm_delete_prompt(name)
             
