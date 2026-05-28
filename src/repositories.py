@@ -1,8 +1,19 @@
 import sqlite3
+import threading
 from collections import namedtuple
+from functools import cache
 from pathlib import Path
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schema.sql"
+
+# File-backed DBs only need schema + migration applied once per process — the
+# state lives in the file, not the connection — so we memoize which paths have
+# been initialised. ":memory:" (and the anonymous "" temp DB) are a fresh,
+# independent database per connection, so they must re-run every time and are
+# never memoized.
+_PER_CONNECTION_PATHS = ("", ":memory:")
+_initialized_paths = set()
+_init_lock = threading.Lock()
 
 # Cascade pivot: collisions at order < PIVOT push displaced rows up (+1),
 # collisions at order >= PIVOT push them down (-1). Keeps the "1 = first,
@@ -60,13 +71,26 @@ TableVariable = namedtuple("TableVariable", [
 def _connect(db_path):
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys = ON")
-    _migrate(conn)
-    apply_schema(conn)
+    key = str(db_path)
+    if key in _PER_CONNECTION_PATHS:
+        _migrate(conn)
+        apply_schema(conn)
+        return conn
+    with _init_lock:
+        if key not in _initialized_paths:
+            _migrate(conn)
+            apply_schema(conn)
+            _initialized_paths.add(key)
     return conn
 
 
+@cache
+def _schema_sql():
+    return SCHEMA_PATH.read_text(encoding="utf-8")
+
+
 def apply_schema(conn):
-    conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    conn.executescript(_schema_sql())
     conn.commit()
 
 
