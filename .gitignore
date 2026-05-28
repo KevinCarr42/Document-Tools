@@ -4,6 +4,7 @@
 *.idea/
 *__pycache__
 *.docx
+!tests/fixtures/csas_example*.docx
 *notes.txt
 *.jpg
 TODO.txt
