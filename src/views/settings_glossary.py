@@ -89,13 +89,16 @@ def _column_config(category):
             ),
         })
     elif category == "table_variable":
-        cfg["preview"] = st.column_config.CheckboxColumn(
-            t("settings.glossary.col.preview"), width=32,
-            help=t("settings.glossary.col.preview_help"),
-        )
-        cfg["comments"] = st.column_config.TextColumn(
-            t("settings.glossary.col.comments"), width="medium",
-        )
+        cfg.update({
+            "preview": st.column_config.CheckboxColumn(
+                t("settings.glossary.col.preview"), width=20,
+                help=t("settings.glossary.col.preview_help"),
+            ),
+            "count": None,
+            "comments": st.column_config.TextColumn(
+                t("settings.glossary.col.comments"), width="medium",
+            ),
+        })
     return cfg
 
 

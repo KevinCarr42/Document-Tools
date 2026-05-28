@@ -25,6 +25,7 @@ def _render_hub():
     st.markdown(f"### {t('settings.database_section')}")
     st.caption(t("settings.database_caption"))
     
+    st.space(size="small")
     col_width = [1, 1]
     col3, col4 = st.columns(col_width, vertical_alignment="center")
     with col3:
@@ -36,8 +37,9 @@ def _render_hub():
         ):
             open_view("prompts")
     with col4:
-        st.markdown("Edit prompts description - placeholder text.")
+        st.markdown(t("settings.prompts.hub_description"))
     
+    st.space(size="medium")
     col3, col4 = st.columns(col_width, vertical_alignment="center")
     with col3:
         if st.button(
@@ -48,8 +50,9 @@ def _render_hub():
         ):
             open_view("workflows")
     with col4:
-        st.markdown("Edit workflows - placeholder text")
+        st.markdown(t("settings.workflows.hub_description"))
     
+    st.space(size="medium")
     col3, col4 = st.columns(col_width, vertical_alignment="center")
     with col3:
         if st.button(
@@ -60,7 +63,7 @@ def _render_hub():
         ):
             open_view("glossary")
     with col4:
-        st.markdown("Edit glossary - placeholder text")
+        st.markdown(t("settings.glossary.hub_description"))
 
 _, col, _ = st.columns([1, 8, 1])
 view = st.query_params.get("view", "home")
