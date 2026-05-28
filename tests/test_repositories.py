@@ -359,7 +359,10 @@ class TestPerCategoryRepoFieldRoundTrip:
     def test_table_variable_round_trip(self, tmp_path):
         db = str(tmp_path / "t.db")
         repo = TableVariableRepository(db)
-        repo.add("/pHOS/_{local}", "/pGÉF/_{local}", comments="count=90")
+        repo.add(r"\textit{pHOS}_{\text{local}}", r"\textit{pGÉF}_{\text{local}}",
+                 count=90)
         e = repo.entries()[0]
-        assert e.en_term == "/pHOS/_{local}"
-        assert e.fr_term == "/pGÉF/_{local}"
+        assert e.en_term == r"\textit{pHOS}_{\text{local}}"
+        assert e.fr_term == r"\textit{pGÉF}_{\text{local}}"
+        assert e.count == 90
+        assert e.comments is None

@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -23,7 +25,7 @@ def test_table_variable_dedupe_keeps_highest_count(monkeypatch, tmp_path):
     monkeypatch.setattr(importer, "TABLE_TRANSLATIONS_PATH", fixture)
     rows = importer._build_table_variable_rows()
     by_source = {r["en_term"]: r["fr_term"] for r in rows}
-    assert by_source == {"x": "z", "alpha": "aleph"}
+    assert by_source == {r"\text{x}": r"\text{z}", r"\text{alpha}": r"\text{aleph}"}
 
 
 def test_table_variable_dedupe_ties_keep_first(monkeypatch, tmp_path):
@@ -34,19 +36,35 @@ def test_table_variable_dedupe_ties_keep_first(monkeypatch, tmp_path):
     ]), encoding="utf-8")
     monkeypatch.setattr(importer, "TABLE_TRANSLATIONS_PATH", fixture)
     rows = importer._build_table_variable_rows()
-    assert rows[0]["fr_term"] == "first"
+    assert rows[0]["fr_term"] == r"\text{first}"
 
 
-def test_table_variable_preserves_latex_syntax(monkeypatch, tmp_path):
+def test_table_variable_converts_to_latex(monkeypatch, tmp_path):
     fixture = tmp_path / "table_translations.json"
     fixture.write_text(json.dumps([
         {"en": "/pHOS/_{local}", "fr": "/pGÉF/_{local}", "count": 90},
     ]), encoding="utf-8")
     monkeypatch.setattr(importer, "TABLE_TRANSLATIONS_PATH", fixture)
     rows = importer._build_table_variable_rows()
-    assert rows[0]["en_term"] == "/pHOS/_{local}"
-    assert rows[0]["fr_term"] == "/pGÉF/_{local}"
-    assert "count=90" in rows[0]["comments"]
+    assert rows[0]["en_term"] == r"\textit{pHOS}_{\text{local}}"
+    assert rows[0]["fr_term"] == r"\textit{pGÉF}_{\text{local}}"
+    assert rows[0]["count"] == 90
+    assert rows[0]["comments"] is None
+
+
+@pytest.mark.parametrize("house, latex", [
+    ("/pHOS/_{local}", r"\textit{pHOS}_{\text{local}}"),
+    ("/pGÉF/_{local}", r"\textit{pGÉF}_{\text{local}}"),
+    ("n/a", r"\text{n/a}"),
+    ("ΔAIC", r"\Delta\text{AIC}"),
+    ("NA^{±}", r"\text{NA}^{\pm}"),
+    ("Country/entity^{a}", r"\text{Country/entity}^{\text{a}}"),
+    ("ρ/F/", r"\rho\textit{F}"),
+    ("IC_Inférieur", r"\text{IC}_{\text{Inférieur}}"),
+    ("γ^{2}", r"\gamma^{2}"),
+])
+def test_house_to_latex(house, latex):
+    assert importer.house_to_latex(house) == latex
 
 
 def test_place_names_csv_skips_identical_pairs(monkeypatch, tmp_path):

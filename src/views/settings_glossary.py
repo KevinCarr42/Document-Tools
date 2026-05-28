@@ -31,7 +31,7 @@ def _columns_for(category):
         return ["en_term", "fr_term", "scientific_name", "french_to_avoid",
                 "comments"]
     if category == "table_variable":
-        return ["en_term", "fr_term", "comments"]
+        return ["en_term", "fr_term", "count", "comments"]
     raise ValueError(category)
 
 
@@ -45,61 +45,46 @@ CATEGORY_REPOS = {
 
 
 def _column_config(category):
-    # Common pinned terms.
     cfg = {
         "id": None,
         "en_term": st.column_config.TextColumn(
             t("settings.glossary.col.en_term"),
-            required=True, pinned=True, width="medium",
+            required=True, pinned=False, width="medium",
         ),
         "fr_term": st.column_config.TextColumn(
             t("settings.glossary.col.fr_term"),
-            required=True, pinned=True, width="medium",
+            required=True, pinned=False, width="medium",
         ),
     }
     if category == "acronym":
         cfg.update({
             "detail_en": st.column_config.TextColumn(
-                t("settings.glossary.col.detail_en"), width="large",
+                t("settings.glossary.col.detail_en"), width="medium",
             ),
             "detail_fr": st.column_config.TextColumn(
-                t("settings.glossary.col.detail_fr"), width="large",
+                t("settings.glossary.col.detail_fr"), width="medium",
             ),
             "comments": st.column_config.TextColumn(
-                t("settings.glossary.col.comments"), width="large",
+                t("settings.glossary.col.comments"), width="medium",
             ),
         })
     elif category == "technical":
         cfg.update({
-            "alternate": st.column_config.TextColumn(
-                t("settings.glossary.col.alternate"), width="medium",
-            ),
-            "french_to_avoid": st.column_config.TextColumn(
-                t("settings.glossary.col.french_to_avoid"), width="medium",
-            ),
-            "context": st.column_config.TextColumn(
-                t("settings.glossary.col.context"), width="large",
-            ),
+            "alternate": None,
+            "french_to_avoid": None,
+            "context": None,
             "comments": st.column_config.TextColumn(
-                t("settings.glossary.col.comments"), width="large",
+                t("settings.glossary.col.comments"), width="medium",
             ),
         })
     elif category == "place":
         cfg.update({
-            "guidance_type": st.column_config.TextColumn(
-                t("settings.glossary.col.guidance_type"), width="medium",
-            ),
-            "french_to_avoid": st.column_config.TextColumn(
-                t("settings.glossary.col.french_to_avoid"), width="medium",
-            ),
-            "context": st.column_config.TextColumn(
-                t("settings.glossary.col.context"), width="large",
-            ),
-            "link": st.column_config.LinkColumn(
-                t("settings.glossary.col.link"), width="medium",
-            ),
+            "guidance_type": None,
+            "french_to_avoid": None,
+            "context": None,
+            "link": None,
             "comments": st.column_config.TextColumn(
-                t("settings.glossary.col.comments"), width="large",
+                t("settings.glossary.col.comments"), width="medium",
             ),
         })
     elif category == "species":
@@ -107,16 +92,18 @@ def _column_config(category):
             "scientific_name": st.column_config.TextColumn(
                 t("settings.glossary.col.scientific_name"), width="medium",
             ),
-            "french_to_avoid": st.column_config.TextColumn(
-                t("settings.glossary.col.french_to_avoid"), width="medium",
-            ),
+            "french_to_avoid": None,
             "comments": st.column_config.TextColumn(
-                t("settings.glossary.col.comments"), width="large",
+                t("settings.glossary.col.comments"), width="medium",
             ),
         })
     elif category == "table_variable":
+        cfg["preview"] = st.column_config.CheckboxColumn(
+            t("settings.glossary.col.preview"), width=1,
+            help=t("settings.glossary.col.preview_help"),
+        )
         cfg["comments"] = st.column_config.TextColumn(
-            t("settings.glossary.col.comments"), width="large",
+            t("settings.glossary.col.comments"), width="medium",
         )
     return cfg
 
@@ -170,8 +157,13 @@ def _has_unsaved_changes(category):
     state = st.session_state.get(f"glossary_editor_{category}")
     if not state:
         return False
+    edited = state.get("edited_rows") or {}
+    if category == "table_variable":
+        # The "preview" checkbox is a UI-only selector, not real data; ignore
+        # rows whose only change is that toggle.
+        edited = {p: c for p, c in edited.items() if any(k != "preview" for k in c)}
     return bool(
-        state.get("edited_rows")
+        edited
         or state.get("added_rows")
         or state.get("deleted_rows")
     )
@@ -233,6 +225,75 @@ def _confirm_leave():
         st.rerun()
 
 
+_PREVIEW_TARGET_KEY = "table_variable_preview_target"
+
+
+def _has_content(df, idx):
+    return bool(
+        str(df.loc[idx, "en_term"]).strip() or str(df.loc[idx, "fr_term"]).strip()
+    )
+
+
+def _resolve_preview_selection(editor_key, df):
+    # Single-select radio behaviour for the "Preview" checkbox column. This runs
+    # BEFORE the data_editor so it can both read the tick that triggered this
+    # rerun and rewrite the input/overlay the editor renders this run.
+    state = st.session_state.get(editor_key) or {}
+    edited_rows = state.get("edited_rows") or {}
+    first_load = _PREVIEW_TARGET_KEY not in st.session_state
+    selected = st.session_state.get(_PREVIEW_TARGET_KEY)
+    
+    ticked = [int(p) for p, c in edited_rows.items() if c.get("preview") == True]
+    unticked = [int(p) for p, c in edited_rows.items() if c.get("preview") == False]
+    if ticked:
+        selected = ticked[-1]
+    elif selected in unticked:
+        selected = None
+    
+    # Strip the preview toggles from the editor overlay so the previously-ticked
+    # row clears (true single-select) and the toggle never counts as an edit.
+    for pos in list(edited_rows):
+        edited_rows[pos].pop("preview", None)
+        if not edited_rows[pos]:
+            del edited_rows[pos]
+    
+    if first_load and selected is None:
+        selected = next((idx for idx in df.index if _has_content(df, idx)), None)
+    if selected not in df.index:
+        selected = None
+    st.session_state[_PREVIEW_TARGET_KEY] = selected
+    return selected
+
+
+def _render_latex_preview(df, selected):
+    st.markdown(f"## {t('settings.glossary.preview.header')}", text_alignment="center")
+    
+    if selected is None or not _has_content(df, selected):
+        st.caption(t("settings.glossary.preview.empty"))
+        return
+    
+    en = str(df.loc[selected, "en_term"] or "")
+    fr = str(df.loc[selected, "fr_term"] or "")
+    
+    col1, col2 = st.columns(2)
+    with col1:
+        st.markdown(f"**{t('settings.glossary.col.en_term')}**")
+    with col2:
+        st.markdown(f"{en}" if en else "—")
+        st.markdown(f"${en}$" if en else "—")
+    
+    st.divider()
+    col1, col2 = st.columns(2)
+    with col1:
+        st.markdown(f"**{t('settings.glossary.col.fr_term')}**")
+    with col2:
+        st.markdown(f"{fr}" if fr else "—")
+        st.markdown(f"${fr}$" if fr else "—")
+    
+    with st.expander(t("settings.glossary.preview.help")):
+        st.markdown(t("settings.glossary.preview.help_body"))
+
+
 def _render_category(category):
     repo = CATEGORY_REPOS[category](DB_PATH)
     columns = _columns_for(category)
@@ -261,16 +322,33 @@ def _render_category(category):
         st.session_state[snapshot_key] = df.copy()
         st.session_state[snapshot_key_key] = filter_key
     
-    edited = st.data_editor(
-        df,
-        height="auto",
-        num_rows="dynamic",
-        row_height=24,
-        width='stretch',
-        column_order=columns,
-        column_config=_column_config(category),
-        key=f"glossary_editor_{category}",
-    )
+    if category == "table_variable":
+        # UI-only selector column; excluded from `columns` so it's never saved.
+        # Bake the single resolved selection so only that row stays ticked.
+        selected = _resolve_preview_selection(f"glossary_editor_{category}", df)
+        df["preview"] = [idx == selected for idx in df.index]
+        display_columns = ["preview", *columns]
+        editor_col, preview_col = st.columns([3, 1])
+    else:
+        display_columns = columns
+        editor_col = st.container()
+        preview_col = None
+    
+    with editor_col:
+        edited = st.data_editor(
+            df,
+            height="auto",
+            num_rows="dynamic",
+            row_height=24,
+            width='stretch',
+            column_order=display_columns,
+            column_config=_column_config(category),
+            key=f"glossary_editor_{category}",
+        )
+    
+    if preview_col is not None:
+        with preview_col:
+            _render_latex_preview(edited, selected)
     
     has_changes = _has_unsaved_changes(category)
     with col_save:

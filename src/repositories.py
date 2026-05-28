@@ -53,7 +53,7 @@ SpeciesName = namedtuple("SpeciesName", [
 ])
 
 TableVariable = namedtuple("TableVariable", [
-    "id", "en_term", "fr_term", "comments", "created_at",
+    "id", "en_term", "fr_term", "count", "comments", "created_at",
 ])
 
 
@@ -612,19 +612,21 @@ class TableVariableRepository(_TermRepoBase):
     _TABLE = "table_variables"
     _CATEGORY = "table_variable"
     _ROW_TYPE = TableVariable
-    _SELECT_COLS = "id, en_term, fr_term, comments, created_at"
+    _SELECT_COLS = "id, en_term, fr_term, count, comments, created_at"
     
-    def add(self, en_term, fr_term, comments=None):
+    def add(self, en_term, fr_term, count=None, comments=None):
         cur = self._conn.cursor()
         cur.execute(
-            "INSERT INTO table_variables (en_term, fr_term, comments) "
-            "VALUES (?, ?, ?)",
-            (en_term, fr_term, comments),
+            "INSERT INTO table_variables (en_term, fr_term, count, comments) "
+            "VALUES (?, ?, ?, ?)",
+            (en_term, fr_term, count, comments),
         )
         source_id = cur.lastrowid
         self._conn.commit()
         return source_id
     
+    # count is set at import and is not user-editable, so update() leaves it
+    # alone to avoid wiping it on every edit from the data_editor.
     def update(self, entry_id, en_term, fr_term, comments=None):
         self._conn.execute(
             "UPDATE table_variables SET en_term = ?, fr_term = ?, comments = ? "
@@ -638,7 +640,7 @@ class TableVariableRepository(_TermRepoBase):
         for r in rows:
             self.add(
                 en_term=r["en_term"], fr_term=r["fr_term"],
-                comments=r.get("comments"),
+                count=r.get("count"), comments=r.get("comments"),
             )
             count += 1
         return count

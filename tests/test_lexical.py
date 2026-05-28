@@ -95,12 +95,15 @@ class TestFindHits:
     
     def test_table_variable_matches_verbatim_latex(self, stub_lemma, tmp_path):
         db = str(tmp_path / "t.db")
-        TableVariableRepository(db).add("/pHOS/_{local}", "/pGÉF/_{local}")
+        TableVariableRepository(db).add(
+            r"\textit{pHOS}_{\text{local}}", r"\textit{pGÉF}_{\text{local}}",
+        )
         hits = find_hits(
-            ["The estimator is /pHOS/_{local} in the table."], "en", db,
+            [r"The estimator is \textit{pHOS}_{\text{local}} in the table."],
+            "en", db,
         )
         assert len(hits) == 1
-        assert hits[0].target_term == "/pGÉF/_{local}"
+        assert hits[0].target_term == r"\textit{pGÉF}_{\text{local}}"
     
     def test_ner_guard_suppresses_species_inside_place_entity(
             self, stub_lemma, monkeypatch, tmp_path):

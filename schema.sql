@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS table_variables (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     en_term TEXT NOT NULL,
     fr_term TEXT NOT NULL,
+    count INTEGER,
     comments TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

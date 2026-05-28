@@ -217,6 +217,141 @@ def _merge_place_rows(xlsx_rows, csv_rows):
     return [row for row in csv_rows if row["en_term"].lower() not in xlsx_keys]
 
 
+# --- House formatting -> LaTeX --------------------------------------------
+# The scraped table_translations.json uses the proof-of-concept scraper's
+# house notation (see AI/Pipeline .../word_formatting.py parse_formatted_string):
+#   /x/   italic        _{...} / _x   subscript      ^{...} / ^x   superscript
+# We convert it once, at import, to KaTeX-renderable LaTeX and store that as
+# the canonical term. Bold/underline/colour were never encoded in the string.
+
+_SYMBOL_MAP = {
+    "Δ": r"\Delta", "Γ": r"\Gamma", "Ω": r"\Omega", "Σ": r"\Sigma",
+    "α": r"\alpha", "β": r"\beta", "γ": r"\gamma", "δ": r"\delta",
+    "ε": r"\epsilon", "θ": r"\theta", "λ": r"\lambda", "μ": r"\mu",
+    "π": r"\pi", "ρ": r"\rho", "σ": r"\sigma", "τ": r"\tau",
+    "φ": r"\phi", "χ": r"\chi", "ψ": r"\psi", "ω": r"\omega",
+    # Latin-letter gamma look-alikes that show up in the source data.
+    "ɣ": r"\gamma", "Ɣ": r"\Gamma",
+    "±": r"\pm", "×": r"\times", "÷": r"\div",
+    "≤": r"\leq", "≥": r"\geq", "≠": r"\neq", "≈": r"\approx",
+    "°": r"^{\circ}",
+    # Unicode sub/superscript digits the scraper sometimes left as raw glyphs
+    # (e.g. T₀ instead of T_{0}); KaTeX can't render the bare characters.
+    "₀": r"_{0}", "₁": r"_{1}", "₂": r"_{2}", "₃": r"_{3}", "₄": r"_{4}",
+    "₅": r"_{5}", "₆": r"_{6}", "₇": r"_{7}", "₈": r"_{8}", "₉": r"_{9}",
+    "⁰": r"^{0}", "¹": r"^{1}", "²": r"^{2}", "³": r"^{3}", "⁴": r"^{4}",
+    "⁵": r"^{5}", "⁶": r"^{6}", "⁷": r"^{7}", "⁸": r"^{8}", "⁹": r"^{9}",
+}
+
+_OPERAND_DELIMITERS = set("/_^{} ")
+
+
+def _read_operand(s, i):
+    # Operand after a `_`/`^`: a balanced `{...}` group or one bare token.
+    if i < len(s) and s[i] == "{":
+        depth = 1
+        j = i + 1
+        while j < len(s) and depth > 0:
+            if s[j] == "{":
+                depth += 1
+            elif s[j] == "}":
+                depth -= 1
+            j += 1
+        return s[i + 1:j - 1], j
+    j = i
+    while j < len(s) and s[j] not in _OPERAND_DELIMITERS:
+        j += 1
+    return s[i:j], j
+
+
+_TEXT_ESCAPES = (("{", r"\{"), ("}", r"\}"), ("$", r"\$"),
+                 ("%", r"\%"), ("#", r"\#"), ("&", r"\&"))
+
+
+def _escape_text(chunk):
+    for char, escaped in _TEXT_ESCAPES:
+        chunk = chunk.replace(char, escaped)
+    return chunk
+
+
+def _text_to_latex(segment, italic):
+    out = []
+    word = []
+    
+    def flush_word():
+        if not word:
+            return
+        chunk = "".join(word)
+        word.clear()
+        # Alphabetic chunks need \text/\textit (accent-safe, upright acronyms);
+        # digit/punctuation-only chunks render fine bare in math mode.
+        has_alpha = any(ch.isalpha() for ch in chunk)
+        chunk = _escape_text(chunk)
+        if has_alpha:
+            out.append((r"\textit{" if italic else r"\text{") + chunk + "}")
+        else:
+            out.append(chunk)
+    
+    for ch in segment:
+        if ch in _SYMBOL_MAP:
+            flush_word()
+            out.append(_SYMBOL_MAP[ch])
+        else:
+            word.append(ch)
+    flush_word()
+    return "".join(out)
+
+
+def _render_house(s, italic):
+    out = []
+    text = []
+    
+    def flush_text():
+        if text:
+            out.append(_text_to_latex("".join(text), italic))
+            text.clear()
+    
+    i = 0
+    n = len(s)
+    while i < n:
+        c = s[i]
+        if c in ("_", "^"):
+            flush_text()
+            inner, i = _read_operand(s, i + 1)
+            out.append(c + "{" + _render_house(inner, italic) + "}")
+        elif c == "/":
+            j = i + 1
+            if j < n and s[j] == "{":
+                inner, end = _read_operand(s, j)
+                flush_text()
+                out.append(_render_house(inner, True))
+                i = end
+                continue
+            # Read the bare token after the slash. It's an italic group only if
+            # a closing `/` immediately follows it; otherwise the slash is a
+            # literal character (n/a, Nég./mod.). Reading locally — rather than
+            # searching ahead — keeps slashes from pairing across `{...}` groups.
+            k = j
+            while k < n and s[k] not in _OPERAND_DELIMITERS:
+                k += 1
+            if k < n and s[k] == "/":
+                flush_text()
+                out.append(_render_house(s[j:k], True))
+                i = k + 1
+            else:
+                text.append(c)
+                i = j
+        else:
+            text.append(c)
+            i += 1
+    flush_text()
+    return "".join(out)
+
+
+def house_to_latex(s):
+    return _render_house(s, False)
+
+
 def _build_table_variable_rows():
     data = json.loads(TABLE_TRANSLATIONS_PATH.read_text(encoding="utf-8"))
     # Keep the highest-count translation per English term; ties broken by
@@ -231,9 +366,10 @@ def _build_table_variable_rows():
         if not entry.get("en") or not entry.get("fr"):
             continue
         rows.append({
-            "en_term": entry["en"],
-            "fr_term": entry["fr"],
-            "comments": f"count={entry.get('count', 0)}",
+            "en_term": house_to_latex(entry["en"]),
+            "fr_term": house_to_latex(entry["fr"]),
+            "count": entry.get("count"),
+            "comments": None,
         })
     return rows
 
