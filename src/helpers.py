@@ -21,6 +21,22 @@ class LLMTruncatedError(RuntimeError):
     """Raised when the model's response was cut off before completion."""
 
 
+def _truncation_message(reason):
+    if reason == "content_filter":
+        return (
+            f"Response stopped by the Azure content filter (reason: {reason}). "
+            f"This is not a token-limit or quota issue, so raising max_output_tokens "
+            f"or quota will not help. The filter flagged either the input or the "
+            f"generated output; on scientific or clinical text this is usually a false "
+            f"positive. Try proofreading a smaller section to locate the trigger, or "
+            f"request a modified content filter for your Azure deployment."
+        )
+    return (
+        f"Response truncated before completion (reason: {reason}). "
+        f"Increase max_output_tokens or shorten the input."
+    )
+
+
 # Registry of named models. Each entry maps a short name to the deployed model
 # id and the API path it must use: codex=True routes through /responses
 # (gpt-4.1 and the codex-tuned models); codex=False routes through
@@ -56,10 +72,7 @@ def chat(msg, model, codex=False, system=None, max_output_tokens=None):
         if getattr(response, "status", None) == "incomplete":
             details = getattr(response, "incomplete_details", None)
             reason = getattr(details, "reason", "unknown") if details is not None else "unknown"
-            raise LLMTruncatedError(
-                f"Response truncated before completion (reason: {reason}). "
-                f"Increase max_output_tokens or shorten the input."
-            )
+            raise LLMTruncatedError(_truncation_message(reason))
         return response.output_text
     
     messages = []
@@ -71,11 +84,8 @@ def chat(msg, model, codex=False, system=None, max_output_tokens=None):
         completion_kwargs["max_tokens"] = max_output_tokens
     response = client.chat.completions.create(**completion_kwargs)
     finish_reason = getattr(response.choices[0], "finish_reason", None)
-    if finish_reason == "length":
-        raise LLMTruncatedError(
-            "Response truncated before completion (finish_reason=length). "
-            "Increase max_output_tokens or shorten the input."
-        )
+    if finish_reason in ("length", "content_filter"):
+        raise LLMTruncatedError(_truncation_message(finish_reason))
     return response.choices[0].message.content
 
 

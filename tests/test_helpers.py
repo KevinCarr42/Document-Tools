@@ -210,6 +210,24 @@ class TestChat:
         fake_openai.responses.next_response = FakeResponse(status="incomplete", incomplete_reason="max_output_tokens")
         with pytest.raises(helpers.LLMTruncatedError):
             chat("hello", model="m", codex=True)
+    
+    def test_codex_content_filter_message_does_not_blame_tokens(self, fake_openai):
+        fake_openai.responses.next_response = FakeResponse(status="incomplete", incomplete_reason="content_filter")
+        with pytest.raises(helpers.LLMTruncatedError) as excinfo:
+            chat("hello", model="m", codex=True)
+        message = str(excinfo.value)
+        assert "content filter" in message.lower()
+        assert "Increase max_output_tokens" not in message
+        assert "will not help" in message
+    
+    def test_completions_content_filter_message_does_not_blame_tokens(self, fake_openai):
+        fake_openai.chat.completions.next_response = FakeCompletion(finish_reason="content_filter")
+        with pytest.raises(helpers.LLMTruncatedError) as excinfo:
+            chat("hello", model="m")
+        message = str(excinfo.value)
+        assert "content filter" in message.lower()
+        assert "Increase max_output_tokens" not in message
+        assert "will not help" in message
 
 
 class TestChatWith:
@@ -218,13 +236,13 @@ class TestChatWith:
     # and one non-codex entry so the registry cannot silently redirect callers.
     def test_gpt_41_forwards_to_chat_with_codex_true(self, monkeypatch):
         captured = {}
-
+        
         def fake_chat(msg, model, **kwargs):
             captured["msg"] = msg
             captured["model"] = model
             captured.update(kwargs)
             return "ok"
-
+        
         monkeypatch.setattr(helpers, "chat", fake_chat)
         result = helpers.chat_with("gpt-4.1", "hello", system="sys", max_output_tokens=256)
         assert result == "ok"
@@ -233,20 +251,20 @@ class TestChatWith:
         assert captured["codex"] is True
         assert captured["system"] == "sys"
         assert captured["max_output_tokens"] == 256
-
+    
     def test_gpt_mini_forwards_to_chat_with_codex_false(self, monkeypatch):
         captured = {}
-
+        
         def fake_chat(msg, model, **kwargs):
             captured["model"] = model
             captured.update(kwargs)
             return "ok"
-
+        
         monkeypatch.setattr(helpers, "chat", fake_chat)
         helpers.chat_with("gpt-mini", "hello")
         assert captured["model"] == "gpt-4.1-mini"
         assert captured["codex"] is False
-
+    
     def test_unknown_name_raises_key_error(self):
         with pytest.raises(KeyError):
             helpers.chat_with("not-a-model", "hello")
