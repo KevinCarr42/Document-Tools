@@ -18,18 +18,18 @@ class TestGetLang:
 
 class TestTranslate:
     def test_known_key_english(self, fake_session_state):
-        assert t("tab.translate") == "Translate Document"
+        assert t("tab.translate") == "Translate"
     
     def test_known_key_french(self, fake_session_state):
         fake_session_state["lang"] = "fr"
-        assert t("tab.translate") == "Traduire un document"
+        assert t("tab.translate") == "Traduire"
     
     def test_missing_key_returns_the_key(self, fake_session_state):
         assert t("no.such.key") == "no.such.key"
     
     def test_unknown_language_falls_back_to_english(self, fake_session_state):
         fake_session_state["lang"] = "de"
-        assert t("tab.translate") == "Translate Document"
+        assert t("tab.translate") == "Translate"
     
     def test_kwargs_are_formatted_into_the_string(self, fake_session_state):
         result = t("shrink.complete", before="1.00 MB", after="0.50 MB")

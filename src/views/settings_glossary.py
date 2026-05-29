@@ -49,6 +49,14 @@ def _column_config(category):
     }
     if category == "acronym":
         cfg.update({
+            "en_term": st.column_config.TextColumn(
+                t("settings.glossary.col.en_term"),
+                required=True, pinned=False, width="small",
+            ),
+            "fr_term": st.column_config.TextColumn(
+                t("settings.glossary.col.fr_term"),
+                required=True, pinned=False, width="small",
+            ),
             "detail_en": st.column_config.TextColumn(
                 t("settings.glossary.col.detail_en"), width="medium",
             ),
