@@ -8,7 +8,8 @@ A bilingual (English / French) Streamlit app that bundles a few `.docx` utilitie
 - **Proofread** — pick a workflow (translation review with a source document, or target-only), upload the `.docx`, and the proofreader runs the configured passes: a base LLM grammar / phrasing / mistranslation pass followed (on translation workflows) by a deterministic lexical pass that enforces the preferred glossary translations (e.g. `DFO → MPO`, `Lobster → Homard`) via spaCy lemma matching plus an LLM grammar-fitting step. Outputs the corrected `.docx` plus a changes report.
 - **Shrink** — upload a `.docx` and re-encode embedded images to a target size (default 10 MB).
 - **Format** — upload a `.docx`, optionally shrink its images, then clean up formatting: manual font colours are reset to automatic, fragmented (disjointed) text runs are merged, smart-tag wrappers are unwrapped, and stray proofing marks and orphaned field runs are removed. Optionally localize numbers and punctuation for English or French — thousands/decimal separators (`1,234.5` ↔ `1 234,5`), spacing around `%`, and spacing before `: ; ? !`. Finally the proofing language is auto-detected and pinned to English (Canada) or French (Canada), and all calculated fields (table of contents, table of figures, cross-references) are flagged so Word refreshes them on open. A downloadable summary reports what changed.
-- **Settings** — edit the proofreader's versioned prompts, define or reorder workflow steps, and edit the five per-category glossary tables (acronyms, technical terms, place names, species names, table variables) directly in the UI.
+- **Summarize** — upload a `.docx` and pick a summary prompt; an LLM writes a plain-language summary for a general audience. The whole document is read — long documents are chunked and the draft is refined section by section, so they take longer — then the result is shown on screen and downloadable as a `.txt`. Summary prompts are versioned and editable in Settings, just like the proofreader's.
+- **Settings** — edit the proofreader's and summarizer's versioned prompts, define or reorder workflow steps, and edit the five per-category glossary tables (acronyms, technical terms, place names, species names, table variables) directly in the UI.
 - Full English / French UI via a toggle in the top nav.
 - Library functions in `src/helpers.py` and `src/doc_shrinker.py` are also usable from notebooks / CLI scripts.
 
@@ -48,10 +49,11 @@ OLLAMA_API_KEY=<any-string>
 The proofreader's prompts + workflows and the bilingual glossary live in a SQLite file at `data/document_tools.db`. On a fresh checkout — or any new dev server — that file doesn't exist yet. Build it with two scripts:
 
 ```bash
-# 1. Seed the three system prompts (translation_default, target_only_default,
-#    lexical_default) at version 1 and create the two locked workflows
-#    (translation, target_only) with their step rows pointing at those
-#    prompts. Idempotent — re-runs are no-ops apart from one-time
+# 1. Seed the three proofreader prompts (translation_default,
+#    target_only_default, lexical_default) plus the summary prompt
+#    (summary_plain_language) at version 1, and create the two locked
+#    workflows (translation, target_only) with their step rows pointing
+#    at those prompts. Idempotent — re-runs are no-ops apart from one-time
 #    maintenance fixups (e.g. backfilling prompt_name on legacy lexical
 #    step rows).
 uv run python scripts/seed_prompts.py
@@ -77,7 +79,7 @@ Lemmas and part-of-speech tags are **not** persisted. The lexical proofreader st
 uv run streamlit run streamlit_app.py
 ```
 
-Open <http://localhost:8501> in a browser. Tabs across the top — **Translate**, **Proofread**, **Shrink**, **Format**, **Settings** — switch between tools, with a language toggle on the right.
+Open <http://localhost:8501> in a browser. Tabs across the top — **Translate**, **Proofread**, **Shrink**, **Format**, **Summarize**, **Settings** — switch between tools, with a language toggle on the right.
 
 ## Run from Python / a notebook
 
@@ -129,6 +131,7 @@ Document-Tools/
 │   ├── proofread.py            # Proofread tab (workflow picker + uploader)
 │   ├── shrink.py               # Shrink tab
 │   ├── format.py               # Format tab
+│   ├── summary.py              # Summarize tab (prompt picker + uploader)
 │   └── settings.py             # Settings tab (sub-page router via query_params)
 ├── schema.sql                  # SQLite schema: prompts, workflows + steps, 5 glossary tables
 ├── scripts/
@@ -144,9 +147,11 @@ Document-Tools/
 │   ├── doc_localizer.py        # Localizes numbers/punctuation between EN and FR
 │   ├── doc_finalizer.py        # Sets en-CA/fr-CA proofing language + flags fields to refresh
 │   ├── doc_shrinker.py         # Image re-encoder (vendored from KevinCarr42/Doc-Shrinker)
+│   ├── summarizer.py           # Plain-language summarizer (chunk + section-by-section refine)
 │   ├── proofread_cli.py        # CLI entry point for the proofread subprocess
 │   ├── shrink_cli.py           # CLI entry point for the shrink subprocess
-│   ├── subprocess_helpers.py   # Runs shrink/proofread in child processes to reclaim memory
+│   ├── summary_cli.py          # CLI entry point for the summarize subprocess
+│   ├── subprocess_helpers.py   # Runs shrink/proofread/summarize in child processes to reclaim memory
 │   ├── tab_guard.py            # Clears stale page state + nav-confirmation guard
 │   ├── i18n.py                 # EN/FR string table + widget-text overrides
 │   ├── styles.py               # Global CSS + JS text replacements for Streamlit chrome
