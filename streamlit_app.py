@@ -19,10 +19,10 @@ if "lang" not in st.session_state:
 
 pages = [
     st.Page("pages/translate.py", title=t("tab.translate"), default=True, url_path="translate"),
+    st.Page("pages/summary.py", title=t("tab.summary"), url_path="summary"),
+    st.Page("pages/format.py", title=t("tab.format"), url_path="format"),
     st.Page("pages/proofread.py", title=t("tab.proofread"), url_path="proofread"),
     st.Page("pages/shrink.py", title=t("tab.shrink"), url_path="shrink"),
-    st.Page("pages/format.py", title=t("tab.format"), url_path="format"),
-    st.Page("pages/summary.py", title=t("tab.summary"), url_path="summary"),
     st.Page("pages/settings.py", title=t("tab.settings"), url_path="settings"),
 ]
 active = st.navigation(pages, position="top")

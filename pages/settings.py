@@ -31,47 +31,8 @@ def _render_hub():
     st.markdown(f"### {t('settings.database_section')}")
     st.caption(t("settings.database_caption"))
     
-    st.space(size="small")
     col_width = [1, 1]
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.proofreader_prompts"),
-                icon=":material/article:",
-                key="open_prompts",
-                width="stretch",
-        ):
-            open_view("prompts")
-    with col4:
-        st.markdown(t("settings.prompts.hub_description"))
     
-    st.space(size="medium")
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.summary_prompts"),
-                icon=":material/summarize:",
-                key="open_summary_prompts",
-                width="stretch",
-        ):
-            open_view("summary_prompts")
-    with col4:
-        st.markdown(t("settings.summary_prompts.hub_description"))
-    
-    st.space(size="medium")
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.workflows"),
-                icon=":material/playlist_add_check:",
-                key="open_workflows",
-                width="stretch",
-        ):
-            open_view("workflows")
-    with col4:
-        st.markdown(t("settings.workflows.hub_description"))
-    
-    st.space(size="medium")
     col3, col4 = st.columns(col_width, vertical_alignment="center")
     with col3:
         if st.button(
@@ -82,7 +43,53 @@ def _render_hub():
         ):
             open_view("glossary")
     with col4:
+        st.space(size="small")
         st.markdown(t("settings.glossary.hub_description"))
+    
+    st.space(size="small")
+    
+    col3, col4 = st.columns(col_width, vertical_alignment="center")
+    with col3:
+        if st.button(
+                t("settings.proofreader_prompts"),
+                icon=":material/article:",
+                key="open_prompts",
+                width="stretch",
+        ):
+            open_view("prompts")
+    with col4:
+        st.space(size="small")
+        st.markdown(t("settings.prompts.hub_description"))
+    
+    st.space(size="small")
+    
+    col3, col4 = st.columns(col_width, vertical_alignment="center")
+    with col3:
+        if st.button(
+                t("settings.summary_prompts"),
+                icon=":material/summarize:",
+                key="open_summary_prompts",
+                width="stretch",
+        ):
+            open_view("summary_prompts")
+    with col4:
+        st.space(size="small")
+        st.markdown(t("settings.summary_prompts.hub_description"))
+    
+    st.space(size="small")
+    
+    col3, col4 = st.columns(col_width, vertical_alignment="center")
+    with col3:
+        if st.button(
+                t("settings.workflows"),
+                icon=":material/playlist_add_check:",
+                key="open_workflows",
+                width="stretch",
+        ):
+            open_view("workflows")
+    with col4:
+        st.space(size="small")
+        st.markdown(t("settings.workflows.hub_description"))
 
 
 _, col, _ = st.columns([1, 8, 1])

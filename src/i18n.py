@@ -2,11 +2,11 @@ import streamlit as st
 
 TRANSLATIONS = {
     "en": {
-        "tab.translate": "Translate Document",
-        "tab.shrink": "Shrink Document",
-        "tab.proofread": "Proofread Translation",
-        "tab.format": "Format Document",
-        "tab.summary": "Summarize Document",
+        "tab.translate": "Translate",
+        "tab.shrink": "Shrink",
+        "tab.proofread": "Proofread",
+        "tab.format": "Format",
+        "tab.summary": "Summarize",
         "tab.settings": "Settings",
         "translate.caption": "Upload a .docx file. It will be shrunk to ≤10 MB if needed, then translated between English and French.",
         "translate.uploader": "Upload Document to Translate",
@@ -198,11 +198,11 @@ TRANSLATIONS = {
         "nav.confirm_lose_progress": "Are you sure you want to change tabs? All progress will be lost.",
     },
     "fr": {
-        "tab.translate": "Traduire un document",
-        "tab.shrink": "Réduire un document",
-        "tab.proofread": "Réviser la traduction",
+        "tab.translate": "Traduire",
+        "tab.shrink": "Réduire",
+        "tab.proofread": "Réviser",
         "tab.format": "Mise en forme",
-        "tab.summary": "Résumer le document",
+        "tab.summary": "Résumer",
         "tab.settings": "Paramètres",
         "translate.caption": "Téléversez un fichier .docx. Il sera réduit à ≤10 Mo au besoin, puis traduit entre l'anglais et le français.",
         "translate.uploader": "Téléverser un document à traduire",
