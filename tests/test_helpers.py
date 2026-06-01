@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -228,6 +229,80 @@ class TestChat:
         assert "content filter" in message.lower()
         assert "Increase max_output_tokens" not in message
         assert "will not help" in message
+    
+    def test_content_filter_message_includes_flagged_categories(self, fake_openai):
+        completion = FakeCompletion(finish_reason="content_filter")
+        completion.choices[0].content_filter_results = {
+            "violence": {"filtered": True, "severity": "high"},
+            "hate": {"filtered": False, "severity": "safe"},
+        }
+        fake_openai.chat.completions.next_response = completion
+        with pytest.raises(helpers.LLMTruncatedError) as excinfo:
+            chat("hello", model="m")
+        assert "violence=high" in str(excinfo.value)
+
+
+class TestContentFilterDetail:
+    def test_lists_only_flagged_categories_sorted(self):
+        results = {
+            "violence": {"filtered": True, "severity": "high"},
+            "hate": {"filtered": False, "severity": "safe"},
+            "self_harm": {"filtered": True, "severity": "medium"},
+        }
+        assert helpers._format_filter_results(results) == "self_harm=medium, violence=high"
+    
+    def test_empty_or_none_yields_empty_string(self):
+        assert helpers._format_filter_results(None) == ""
+        assert helpers._format_filter_results({}) == ""
+    
+    def test_badrequest_detail_and_code_from_body(self):
+        class FakeBadRequest:
+            body = {
+                "error": {
+                    "code": "content_filter",
+                    "innererror": {
+                        "content_filter_result": {
+                            "sexual": {"filtered": True, "severity": "high"},
+                        }
+                    },
+                }
+            }
+        
+        error = FakeBadRequest()
+        assert helpers._is_content_filter_error(error) is True
+        assert helpers._badrequest_filter_detail(error) == "sexual=high"
+    
+    def test_deep_scan_finds_nested_categories(self):
+        payload = {"output": [{"content_filter_results": {"self_harm": {"filtered": True, "severity": "medium"}}}]}
+        assert helpers._deep_filter_detail(payload) == "self_harm=medium"
+    
+    def test_responses_block_deep_scans_and_dumps_payload(self, fake_openai, monkeypatch, tmp_path):
+        # The Responses API path: categories are only reachable by deep-scanning
+        # the serialized payload, and the raw response is saved for inspection.
+        monkeypatch.setattr(helpers, "_DUMP_DIR", tmp_path)
+        
+        class RichResponse:
+            status = "incomplete"
+            incomplete_details = FakeIncompleteDetails("content_filter")
+            
+            def model_dump(self):
+                return {
+                    "status": "incomplete",
+                    "output": [{"content_filter_results": {"self_harm": {"filtered": True, "severity": "medium"}}}],
+                }
+        
+        fake_openai.responses.next_response = RichResponse()
+        with pytest.raises(helpers.LLMTruncatedError) as excinfo:
+            chat("trigger text", model="m", codex=True)
+        
+        message = str(excinfo.value)
+        assert "self_harm=medium" in message
+        assert "saved to" in message
+        dumps = list(tmp_path.glob("content_filter_*.json"))
+        assert len(dumps) == 1
+        saved = json.loads(dumps[0].read_text(encoding="utf-8"))
+        assert saved["input"] == "trigger text"
+        assert saved["flagged_categories"] == "self_harm=medium"
 
 
 class TestChatWith:

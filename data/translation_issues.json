@@ -1,0 +1,304 @@
+{
+  "meta": {
+    "title": "Azure Translator post-edit issue catalog",
+    "description": "Issue types found when comparing the English source 1301_en.docx against the default Azure Translator output 1301_en_translated.docx, cross-checked against the GCTranslate output 1301_en-fr-CA.docx. Remedies target the Azure output. Counts are from this one document and are indicative, not exhaustive.",
+    "source_doc": "1301_en.docx",
+    "azure_doc": "1301_en_translated.docx",
+    "reference_doc": "1301_en-fr-CA.docx",
+    "aligned_paragraphs": 2063,
+    "fix_owner_values": {
+      "procedural_new": "Fixed by a deterministic tool in src/translation_qa.py.",
+      "procedural_existing": "Already fixed by an existing module (doc_localizer.py / doc_formatter.py).",
+      "llm_proofreader": "Needs the LLM proofreader pass; encode as a prompt instruction.",
+      "pre_translation": "Best prevented before translation by protecting the span from Azure."
+    },
+    "severity_values": ["high", "medium", "low"]
+  },
+  "issues": [
+    {
+      "id": "A1_citation_whitespace_injection",
+      "title": "Whitespace injected into Mendeley citation runs",
+      "category": "formatting",
+      "severity": "high",
+      "affected": "both",
+      "count_estimate": 151,
+      "description": "Azure re-serializes the many short runs inside each Mendeley citation Content Control (w:sdt) with pretty-printed XML: every touched run text gains a leading newline + 2-space indent and a trailing newline, and xml:space=preserve is set, so Word renders the indentation as visible spaces. See CITATION_FORMATTING_INVESTIGATION.md.",
+      "detection": "w:t node whose text starts with a newline and ends with a newline.",
+      "example": {
+        "source": "Holt (2009); Holt et al. (2009)",
+        "azure": "   Holt     (    2009    )    ; Holt et al.     (    2009    ) ",
+        "gctranslate": "   Holt     (    2009    )    ; Holt et coll.     (    2009    ) ",
+        "expected": "Holt (2009); Holt et al. (2009)"
+      },
+      "fix_owner": "procedural_new",
+      "fix_strategy": "Strip a leading '\\n' + up to two indent spaces and a trailing '\\n' from each affected w:t. The 2-space indent is fixed; any third leading space is original content and is preserved. Lossless. translation_qa.fix_citation_whitespace.",
+      "llm_instruction": null
+    },
+    {
+      "id": "A2_double_spaces",
+      "title": "Spurious double spaces in body text",
+      "category": "formatting",
+      "severity": "medium",
+      "affected": "both",
+      "count_estimate": 48,
+      "description": "Azure leaves runs of two or more regular spaces between words, usually where a field, citation, or formatting-run boundary was collapsed (e.g. 'le  seuil', 'taux median  de').",
+      "detection": "Two or more consecutive U+0020 spaces between non-space characters inside a single w:t.",
+      "example": {
+        "source": "the relative-abundance metric upper benchmark",
+        "azure": "le  benchmark superieur de la metrique d'abondance relative ",
+        "gctranslate": null,
+        "expected": "le benchmark superieur de la metrique d'abondance relative"
+      },
+      "fix_owner": "procedural_new",
+      "fix_strategy": "Collapse runs of 2+ regular spaces to one within each w:t; never touch NBSP. translation_qa.collapse_double_spaces.",
+      "llm_instruction": null
+    },
+    {
+      "id": "A3_citation_fragment_reordering",
+      "title": "Citation moved inside the sentence",
+      "category": "formatting",
+      "severity": "high",
+      "affected": "azure",
+      "count_estimate": 6,
+      "description": "Where French reorders a noun phrase that straddles a citation Content Control, Azure leaves the citation stranded in the wrong place, so surrounding words land after it. Not safely fixable by whitespace cleanup because real word order is wrong.",
+      "detection": "Manual / LLM. Heuristic: a citation SDT with body text immediately after it that belongs before it (e.g. a trailing 'voir', 'saumon').",
+      "example": {
+        "source": "the proportion of natural origin spawners in a salmon population (Withler et al. 2018).",
+        "azure": "la proportion de frayeres d'origine naturelle dans une population de (Withler et al. 2018) saumon.",
+        "gctranslate": "la proportion de reproducteurs d'origine naturelle dans une population de saumon (Withler et coll., 2018).",
+        "expected": "la proportion de reproducteurs d'origine naturelle dans une population de saumon (Withler et al. 2018)."
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "Best prevented by protecting w:sdt citation spans before translation. Otherwise flag for the LLM to re-order the words around the citation.",
+      "llm_instruction": "If a citation in parentheses sits in the middle of a sentence with words that clearly belong before it (the sentence reads broken), move the citation so the surrounding words read naturally; never change the citation text itself."
+    },
+    {
+      "id": "B1_nbsp_before_semicolon",
+      "title": "Missing non-breaking space before semicolon",
+      "category": "typography",
+      "severity": "medium",
+      "affected": "azure",
+      "count_estimate": 70,
+      "description": "French requires a non-breaking space before ';'. Azure uses a regular space (66) or none (4). GCTranslate already uses NBSP here.",
+      "detection": "Regular space or no space before ';'.",
+      "example": {
+        "source": "(see Data Section in Basis For Assessment; Tompkins et al. 2013)",
+        "azure": "(voir la section Donnees dans la base de l'evaluation ; La methodologie",
+        "gctranslate": "(... ; ...)",
+        "expected": "(voir la section Donnees... [NBSP]; ...)"
+      },
+      "fix_owner": "procedural_existing",
+      "fix_strategy": "doc_localizer.localize_document_bytes(target_lang='fr') already inserts NBSP before ; : ? ! and inside guillemets.",
+      "llm_instruction": null
+    },
+    {
+      "id": "B2_nbsp_before_colon",
+      "title": "Missing non-breaking space before colon",
+      "category": "typography",
+      "severity": "medium",
+      "affected": "both",
+      "count_estimate": 91,
+      "description": "French requires a non-breaking space before ':'. Both Azure and GCTranslate use a regular space here, so even the GCTranslate output benefits from the localizer.",
+      "detection": "Regular space before ':' that is not a URL (://) or clock time.",
+      "example": {
+        "source": "Last Assessment: Interior Fraser Coho...",
+        "azure": "Derniere evaluation : Evaluation du potentiel...",
+        "gctranslate": "Derniere evaluation : Evaluation du potentiel...",
+        "expected": "Derniere evaluation[NBSP]: Evaluation du potentiel..."
+      },
+      "fix_owner": "procedural_existing",
+      "fix_strategy": "doc_localizer.localize_document_bytes(target_lang='fr').",
+      "llm_instruction": null
+    },
+    {
+      "id": "B3_nbsp_before_percent",
+      "title": "Inconsistent spacing before percent sign",
+      "category": "typography",
+      "severity": "low",
+      "affected": "both",
+      "count_estimate": 127,
+      "description": "French requires a non-breaking space before '%'. Output mixes regular space (67) and no space (60).",
+      "detection": "Digit followed by optional regular space(s) then '%'.",
+      "example": {
+        "source": "60% ... >50%",
+        "azure": "60 % ... >50 %",
+        "gctranslate": "60 % ... >50 %",
+        "expected": "60[NBSP]% ... >50[NBSP]%"
+      },
+      "fix_owner": "procedural_existing",
+      "fix_strategy": "doc_localizer handles the percent rule (digit + optional space + % -> digit + NBSP + %).",
+      "llm_instruction": null
+    },
+    {
+      "id": "B4_number_grouping_bare_integers",
+      "title": "Bare thousands not grouped",
+      "category": "typography",
+      "severity": "low",
+      "affected": "azure",
+      "count_estimate": 3,
+      "description": "Values like '1000' are not regrouped to '1 000'. doc_localizer deliberately skips bare integers so years (2024) and page numbers are not mangled, so '1000' without an existing separator is left alone. GCTranslate spaced some of these.",
+      "detection": "4+ digit integer with no existing grouping separator (ambiguous with years; low confidence).",
+      "example": {
+        "source": "Half of subpopulations in each CU > 1000",
+        "azure": "La moitie des sous-populations de chaque CU > 1000",
+        "gctranslate": "La moitie des sous-populations de chaque UC > 1 000",
+        "expected": "... > 1 000"
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "Leave to the LLM, which can tell a count (1000 -> 1 000) from a year (2024). Procedural grouping of bare integers is unsafe.",
+      "llm_instruction": "Group thousands in French (1 000, 24 900) using a non-breaking space, but never regroup 4-digit years, page numbers, document/series numbers, or node identifiers."
+    },
+    {
+      "id": "C1_acronym_not_localized",
+      "title": "Domain acronyms left in English",
+      "category": "terminology",
+      "severity": "high",
+      "affected": "azure",
+      "count_estimate": 200,
+      "description": "Azure applies no domain glossary. DFO (128), WSP (50), COSEWIC (8) and many others (SMU, CU, LRP, USR, TRP, ER, SAS) are left in their English form instead of the standard DFO French equivalents (MPO, PSS, COSEPAC, UGS/ZGS, UC, PRL, PRS, PRC, TE). GCTranslate localizes nearly all of these.",
+      "detection": "Source acronym present in the French target unchanged; cross-check against the glossary tables.",
+      "example": {
+        "source": "DFO ... under the Wild Salmon Policy (WSP)",
+        "azure": "DFO ... dans le cadre de la politique du saumon sauvage (WSP)",
+        "gctranslate": "MPO ... dans le cadre de la Politique concernant le saumon sauvage (PSS)",
+        "expected": "MPO ... (PSS)"
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "Run the existing proofreader 'translation' workflow whose terminal lexical step enforces the glossary (DFO->MPO etc.). This is already built; it is the single highest-impact Azure fix.",
+      "llm_instruction": "Apply the mandatory glossary substitutions exactly (e.g. DFO->MPO, WSP->PSS, COSEWIC->COSEPAC); see the MANDATORY SUBSTITUTIONS list."
+    },
+    {
+      "id": "C2_status_colour_not_translated",
+      "title": "Status colour words left in English",
+      "category": "terminology",
+      "severity": "medium",
+      "affected": "azure",
+      "count_estimate": 19,
+      "description": "The biological-status colour 'Amber' is left untranslated 19 times. GCTranslate renders it (ambre / orange, though inconsistently).",
+      "detection": "Literal 'Amber' (or 'Green'/'Red' as status labels) in the French target.",
+      "example": {
+        "source": "designated Amber with Medium confidence",
+        "azure": "designe Ambre avec confiance moyenne",
+        "gctranslate": "designe orange avec un niveau de confiance moyen",
+        "expected": "designe orange (ambre) avec un niveau de confiance moyen"
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "Glossary entry + LLM. Pick one consistent rendering for the status palette (Green/Amber/Red) and apply it everywhere.",
+      "llm_instruction": "Translate WSP status colours consistently throughout: Green->vert, Amber->ambre, Red->rouge (do not leave 'Amber' in English, and do not alternate between 'ambre' and 'orange')."
+    },
+    {
+      "id": "C3_domain_term_mistranslation",
+      "title": "Domain nouns mistranslated",
+      "category": "terminology",
+      "severity": "high",
+      "affected": "azure",
+      "count_estimate": 35,
+      "description": "Azure mistranslates key fisheries nouns: 'spawner(s)' -> 'frayeres' (spawning grounds) or 'frais' (spawn/fresh) ~28x, should be 'reproducteurs'; 'freshet' -> 'fraicheur' (freshness), should be 'crue'; 'gates' (Hells Gate) -> 'portes' (doors), should be 'vannes'; 'stock' (trajectory) -> 'actions' (shares). GCTranslate gets these right.",
+      "detection": "Glossary lookup of source term vs disallowed French rendering (french_to_avoid).",
+      "example": {
+        "source": "aggregate natural origin spawner abundance",
+        "azure": "abondance des frayeres agreges d'origine naturelle",
+        "gctranslate": "abondance agregee des reproducteurs d'origine naturelle",
+        "expected": "abondance agregee des reproducteurs d'origine naturelle"
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "Glossary (species/technical terms with french_to_avoid) + LLM grammar-fit. spawner->reproducteur, freshet->crue, etc.",
+      "llm_instruction": "Use the fisheries-standard French nouns: spawner(s)->reproducteur(s) (never 'frayeres'/'frais'); freshet->crue; (river) gates->vannes; stock (population)->stock (never 'actions')."
+    },
+    {
+      "id": "D1_proper_noun_translated",
+      "title": "Author surnames translated",
+      "category": "mistranslation",
+      "severity": "high",
+      "affected": "azure",
+      "count_estimate": 4,
+      "description": "Azure translates author surnames as if they were common words: 'Duplisea' -> 'Double', 'Arbeider' -> 'Travaillant'. This corrupts citations and the reference list. GCTranslate preserves the names.",
+      "detection": "Surname present in source citation missing from the aligned target, or a citation token that is a common French word where a name is expected.",
+      "example": {
+        "source": "(Duplisea and Cadigan 2013)",
+        "azure": "(Double et Cadigan 2013)",
+        "gctranslate": "(Duplisea et Cadigan 2013)",
+        "expected": "(Duplisea et Cadigan 2013)"
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "Best prevented by protecting citation SDTs pre-translation. Otherwise the LLM restores names from the source.",
+      "llm_instruction": "Never translate author surnames or proper names in citations and the reference list; keep them exactly as in the source (e.g. Duplisea, Arbeider, Holt, Pestal)."
+    },
+    {
+      "id": "D2_bibliographic_code_translated",
+      "title": "Reference series codes translated",
+      "category": "mistranslation",
+      "severity": "high",
+      "affected": "azure",
+      "count_estimate": 20,
+      "description": "Azure translates the abbreviated DFO publication-series codes in the reference list, e.g. 'DFO Can. Sci. Advis. Sec. Res. Doc.' -> 'Conseiller scientifique canadien DFO. Sec. Res. Doc.', 'Advis.' -> 'avocat', 'Proceed.' -> 'Continuez.'. These codes must stay verbatim. GCTranslate mostly preserves them.",
+      "detection": "Reference-list paragraphs (after the 'References'/'Bibliographie' heading) where dotted abbreviation tokens differ from the source.",
+      "example": {
+        "source": "DFO Can. Sci. Advis. Sec. Res. Doc. 2009/059.",
+        "azure": "Conseiller scientifique canadien DFO. Sec. Res. Doc. 2009/059.",
+        "gctranslate": "Conseiller scientifique canadien du MPO Sec. Res. Doc. 2009/059.",
+        "expected": "MPO Secr. can. de consult. sci. Doc. de rech. 2009/059. (or keep the English series code verbatim per house style)"
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "Protect the reference list from translation, or give the LLM the canonical bilingual series-code mapping and forbid free translation of dotted abbreviations.",
+      "llm_instruction": "In the reference list, do not freely translate publication-series abbreviations (Can. Sci. Advis. Sec., Res. Doc., Proceed. Ser., Tech. Rep.); either keep them verbatim or use the official bilingual code, and never render 'Advis.' as 'avocat' or 'Proceed.' as 'Continuez'."
+    },
+    {
+      "id": "D3_word_order_and_pos_errors",
+      "title": "Word-order and part-of-speech errors",
+      "category": "mistranslation",
+      "severity": "medium",
+      "affected": "azure",
+      "count_estimate": 15,
+      "description": "Azure scrambles some titles and misreads part of speech: title 'INTERIOR FRASER COHO ... ASSESSMENT' becomes 'INTERIEUR EVALUATION DES STOCKS DE FRASER COHO'; 'summarized abundances' read as a verb ('a resume les abondances'); 'required habitat' read as a verb ('necessitait un habitat'). GCTranslate parses these correctly.",
+      "detection": "LLM comparison against source meaning.",
+      "example": {
+        "source": "Interior Fraser coho summarized abundances through time.",
+        "azure": "Le coho Fraser interieur a resume les abondances a travers le temps.",
+        "gctranslate": "Le saumon coho du Fraser interieur resume l'abondance au fil du temps.",
+        "expected": "Abondances resumees du saumon coho du Fraser interieur au fil du temps."
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "LLM mistranslation/phrasing pass against the source.",
+      "llm_instruction": "Check each sentence against the source for word-order and part-of-speech errors (noun vs verb), especially titles and figure/table captions; rephrase to match the source meaning."
+    },
+    {
+      "id": "D4_imperative_register",
+      "title": "Imperative rendered as vous-form instead of infinitive",
+      "category": "style",
+      "severity": "medium",
+      "affected": "azure",
+      "count_estimate": 12,
+      "description": "In lists of research objectives, English imperatives ('Quantify', 'Map', 'Determine') are rendered by Azure as second-person imperatives ('Quantifiez', 'Cartographiez'), which is the wrong register for a bulleted objective list. French convention uses the infinitive. GCTranslate uses the infinitive.",
+      "detection": "List items beginning with a vous-form imperative verb.",
+      "example": {
+        "source": "Map ephemeral streams and assess the importance...",
+        "azure": "Cartographiez les cours d'eau ephemeres et evaluez l'importance...",
+        "gctranslate": "Cartographier les cours d'eau ephemeres et evaluer l'importance...",
+        "expected": "Cartographier les cours d'eau ephemeres et evaluer l'importance..."
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "LLM style pass.",
+      "llm_instruction": "In lists of objectives or instructions, use the infinitive, not the vous-form imperative (Cartographier, not Cartographiez; Determiner, not Determinez)."
+    },
+    {
+      "id": "D5_internal_inconsistency",
+      "title": "Inconsistent terminology and casing",
+      "category": "style",
+      "severity": "low",
+      "affected": "both",
+      "count_estimate": 20,
+      "description": "Terms rendered more than one way within the document. Azure: 'carrying capacity' -> 'capacite de transport' and 'capacite de charge'. Both: 'Figure' kept capitalized vs French lowercase mid-sentence ('figure 2'); GCTranslate also alternates 'Graphique'/'figure' and 'ambre'/'orange'.",
+      "detection": "Same source term with multiple target renderings; English caption casing carried into French.",
+      "example": {
+        "source": "carrying capacity ... carrying capacity",
+        "azure": "capacite de transport ... capacite de charge",
+        "gctranslate": "capacite de charge ... capacite de charge",
+        "expected": "capacite de charge ... capacite de charge"
+      },
+      "fix_owner": "llm_proofreader",
+      "fix_strategy": "LLM consistency pass; optionally add the recurring terms to the glossary.",
+      "llm_instruction": "Use one consistent French rendering for each recurring term across the whole document (e.g. 'carrying capacity' -> 'capacite de charge' everywhere), and lowercase 'figure'/'tableau' when they appear mid-sentence as in French convention."
+    }
+  ]
+}

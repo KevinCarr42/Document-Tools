@@ -14,3 +14,6 @@ temp*
 data/document_tools.db*
 scripts/queries.sql
 /data/documents/examples/
+
+# Content-filter diagnostic dumps
+logs/

@@ -1,4 +1,5 @@
 import argparse
+import base64
 import io
 import json
 import logging
@@ -17,14 +18,18 @@ logger = logging.getLogger("doc_tools.translation_qa")
 _T = qn("w:t")
 _P = qn("w:p")
 _DEL = qn("w:del")
+_SDT = qn("w:sdt")
+_SDT_CONTENT = qn("w:sdtContent")
+_TAG = qn("w:tag")
+_VAL = qn("w:val")
+_SPACE = qn("xml:space")
 
 # Both U+00A0 and U+202F count as a correct non-breaking space before French
 # punctuation, so neither is flagged by the scanner.
 NBSP_CHARS = (" ", " ")
 
 DEFAULT_ISSUES_PATH = (
-        Path(__file__).resolve().parent.parent
-        / "data" / "documents" / "examples" / "GCTranslate" / "TRANSLATION_ISSUES.json"
+        Path(__file__).resolve().parent.parent / "data" / "translation_issues.json"
 )
 
 # Azure's docx serializer wraps every citation-fragment run it rewrites with a
@@ -107,6 +112,142 @@ def repair_document(file_path):
     report_path = output_path.with_name(f"{output_path.stem}_report.txt")
     report_path.write_text(_render_summary(summary), encoding="utf-8")
     return output_path
+
+
+# --- Citation restoration ----------------------------------------------------
+#
+# The NMT mistranslates author surnames that happen to be dictionary words
+# (Arbeider -> Travaillant, Duplisea -> Double) and fragments "et al.". The
+# citation text is author-year, which is language-neutral, so the source
+# document is authoritative: we copy each citation's source text back into the
+# translated SDT, applying only French citation conventions. Citations are
+# matched by their Mendeley citationID (unique and stable across translation),
+# with document order as a fallback.
+
+_CITATION_TAG_PREFIX = "MENDELEY_CITATION_v3_"
+_CITATION_ID = re.compile(r'"citationID":"([^"]+)"')
+
+# Acronyms used when no glossary database is supplied (tests, ad-hoc runs).
+_DEFAULT_CITATION_ACRONYMS = {"DFO": "MPO", "COSEWIC": "COSEPAC", "WSP": "PSS"}
+
+_ET_AL = re.compile(r"\bet[\s ]*al\.?")
+_AND = re.compile(r"\band\b")
+
+# Prose that appears inside a minority of citations and would otherwise survive
+# in English after a verbatim source-restore. Small, closed CSAS vocabulary.
+_CITATION_PROSE = [
+    (re.compile(r"for details", re.I), "pour plus de détails"),
+    (re.compile(r"\bsee\b", re.I), "voir"),
+    (re.compile(r"\bTable\b"), "tableau"),
+    (re.compile(r"\bFigure\b"), "figure"),
+    (re.compile(r"\bin\b", re.I), "dans"),
+]
+
+
+def _citation_acronyms(db_path):
+    if db_path is None:
+        return dict(_DEFAULT_CITATION_ACRONYMS)
+    from src.repositories import TERM_REPOS
+    repo_cls = TERM_REPOS.get("acronym")
+    if repo_cls is None:
+        return dict(_DEFAULT_CITATION_ACRONYMS)
+    mapping = {
+        entry.en_term: entry.fr_term
+        for entry in repo_cls(str(db_path)).entries()
+        if entry.en_term and entry.fr_term and entry.en_term != entry.fr_term
+    }
+    return mapping or dict(_DEFAULT_CITATION_ACRONYMS)
+
+
+def _localize_citation(text, acronyms):
+    text = _ET_AL.sub("et coll.", text)
+    for english, french in acronyms.items():
+        text = re.sub(rf"\b{re.escape(english)}\b", french, text)
+    text = _AND.sub("et", text)
+    for pattern, replacement in _CITATION_PROSE:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def _citation_sdts(doc):
+    sdts = []
+    for root in iter_story_roots(doc):
+        for sdt in root.iter(_SDT):
+            tag = sdt.find(".//" + _TAG)
+            if tag is not None and _CITATION_TAG_PREFIX in (tag.get(_VAL) or ""):
+                sdts.append(sdt)
+    return sdts
+
+
+def _citation_key(sdt):
+    tag = sdt.find(".//" + _TAG)
+    if tag is None:
+        return None
+    value = tag.get(_VAL) or ""
+    if _CITATION_TAG_PREFIX not in value:
+        return None
+    encoded = value.split(_CITATION_TAG_PREFIX, 1)[1]
+    decoded = base64.b64decode(encoded).decode("utf-8", "replace")
+    match = _CITATION_ID.search(decoded)
+    return match.group(1) if match else None
+
+
+def _sdt_text(sdt):
+    content = sdt.find(_SDT_CONTENT)
+    if content is None:
+        return ""
+    return "".join(t.text or "" for t in content.iter(_T))
+
+
+def _set_sdt_text(sdt, text):
+    # Collapse the (often fragmented) citation runs into the first text node,
+    # clearing the rest, so the citation renders as one clean string.
+    content = sdt.find(_SDT_CONTENT)
+    if content is None:
+        return False
+    text_nodes = list(content.iter(_T))
+    if not text_nodes:
+        return False
+    text_nodes[0].text = text
+    text_nodes[0].set(_SPACE, "preserve")
+    for node in text_nodes[1:]:
+        node.text = ""
+    return True
+
+
+def restore_citations_from_source(target_bytes, source_bytes, db_path=None):
+    acronyms = _citation_acronyms(db_path)
+    
+    source_doc = Document(io.BytesIO(source_bytes))
+    source_in_order = []
+    source_by_key = {}
+    for sdt in _citation_sdts(source_doc):
+        text = _sdt_text(sdt)
+        source_in_order.append(text)
+        key = _citation_key(sdt)
+        if key is not None:
+            source_by_key[key] = text
+    
+    target_doc = Document(io.BytesIO(target_bytes))
+    summary = {"citations_restored": 0, "citations_unmatched": 0}
+    for index, sdt in enumerate(_citation_sdts(target_doc)):
+        key = _citation_key(sdt)
+        source_text = source_by_key.get(key)
+        if source_text is None and index < len(source_in_order):
+            source_text = source_in_order[index]
+        if source_text is None:
+            summary["citations_unmatched"] += 1
+            continue
+        if _set_sdt_text(sdt, _localize_citation(source_text, acronyms)):
+            summary["citations_restored"] += 1
+    
+    logger.info(
+        f"[translation_qa] citations restored {summary['citations_restored']} | "
+        f"unmatched {summary['citations_unmatched']}"
+    )
+    output = io.BytesIO()
+    target_doc.save(output)
+    return output.getvalue(), summary
 
 
 def load_issues(path=None):

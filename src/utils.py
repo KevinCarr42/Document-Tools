@@ -1,5 +1,6 @@
 import logging
 import os
+import sys
 
 
 def mb(n):
@@ -15,6 +16,8 @@ def configure_logging():
     app_logger.setLevel(logging.INFO if dev_mode else logging.WARNING)
     app_logger.propagate = False
     if not app_logger.handlers:
-        handler = logging.StreamHandler()
+        # Log to stdout, not stderr: the CLI subprocesses surface stderr as the
+        # user-facing failure message, so diagnostic logs must stay out of it.
+        handler = logging.StreamHandler(sys.stdout)
         handler.setFormatter(logging.Formatter("%(message)s"))
         app_logger.addHandler(handler)

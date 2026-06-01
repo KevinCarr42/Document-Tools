@@ -3,6 +3,7 @@ import io
 import pytest
 from docx import Document
 from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 
 from scripts.seed_prompts import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION
 from src import proofreader
@@ -32,6 +33,60 @@ def _build_complex_docx():
     buffer = io.BytesIO()
     doc.save(buffer)
     return buffer.getvalue()
+
+
+def _build_citation_docx():
+    # A paragraph whose runs carry Azure's injected-newline citation whitespace,
+    # i.e. "Holt (2009)" split into four corrupted runs.
+    doc = Document()
+    paragraph = doc.add_paragraph()
+    for text in ["\n  Holt \n", "\n  (\n", "\n  2009\n", "\n  )\n"]:
+        run = paragraph.add_run()
+        t = OxmlElement("w:t")
+        t.set(qn("xml:space"), "preserve")
+        t.text = text
+        run._r.append(t)
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+def _sentence_with_citation(pre, citation, post):
+    # A paragraph: manual run + citation content control + manual run, i.e.
+    # "<pre>(citation)<post>" with the citation as a <w:sdt>.
+    doc = Document()
+    paragraph = doc.add_paragraph()
+    paragraph.add_run(pre)
+    sdt = OxmlElement("w:sdt")
+    sdt_pr = OxmlElement("w:sdtPr")
+    tag = OxmlElement("w:tag")
+    tag.set(qn("w:val"), "MENDELEY_CITATION_v3_test")
+    sdt_pr.append(tag)
+    sdt.append(sdt_pr)
+    content = OxmlElement("w:sdtContent")
+    run = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.set(qn("xml:space"), "preserve")
+    t.text = citation
+    run.append(t)
+    content.append(run)
+    sdt.append(content)
+    paragraph._p.append(sdt)
+    paragraph.add_run(post)
+    return doc, paragraph
+
+
+def _docx_bytes(doc):
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+def _raw_first_paragraph(docx_bytes):
+    from docx.oxml.ns import qn as _qn
+    doc = Document(io.BytesIO(docx_bytes))
+    p = doc.paragraphs[0]._p
+    return "".join(t.text or "" for t in p.iter(_qn("w:t")))
 
 
 class FakeLLM:
@@ -180,6 +235,41 @@ class TestApplyCorrections:
         assert read_docx_paragraphs(output) != ["a different value"]
 
 
+class TestSdtAwareRewrite:
+    def test_citation_paragraph_reads_with_placeholder(self):
+        doc, _ = _sentence_with_citation("Threatened ", "(COSEWIC 2017)", ".")
+        assert read_docx_paragraphs(_docx_bytes(doc)) == ["Threatened [[C1]]."]
+    
+    def test_rewrite_keeps_citation_before_the_period(self):
+        # The bug: the citation used to be shoved after the sentence period. The
+        # model edits the prose and keeps the placeholder in place.
+        doc, _ = _sentence_with_citation("menacee ", "(COSEPAC, 2017)", ".")
+        output = io.BytesIO()
+        warnings = apply_corrections(_docx_bytes(doc), ["menacee [[C1]] de plus."], output)
+        assert warnings == []
+        output.seek(0)
+        assert _raw_first_paragraph(output.getvalue()) == "menacee (COSEPAC, 2017) de plus."
+    
+    def test_unchanged_citation_paragraph_is_left_alone(self):
+        doc, _ = _sentence_with_citation("texte ", "(Cite 2020)", ".")
+        data = _docx_bytes(doc)
+        output = io.BytesIO()
+        warnings = apply_corrections(data, ["texte [[C1]]."], output)
+        assert warnings == []
+        output.seek(0)
+        assert _raw_first_paragraph(output.getvalue()) == "texte (Cite 2020)."
+    
+    def test_dropped_placeholder_skips_paragraph_with_warning(self):
+        doc, _ = _sentence_with_citation("texte ", "(Cite 2020)", ".")
+        output = io.BytesIO()
+        warnings = apply_corrections(_docx_bytes(doc), ["texte sans citation."], output)
+        assert len(warnings) == 1
+        assert "placeholders" in warnings[0]
+        output.seek(0)
+        # Untouched: the citation survives in its original position.
+        assert _raw_first_paragraph(output.getvalue()) == "texte (Cite 2020)."
+
+
 class TestRenderChangesText:
     def test_no_blocks_and_no_warnings(self):
         assert _render_changes_text([], []) == "No changes.\n"
@@ -215,7 +305,10 @@ class TestChunkTargetParagraphs:
         assert _chunk_target_paragraphs([]) == [(0, [])]
     
     def test_large_input_splits_into_multiple_chunks(self):
-        paragraphs = ["x" * 15_000] * 4
+        # Each paragraph is ~40% of the budget, so two fit per chunk and the
+        # third forces a new chunk — budget-relative so it survives retuning.
+        from src.proofreader import CHUNK_CHAR_BUDGET
+        paragraphs = ["x" * int(CHUNK_CHAR_BUDGET * 0.4)] * 4
         chunks = _chunk_target_paragraphs(paragraphs)
         assert len(chunks) == 2
         assert chunks[0][0] == 0
@@ -261,6 +354,35 @@ class TestProofreadBytes:
         
         assert read_docx_paragraphs(out_bytes) == ["Hello world.", "Second."]
         assert changes_text == "No changes.\n"
+    
+    def test_content_filter_does_not_abort_the_whole_run(self, make_docx, monkeypatch, seeded_db):
+        from src.helpers import LLMTruncatedError
+        
+        def blocked(*args, **kwargs):
+            raise LLMTruncatedError("blocked", reason="content_filter")
+        
+        monkeypatch.setattr(proofreader, "chat_with", blocked)
+        data = make_docx(["Hello world.", "Second."])
+        out_bytes, changes_text = proofread_bytes(
+            data, workflow_slug="target_only", max_iterations=1, db_path=seeded_db,
+        )
+        # The document is returned (not aborted) and the skipped span is reported.
+        assert read_docx_paragraphs(out_bytes) == ["Hello world.", "Second."]
+        assert "content filter" in changes_text.lower()
+    
+    def test_repairs_citation_whitespace(self, monkeypatch, seeded_db):
+        # Even when the LLM changes nothing, the procedural pre-pass must strip
+        # Azure's injected citation whitespace from the final document.
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        
+        data = _build_citation_docx()
+        assert "\n" in read_docx_paragraphs(data)[0]
+        out_bytes, _ = proofread_bytes(
+            data, workflow_slug="target_only", max_iterations=1, db_path=seeded_db,
+        )
+        
+        assert read_docx_paragraphs(out_bytes)[0] == "Holt (2009)"
     
     def test_applies_a_suggested_change(self, make_docx, monkeypatch, seeded_db):
         response = (
@@ -364,6 +486,7 @@ class TestHandleLexicalStep:
             "source_paragraphs": source_paragraphs,
             "source_table_cell_texts": source_table_cell_texts,
             "iteration_blocks": [],
+            "warnings": [],
             "db_path": db_path,
         }
     
@@ -515,7 +638,7 @@ class TestProofreadChunk:
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
-        result, changes_per_iter = _proofread_chunk(
+        result, changes_per_iter, _ = _proofread_chunk(
             ["first paragraph", "second paragraph"],
             source_slice=None,
             system_prompt="sys",
@@ -526,6 +649,30 @@ class TestProofreadChunk:
         assert changes_per_iter == []
         assert len(fake.calls) == 1
     
+    def test_content_filter_marks_chunk_filtered_and_keeps_text(self, monkeypatch):
+        from src.helpers import LLMTruncatedError
+        
+        def blocked(*args, **kwargs):
+            raise LLMTruncatedError("blocked", reason="content_filter")
+        
+        monkeypatch.setattr(proofreader, "chat_with", blocked)
+        result, changes_per_iter, filtered = _proofread_chunk(
+            ["para one", "para two"], source_slice=None, system_prompt="sys", max_iterations=3,
+        )
+        assert filtered is True
+        assert result == ["para one", "para two"]
+        assert changes_per_iter == []
+    
+    def test_non_content_filter_truncation_propagates(self, monkeypatch):
+        from src.helpers import LLMTruncatedError
+        
+        def too_long(*args, **kwargs):
+            raise LLMTruncatedError("too long", reason="length")
+        
+        monkeypatch.setattr(proofreader, "chat_with", too_long)
+        with pytest.raises(LLMTruncatedError):
+            _proofread_chunk(["para"], source_slice=None, system_prompt="sys", max_iterations=3)
+    
     def test_stops_after_convergence_following_a_change(self, monkeypatch):
         fake = FakeLLM([
             'CHANGED\n[1] First fixed.\nCHANGES\n1. [1] "first" -> "First fixed." - capitalization',
@@ -533,7 +680,7 @@ class TestProofreadChunk:
         ])
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
-        result, changes_per_iter = _proofread_chunk(
+        result, changes_per_iter, _ = _proofread_chunk(
             ["first", "second"],
             source_slice=None,
             system_prompt="sys",
@@ -552,7 +699,7 @@ class TestProofreadChunk:
         fake = FakeLLM([identical, identical])
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
-        result, changes_per_iter = _proofread_chunk(
+        result, changes_per_iter, _ = _proofread_chunk(
             ["start"],
             source_slice=None,
             system_prompt="sys",
@@ -572,7 +719,7 @@ class TestProofreadChunk:
         ])
         monkeypatch.setattr(proofreader, "chat_with", fake)
         
-        result, changes_per_iter = _proofread_chunk(
+        result, changes_per_iter, _ = _proofread_chunk(
             ["start"],
             source_slice=None,
             system_prompt="sys",

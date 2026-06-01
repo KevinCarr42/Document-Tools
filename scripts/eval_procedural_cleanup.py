@@ -14,9 +14,11 @@ from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.translation_qa import repair_document_bytes, scan_document_bytes
 
+# The example docs live in a gitignored, volatile folder; these are convenience
+# defaults only. Pass --source / --target to point at any pair of files.
 EXAMPLES = Path(__file__).resolve().parent.parent / "data" / "documents" / "examples" / "GCTranslate"
 DEFAULT_SOURCE = EXAMPLES / "1301_en.docx"
-DEFAULT_TARGET = EXAMPLES / "1301_en_translated.docx"
+DEFAULT_TARGET = EXAMPLES / "1301_en-fr-CA.docx"
 
 
 def run_procedural_chain(target_bytes):

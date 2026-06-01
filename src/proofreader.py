@@ -13,14 +13,20 @@ import sys
 from pathlib import Path
 
 from docx import Document
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from src.helpers import chat_with
+from src.doc_finalizer import finalize_document_bytes
+from src.doc_localizer import localize_document_bytes
+from src.helpers import LLMTruncatedError, chat_with
 from src.lexical import build_substitution_block, find_hits
 from src.nlp import detect_language
 from src.repositories import PromptRepository, WorkflowRepository
+from src.translation_qa import repair_document_bytes, restore_citations_from_source
 
-CHUNK_CHAR_BUDGET = 40_000
+# Small chunks (~a page) so a content-filter false positive costs only that page
+# rather than half the document, at the price of more LLM calls.
+CHUNK_CHAR_BUDGET = 4_000
 SOURCE_CHAR_BUDGET = 60_000
 SOURCE_PAD_PARAGRAPHS = 5
 MAX_ABSOLUTE_CHARS = 5_000_000
@@ -34,17 +40,38 @@ _FLD_SIMPLE = qn("w:fldSimple")
 _FLD_CHAR = qn("w:fldChar")
 _DRAWING = qn("w:drawing")
 _RUN = qn("w:r")
+_SDT = qn("w:sdt")
+_T = qn("w:t")
+
+# Citations (Mendeley content controls) are shown to the model as opaque
+# placeholders so it can position surrounding text correctly without seeing or
+# editing the citation. The instruction is appended to every LLM pass.
+_PLACEHOLDER = re.compile(r"\[\[C(\d+)\]\]")
+PLACEHOLDER_INSTRUCTION = (
+    "Some lines contain citation placeholders like [[C1]] or [[C2]]. Keep every "
+    "placeholder exactly as written and in its original position; never translate, "
+    "add, remove, renumber, or reorder them."
+)
 
 
 def read_docx_paragraphs(source):
     """Return paragraph text from a .docx, preserving order and empty paragraphs.
 
-    `source` may be a path, a file-like object, or bytes.
+    Paragraphs that carry a citation content control (and nothing else complex)
+    are returned with each citation rendered as a [[C#]] placeholder, so the
+    model sees the citation's position. `source` may be a path, a file-like
+    object, or bytes.
     """
     if isinstance(source, (bytes, bytearray)):
         source = io.BytesIO(source)
     doc = Document(source)
-    return [p.text for p in doc.paragraphs]
+    texts = []
+    for paragraph in doc.paragraphs:
+        if _paragraph_mode(paragraph) == "sdt":
+            texts.append(_paragraph_placeholder_text(paragraph._p))
+        else:
+            texts.append(paragraph.text)
+    return texts
 
 
 def read_docx_table_cell_texts(source):
@@ -146,6 +173,30 @@ def _paragraph_is_complex(paragraph):
     return False
 
 
+def _paragraph_mode(paragraph):
+    """Classify a paragraph for rewriting: 'complex' (skip), 'sdt' (citation-aware
+    rewrite), or 'simple' (plain rewrite)."""
+    if _paragraph_is_complex(paragraph):
+        return "complex"
+    if paragraph._p.find(f".//{_SDT}") is not None:
+        return "sdt"
+    return "simple"
+
+
+def _paragraph_placeholder_text(p_elem):
+    """Concatenate a paragraph's direct-run text in order, with each citation
+    content control rendered as a [[C#]] placeholder."""
+    parts = []
+    citation_index = 0
+    for child in p_elem:
+        if child.tag == _RUN:
+            parts.append("".join(t.text or "" for t in child.findall(_T)))
+        elif child.tag == _SDT:
+            citation_index += 1
+            parts.append(f"[[C{citation_index}]]")
+    return "".join(parts)
+
+
 def _rewrite_simple_paragraph(paragraph, new_text):
     """Replace the text of a simple paragraph while preserving the first run's
     style. Clears subsequent runs but leaves their elements in place."""
@@ -156,6 +207,58 @@ def _rewrite_simple_paragraph(paragraph, new_text):
     runs[0].text = new_text
     for run in runs[1:]:
         run.text = ""
+
+
+def _set_run_group_text(run_group, text):
+    # Put the text into the group's first run (preserving its style) and clear
+    # the rest. A run with no <w:t> gets one created.
+    first = run_group[0]
+    text_nodes = first.findall(_T)
+    if text_nodes:
+        text_nodes[0].text = text
+        text_nodes[0].set(qn("xml:space"), "preserve")
+        for node in text_nodes[1:]:
+            node.text = ""
+    else:
+        node = OxmlElement("w:t")
+        node.set(qn("xml:space"), "preserve")
+        node.text = text
+        first.append(node)
+    for run in run_group[1:]:
+        for node in run.findall(_T):
+            node.text = ""
+
+
+def _rewrite_paragraph_with_sdts(p_elem, new_text):
+    """Rewrite the manual text around fixed citation SDTs, keeping each SDT in
+    place. Returns False (caller skips) if the placeholders did not round-trip."""
+    sdt_count = sum(1 for child in p_elem if child.tag == _SDT)
+    parts = _PLACEHOLDER.split(new_text)
+    segments = parts[0::2]
+    numbers = parts[1::2]
+    if numbers != [str(i + 1) for i in range(sdt_count)]:
+        return False
+    
+    # Manual runs grouped by the SDT boundaries: group[0] precedes the first
+    # SDT, group[1] sits between the first and second, and so on.
+    groups = [[]]
+    for child in p_elem:
+        if child.tag == _SDT:
+            groups.append([])
+        elif child.tag == _RUN:
+            groups[-1].append(child)
+    if len(groups) != len(segments):
+        return False
+    
+    for run_group, segment in zip(groups, segments):
+        if not run_group:
+            # No run to hold non-empty text (model added text where there was
+            # none) — refuse rather than guess a position.
+            if segment.strip():
+                return False
+            continue
+        _set_run_group_text(run_group, segment)
+    return True
 
 
 def apply_corrections(source, corrected_paragraphs, output):
@@ -177,14 +280,24 @@ def apply_corrections(source, corrected_paragraphs, output):
         )
     
     for i, (paragraph, new_text) in enumerate(zip(paragraphs, corrected_paragraphs), start=1):
-        original = paragraph.text
-        if new_text == original:
+        mode = _paragraph_mode(paragraph)
+        if mode == "complex":
+            if new_text != paragraph.text:
+                warnings.append(
+                    f"Paragraph {i} skipped (contains hyperlink, field, or image); please correct manually. "
+                    f'Suggested: "{new_text}"'
+                )
             continue
-        if _paragraph_is_complex(paragraph):
-            warnings.append(
-                f"Paragraph {i} skipped (contains hyperlink, field, or image); please correct manually. "
-                f'Suggested: "{new_text}"'
-            )
+        if mode == "sdt":
+            if new_text == _paragraph_placeholder_text(paragraph._p):
+                continue
+            if not _rewrite_paragraph_with_sdts(paragraph._p, new_text):
+                warnings.append(
+                    f"Paragraph {i} skipped (citation placeholders were altered); please correct manually. "
+                    f'Suggested: "{new_text}"'
+                )
+            continue
+        if new_text == paragraph.text:
             continue
         _rewrite_simple_paragraph(paragraph, new_text)
     
@@ -288,17 +401,34 @@ def _rewrite_change_lines_global(changes, global_offset):
     return rewritten
 
 
+def _safe_chat(user_msg, system_prompt):
+    # Returns None when Azure's content filter blocks the call so the caller can
+    # skip just this segment; other truncation (e.g. output too long) propagates.
+    try:
+        return chat_with("gpt-4.1", user_msg, system=system_prompt, max_output_tokens=MAX_OUTPUT_TOKENS)
+    except LLMTruncatedError as error:
+        if error.reason == "content_filter":
+            return None
+        raise
+
+
 def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iterations,
                      user_msg_suffix=None):
     current = list(chunk_paragraphs)
     changes_per_iteration = []
     previous_changes = None
+    filtered = False
     
     for _ in range(max_iterations):
         user_msg = build_user_message(current, source_slice)
         if user_msg_suffix:
             user_msg = user_msg + "\n\n" + user_msg_suffix
-        response = chat_with("gpt-4.1", user_msg, system=system_prompt, max_output_tokens=MAX_OUTPUT_TOKENS)
+        response = _safe_chat(user_msg, system_prompt)
+        if response is None:
+            # Content-filtered: keep any earlier iterations' edits and stop,
+            # rather than aborting the whole document.
+            filtered = True
+            break
         changed, changes = parse_response(response, expected_paragraph_count=len(current))
         
         if not changed:
@@ -312,7 +442,7 @@ def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iteratio
         if oscillating:
             break
     
-    return current, changes_per_iteration
+    return current, changes_per_iteration, filtered
 
 
 def _resolve_prompt(prompt_repo, prompt_name):
@@ -335,12 +465,18 @@ def _run_chunked_pass(state, prompt_body, label, max_iterations,
             state["source_paragraphs"], global_start, chunk_end,
             len(state["paragraphs"]),
         )
-        updated_chunk, chunk_changes_per_iter = _proofread_chunk(
+        updated_chunk, chunk_changes_per_iter, filtered = _proofread_chunk(
             chunk_paragraphs, source_slice, prompt_body, max_iterations,
             user_msg_suffix=user_msg_suffix,
         )
         for k, new_text in enumerate(updated_chunk):
             state["paragraphs"][global_start + k] = new_text
+        
+        if filtered:
+            state["warnings"].append(
+                f"Paragraphs {global_start + 1}-{chunk_end} hit the Azure content "
+                f"filter during the {label} pass and were left only partly proofread."
+            )
         
         for iter_idx, changes in enumerate(chunk_changes_per_iter, start=1):
             global_changes = _rewrite_change_lines_global(changes, global_start)
@@ -361,6 +497,7 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
     prompt = _resolve_prompt(prompt_repo, step.prompt_name)
     _run_chunked_pass(
         state, prompt.body, step.prompt_name, max_iterations, progress_callback,
+        user_msg_suffix=PLACEHOLDER_INSTRUCTION,
     )
 
 
@@ -385,7 +522,7 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     substitution_block = build_substitution_block(hits, source_lang)
     _run_chunked_pass(
         state, prompt.body, "lexical", max_iterations, progress_callback,
-        user_msg_suffix=substitution_block,
+        user_msg_suffix=substitution_block + "\n\n" + PLACEHOLDER_INSTRUCTION,
     )
 
 
@@ -418,6 +555,18 @@ def proofread_bytes(
         raise ValueError(
             f"workflow {workflow_slug!r} requires a source document"
         )
+    
+    # Azure's translation step injects whitespace into Mendeley citation runs
+    # (a leading newline + indent, a trailing newline) and leaves stray double
+    # spaces. Repair that procedurally before reading and rewriting, so the final
+    # document is clean regardless of which engine produced the translation.
+    target_bytes, _ = repair_document_bytes(target_bytes)
+    
+    # The NMT mistranslates author names inside citations; restore each citation
+    # from the (authoritative) source, localized, while the SDTs are still in
+    # their original positions.
+    if source_bytes is not None:
+        target_bytes, _ = restore_citations_from_source(target_bytes, source_bytes, db_path=db_path)
     
     target_paragraphs = read_docx_paragraphs(target_bytes)
     source_paragraphs = read_docx_paragraphs(source_bytes) if source_bytes else None
@@ -454,6 +603,7 @@ def proofread_bytes(
         "source_paragraphs": source_paragraphs,
         "source_table_cell_texts": source_table_cell_texts,
         "iteration_blocks": [],
+        "warnings": [],
         "db_path": str(db_path),
     }
     
@@ -464,11 +614,19 @@ def proofread_bytes(
         handler(state, step, prompt_repo, max_iterations, progress_callback)
     
     output_buffer = io.BytesIO()
-    warnings = apply_corrections(target_bytes, state["paragraphs"], output_buffer)
-    output_buffer.seek(0)
+    warnings = state["warnings"] + apply_corrections(target_bytes, state["paragraphs"], output_buffer)
+    result_bytes = output_buffer.getvalue()
+    
+    # Deterministic finishing passes the LLM does not handle: French/English
+    # punctuation + number localization (NBSP before ; : ? !, % spacing), then
+    # pin the proofing language and flag fields (TOC, cross-refs) to refresh.
+    target_lang = detect_language("\n".join(state["paragraphs"]))
+    if target_lang in ("en", "fr"):
+        result_bytes, _ = localize_document_bytes(result_bytes, target_lang)
+    result_bytes, _ = finalize_document_bytes(result_bytes)
     
     changes_text = _render_changes_text(state["iteration_blocks"], warnings)
-    return output_buffer.getvalue(), changes_text
+    return result_bytes, changes_text
 
 
 def proofread(target_path, workflow_slug, source_path=None,

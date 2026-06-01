@@ -1,4 +1,6 @@
+import base64
 import io
+import json
 
 from docx import Document
 from docx.oxml import OxmlElement
@@ -9,6 +11,7 @@ from src.translation_qa import (
     format_scan_report,
     load_issues,
     repair_document_bytes,
+    restore_citations_from_source,
     scan_document_bytes,
 )
 
@@ -17,6 +20,69 @@ NBSP = " "
 
 def _finding(result, issue_id):
     return next(f for f in result["findings"] if f["id"] == issue_id)
+
+
+def _citation_docx(citation_text, citation_id="MENDELEY_CITATION_abc"):
+    # A paragraph holding a single Mendeley citation content control. A None
+    # citation_id omits the field, forcing the order-based match fallback.
+    payload = {"citationID": citation_id} if citation_id is not None else {}
+    tag_val = "MENDELEY_CITATION_v3_" + base64.b64encode(
+        json.dumps(payload).encode()
+    ).decode()
+    doc = Document()
+    paragraph = doc.add_paragraph()
+    sdt = OxmlElement("w:sdt")
+    sdt_pr = OxmlElement("w:sdtPr")
+    tag = OxmlElement("w:tag")
+    tag.set(qn("w:val"), tag_val)
+    sdt_pr.append(tag)
+    sdt.append(sdt_pr)
+    content = OxmlElement("w:sdtContent")
+    run = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.set(qn("xml:space"), "preserve")
+    t.text = citation_text
+    run.append(t)
+    content.append(run)
+    sdt.append(content)
+    paragraph._p.append(sdt)
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+def _citation_text(docx_bytes):
+    doc = Document(io.BytesIO(docx_bytes))
+    return "".join(t.text or "" for t in doc.paragraphs[0]._p.iter(qn("w:t")))
+
+
+class TestCitationRestore:
+    def test_restores_name_and_localizes(self):
+        source = _citation_docx("(Arbeider et al. 2020)", "ID1")
+        target = _citation_docx("(Travailler unal. 2020)", "ID1")
+        restored, summary = restore_citations_from_source(target, source)
+        assert summary["citations_restored"] == 1
+        assert _citation_text(restored) == "(Arbeider et coll. 2020)"
+    
+    def test_default_acronyms_applied(self):
+        source = _citation_docx("(DFO 2015; COSEWIC 2017)", "ID2")
+        target = _citation_docx("(DFO 2015; COSEWIC 2017)", "ID2")
+        restored, _ = restore_citations_from_source(target, source)
+        assert _citation_text(restored) == "(MPO 2015; COSEPAC 2017)"
+    
+    def test_and_becomes_et(self):
+        source = _citation_docx("(Bradford and Irvine 2000)", "ID3")
+        target = _citation_docx("(mangled)", "ID3")
+        restored, _ = restore_citations_from_source(target, source)
+        assert _citation_text(restored) == "(Bradford et Irvine 2000)"
+    
+    def test_matches_by_order_when_id_missing(self):
+        # Tags without a decodable citationID fall back to document order.
+        source = _citation_docx("(Holt et al. 2009)", None)
+        target = _citation_docx("(garbled)", None)
+        restored, summary = restore_citations_from_source(target, source)
+        assert summary["citations_restored"] == 1
+        assert _citation_text(restored) == "(Holt et coll. 2009)"
 
 
 def _docx_with_runs(run_texts):
