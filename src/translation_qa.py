@@ -606,6 +606,131 @@ def format_catch_rate_report(result):
     return "\n".join(lines) + "\n"
 
 
+# --- Deterministic acronym enforcement ---------------------------------------
+#
+# Unambiguous glossary acronyms are applied directly at the text-node level
+# across every story root (body, tables, the reference list, headers and
+# footers) the way doc_localizer applies its spacing rules. This reaches the
+# regions the LLM proofreader never edits, so the substitution lands reliably
+# regardless of the model. "Unambiguous" is the safe subset: all-caps,
+# length >= 3, and never when the acronym is immediately followed by a "-<digit>"
+# code. That admits DFO/COSEWIC but excludes the known-bad master entry CO->OC
+# (length 2) that would otherwise corrupt the CO-5 conservation-unit codes.
+# Per-node replacement cannot reach an acronym split across formatting runs;
+# those survivors are detected at the paragraph level and routed to the LLM.
+
+_ACRONYM_MIN_LENGTH = 3
+
+
+def _is_unambiguous_acronym(source_term):
+    return (
+            len(source_term) >= _ACRONYM_MIN_LENGTH
+            and source_term.isupper()
+            and any("A" <= ch <= "Z" for ch in source_term)
+    )
+
+
+def unambiguous_acronym_map(db_path, source_lang):
+    # {source_term: target_term} for the unambiguous acronyms only, oriented by
+    # translation direction (en source term searched in an fr target, or vice
+    # versa). No-op entries (source == target) are dropped.
+    if db_path is None or source_lang not in ("en", "fr"):
+        return {}
+    from src.repositories import TERM_REPOS
+    repo_cls = TERM_REPOS.get("acronym")
+    if repo_cls is None:
+        return {}
+    source_attr = "en_term" if source_lang == "en" else "fr_term"
+    target_attr = "fr_term" if source_lang == "en" else "en_term"
+    mapping = {}
+    for entry in repo_cls(str(db_path)).entries():
+        source_term = getattr(entry, source_attr)
+        target_term = getattr(entry, target_attr)
+        if not source_term or not target_term or source_term == target_term:
+            continue
+        if _is_unambiguous_acronym(source_term):
+            mapping[source_term] = target_term
+    return mapping
+
+
+def _acronym_pattern(source_term):
+    # Case-sensitive (DFO, not dfo), with the same accent-aware boundary the
+    # catch-rate scanner uses, and never when a "-<digit>" code follows (so a
+    # unit code like XYZ-5 is left intact). The hyphen guard covers both the
+    # ASCII hyphen and the non-breaking hyphen (U+2011).
+    return re.compile(
+        r"(?<![0-9A-Za-zÀ-ÿ])" + re.escape(source_term)
+        + r"(?![0-9A-Za-zÀ-ÿ])" + "(?![-‑]\\d)"
+    )
+
+
+def enforce_acronyms(docx_bytes, mapping):
+    summary = {"terms": len(mapping), "replacements": 0}
+    if not mapping:
+        return docx_bytes, summary
+    patterns = [(_acronym_pattern(term), target) for term, target in mapping.items()]
+    doc = Document(io.BytesIO(docx_bytes))
+    for root in iter_story_roots(doc):
+        for text_node in root.iter(_T):
+            original = text_node.text or ""
+            if not original or _in_deletion(text_node):
+                continue
+            updated = original
+            for pattern, target in patterns:
+                updated, count = pattern.subn(target, updated)
+                summary["replacements"] += count
+            if updated != original:
+                text_node.text = updated
+                text_node.set(_SPACE, "preserve")
+    logger.info(
+        f"[translation_qa] acronyms enforced: {summary['replacements']} "
+        f"replacement(s) across {summary['terms']} term(s)"
+    )
+    output = io.BytesIO()
+    doc.save(output)
+    return output.getvalue(), summary
+
+
+def locate_acronym_survivors(paragraphs, mapping):
+    # Paragraph-level scan (runs already joined) for source terms that survived
+    # enforce_acronyms — i.e. acronyms split across runs that per-node
+    # replacement could not reach. Each survivor is a located checklist item the
+    # LLM proofreader can act on.
+    if not mapping:
+        return []
+    patterns = [(_acronym_pattern(term), term, target) for term, target in mapping.items()]
+    survivors = []
+    for text in paragraphs:
+        for pattern, source_term, target_term in patterns:
+            match = pattern.search(text)
+            if match is None:
+                continue
+            survivors.append({
+                "source_term": source_term,
+                "target_term": target_term,
+                "snippet": _snippet(text, match.start(), match.end()),
+            })
+    return survivors
+
+
+def build_acronym_miss_block(survivors):
+    if not survivors:
+        return ""
+    lines = [
+        "ACRONYMS ALREADY ENFORCED",
+        "Unambiguous acronyms were already replaced automatically throughout the "
+        "document, so almost all are done. A few instances could not be replaced "
+        "automatically (the acronym is split across formatting runs) and still "
+        "show the source-language form. Fix each one you find in the text above:",
+    ]
+    for survivor in survivors:
+        lines.append(
+            f'- "{survivor["source_term"]}" -> "{survivor["target_term"]}": '
+            f'{survivor["snippet"]}'
+        )
+    return "\n".join(lines)
+
+
 def main():
     # French accents and snippets in the reports are UTF-8; force the stream so
     # a Windows console (cp1252 by default) does not mangle them.

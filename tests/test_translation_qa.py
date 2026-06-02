@@ -7,15 +7,20 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from src.lexical import Hit
+from src.repositories import AcronymRepository
 from src.translation_qa import (
+    build_acronym_miss_block,
     build_postedit_prompt_block,
+    enforce_acronyms,
     format_catch_rate_report,
     format_scan_report,
     load_issues,
+    locate_acronym_survivors,
     measure_glossary_catch_rate,
     repair_document_bytes,
     restore_citations_from_source,
     scan_document_bytes,
+    unambiguous_acronym_map,
 )
 
 
@@ -203,6 +208,128 @@ class TestScanner:
         report = format_scan_report(scan_document_bytes(_docx_with_runs(["DFO"])))
         assert "Translation QA scan" in report
         assert "C1_acronym_not_localized" in report
+
+
+def _docx_with_deleted_run(text):
+    # A run wrapped in <w:del> (tracked deletion); its text must never be
+    # rewritten or the deleted content would be resurrected.
+    doc = Document()
+    paragraph = doc.add_paragraph()
+    del_el = OxmlElement("w:del")
+    run = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.set(qn("xml:space"), "preserve")
+    t.text = text
+    run.append(t)
+    del_el.append(run)
+    paragraph._p.append(del_el)
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+class TestEnforceAcronyms:
+    def test_single_run_is_replaced(self):
+        out, summary = enforce_acronyms(_docx_with_runs(["Le DFO publie."]), {"DFO": "MPO"})
+        assert _first_paragraph_text(out) == "Le MPO publie."
+        assert summary["replacements"] == 1
+    
+    def test_split_run_is_left_for_the_llm(self):
+        # "DFO" split across two runs: per-node replacement cannot see the whole
+        # token, so it is left untouched (and surfaced via locate_acronym_survivors).
+        out, summary = enforce_acronyms(_docx_with_runs(["DF", "O publie."]), {"DFO": "MPO"})
+        assert _first_paragraph_text(out) == "DFO publie."
+        assert summary["replacements"] == 0
+    
+    def test_word_boundary_protects_longer_tokens(self):
+        out, _ = enforce_acronyms(_docx_with_runs(["DFOX et DFO"]), {"DFO": "MPO"})
+        assert _first_paragraph_text(out) == "DFOX et MPO"
+    
+    def test_hyphen_digit_code_is_protected(self):
+        out, _ = enforce_acronyms(_docx_with_runs(["Voir XYZ-5 ici."]), {"XYZ": "ZYX"})
+        assert _first_paragraph_text(out) == "Voir XYZ-5 ici."
+    
+    def test_case_sensitive(self):
+        out, _ = enforce_acronyms(_docx_with_runs(["le dfo et le DFO"]), {"DFO": "MPO"})
+        assert _first_paragraph_text(out) == "le dfo et le MPO"
+    
+    def test_deleted_text_is_not_rewritten(self):
+        out, summary = enforce_acronyms(_docx_with_deleted_run("DFO"), {"DFO": "MPO"})
+        assert summary["replacements"] == 0
+        # .text omits deleted runs, so read the w:t node directly.
+        node_texts = [t.text for t in Document(io.BytesIO(out)).paragraphs[0]._p.iter(qn("w:t"))]
+        assert node_texts == ["DFO"]
+    
+    def test_table_cell_is_reached(self):
+        doc = Document()
+        doc.add_table(rows=1, cols=1).cell(0, 0).paragraphs[0].add_run("DFO")
+        buffer = io.BytesIO()
+        doc.save(buffer)
+        out, _ = enforce_acronyms(buffer.getvalue(), {"DFO": "MPO"})
+        assert Document(io.BytesIO(out)).tables[0].cell(0, 0).text == "MPO"
+    
+    def test_header_is_reached(self):
+        doc = Document()
+        doc.sections[0].header.paragraphs[0].add_run("DFO report")
+        buffer = io.BytesIO()
+        doc.save(buffer)
+        out, _ = enforce_acronyms(buffer.getvalue(), {"DFO": "MPO"})
+        header = Document(io.BytesIO(out)).sections[0].header
+        assert header.paragraphs[0].text == "MPO report"
+    
+    def test_empty_mapping_is_a_noop(self):
+        out, summary = enforce_acronyms(_docx_with_runs(["Le DFO publie."]), {})
+        assert _first_paragraph_text(out) == "Le DFO publie."
+        assert summary["replacements"] == 0
+
+
+class TestUnambiguousAcronymMap:
+    def _db(self, tmp_path, rows):
+        db_path = tmp_path / "acronyms.db"
+        repo = AcronymRepository(str(db_path))
+        for en_term, fr_term in rows:
+            repo.add(en_term, fr_term)
+        return str(db_path)
+    
+    def test_selects_safe_subset_only(self, tmp_path):
+        db_path = self._db(tmp_path, [
+            ("DFO", "MPO"),  # all-caps, len 3 -> included
+            ("COSEWIC", "COSEPAC"),  # included
+            ("CO", "OC"),  # len 2 -> excluded (the known-bad entry)
+            ("IFC", "IFC"),  # no-op -> excluded
+        ])
+        mapping = unambiguous_acronym_map(db_path, "en")
+        assert mapping == {"DFO": "MPO", "COSEWIC": "COSEPAC"}
+    
+    def test_direction_inverts_for_french_source(self, tmp_path):
+        db_path = self._db(tmp_path, [("DFO", "MPO")])
+        assert unambiguous_acronym_map(db_path, "fr") == {"MPO": "DFO"}
+    
+    def test_missing_language_yields_empty(self, tmp_path):
+        db_path = self._db(tmp_path, [("DFO", "MPO")])
+        assert unambiguous_acronym_map(db_path, None) == {}
+
+
+class TestLocateAcronymSurvivors:
+    def test_finds_split_run_survivor(self):
+        survivors = locate_acronym_survivors(["Le DFO publie."], {"DFO": "MPO"})
+        assert len(survivors) == 1
+        assert survivors[0]["source_term"] == "DFO"
+        assert survivors[0]["target_term"] == "MPO"
+        assert "DFO" in survivors[0]["snippet"]
+    
+    def test_empty_when_nothing_survives(self):
+        assert locate_acronym_survivors(["Le MPO publie."], {"DFO": "MPO"}) == []
+    
+    def test_miss_block_lists_each_survivor(self):
+        block = build_acronym_miss_block(
+            locate_acronym_survivors(["Le DFO publie."], {"DFO": "MPO"})
+        )
+        assert block.startswith("ACRONYMS ALREADY ENFORCED")
+        assert '"DFO" -> "MPO"' in block
+    
+    def test_miss_block_empty_without_survivors(self):
+        assert build_acronym_miss_block([]) == ""
 
 
 class TestCatchRate:

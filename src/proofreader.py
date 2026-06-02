@@ -23,10 +23,14 @@ from src.lexical import build_substitution_block, find_hits
 from src.nlp import detect_language
 from src.repositories import PromptRepository, WorkflowRepository
 from src.translation_qa import (
+    build_acronym_miss_block,
+    enforce_acronyms,
     format_catch_rate_report,
+    locate_acronym_survivors,
     measure_glossary_catch_rate,
     repair_document_bytes,
     restore_citations_from_source,
+    unambiguous_acronym_map,
 )
 
 # Small chunks (~a page) so a content-filter false positive costs only that page
@@ -525,6 +529,9 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     
     prompt = _resolve_prompt(prompt_repo, step.prompt_name)
     substitution_block = build_substitution_block(hits, source_lang)
+    miss_block = build_acronym_miss_block(state.get("acronym_misses") or [])
+    if miss_block:
+        substitution_block = substitution_block + "\n\n" + miss_block
     _run_chunked_pass(
         state, prompt.body, "lexical", max_iterations, progress_callback,
         user_msg_suffix=substitution_block + "\n\n" + PLACEHOLDER_INSTRUCTION,
@@ -573,11 +580,29 @@ def proofread_bytes(
     if source_bytes is not None:
         target_bytes, _ = restore_citations_from_source(target_bytes, source_bytes, db_path=db_path)
     
-    target_paragraphs = read_docx_paragraphs(target_bytes)
     source_paragraphs = read_docx_paragraphs(source_bytes) if source_bytes else None
     source_table_cell_texts = (
         read_docx_table_cell_texts(source_bytes) if source_bytes else None
     )
+    
+    # Deterministic enforcement of unambiguous glossary acronyms (DFO -> MPO, ...)
+    # across body, tables, references and headers/footers — the regions the LLM
+    # passes below never touch. Acronyms split across formatting runs cannot be
+    # reached node-by-node; those survivors are located and handed to the lexical
+    # LLM pass so it can finish them. The direction follows the source language
+    # (the term searched for in the target); without a source we infer it by
+    # inverting the detected target language.
+    if source_paragraphs is not None:
+        acronym_lang = detect_language("\n".join(source_paragraphs))
+    else:
+        target_lang = detect_language("\n".join(read_docx_paragraphs(target_bytes)))
+        acronym_lang = {"fr": "en", "en": "fr"}.get(target_lang)
+    acronym_map = unambiguous_acronym_map(str(db_path), acronym_lang)
+    if acronym_map:
+        target_bytes, _ = enforce_acronyms(target_bytes, acronym_map)
+    
+    target_paragraphs = read_docx_paragraphs(target_bytes)
+    acronym_misses = locate_acronym_survivors(target_paragraphs, acronym_map)
     
     total = _total_chars(target_paragraphs, source_paragraphs)
     if total > MAX_ABSOLUTE_CHARS:
@@ -610,6 +635,7 @@ def proofread_bytes(
         "iteration_blocks": [],
         "warnings": [],
         "db_path": str(db_path),
+        "acronym_misses": acronym_misses,
     }
     
     for step in steps:
@@ -621,6 +647,13 @@ def proofread_bytes(
     output_buffer = io.BytesIO()
     warnings = state["warnings"] + apply_corrections(target_bytes, state["paragraphs"], output_buffer)
     result_bytes = output_buffer.getvalue()
+    
+    # Re-run the deterministic acronym enforcement on the final document so any
+    # acronym an LLM pass reintroduced (or that it just fixed across runs, now
+    # collapsed into one) is corrected — this keeps the "applied every time"
+    # guarantee as the terminal word.
+    if acronym_map:
+        result_bytes, _ = enforce_acronyms(result_bytes, acronym_map)
     
     # Deterministic finishing passes the LLM does not handle: French/English
     # punctuation + number localization (NBSP before ; : ? !, % spacing), then
