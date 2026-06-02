@@ -22,7 +22,12 @@ from src.helpers import LLMTruncatedError, chat_with
 from src.lexical import build_substitution_block, find_hits
 from src.nlp import detect_language
 from src.repositories import PromptRepository, WorkflowRepository
-from src.translation_qa import repair_document_bytes, restore_citations_from_source
+from src.translation_qa import (
+    format_catch_rate_report,
+    measure_glossary_catch_rate,
+    repair_document_bytes,
+    restore_citations_from_source,
+)
 
 # Small chunks (~a page) so a content-filter false positive costs only that page
 # rather than half the document, at the price of more LLM calls.
@@ -626,7 +631,26 @@ def proofread_bytes(
     result_bytes, _ = finalize_document_bytes(result_bytes)
     
     changes_text = _render_changes_text(state["iteration_blocks"], warnings)
+    if source_bytes is not None:
+        changes_text += _manual_review_section(source_bytes, result_bytes, db_path)
     return result_bytes, changes_text
+
+
+def _manual_review_section(source_bytes, result_bytes, db_path):
+    # Best-effort glossary catch-rate appended to the changes report. Never let a
+    # reporting failure discard the (already-produced, token-expensive) document.
+    try:
+        result = measure_glossary_catch_rate(source_bytes, result_bytes, db_path=str(db_path))
+    except Exception as error:
+        return f"\n\n=== Manual review ===\n\nGlossary catch-rate unavailable: {error}\n"
+    return (
+            "\n\n=== Manual review ===\n\n"
+            "Glossary terms the source prescribed whose English form still appears in the "
+            "output (i.e. possibly not applied). Some are legitimate keeps — proper names "
+            '(e.g. "Salmon River"), reference codes, or terms the glossary maps incorrectly — '
+            "so treat this as a review list, not a list of errors.\n\n"
+            + format_catch_rate_report(result)
+    )
 
 
 def proofread(target_path, workflow_slug, source_path=None,

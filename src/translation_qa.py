@@ -127,8 +127,10 @@ def repair_document(file_path):
 _CITATION_TAG_PREFIX = "MENDELEY_CITATION_v3_"
 _CITATION_ID = re.compile(r'"citationID":"([^"]+)"')
 
-# Acronyms used when no glossary database is supplied (tests, ad-hoc runs).
-_DEFAULT_CITATION_ACRONYMS = {"DFO": "MPO", "COSEWIC": "COSEPAC", "WSP": "PSS"}
+# Fallback used only when no glossary database is supplied (tests, ad-hoc runs);
+# limited to mappings that exist in the curated master glossary. In production
+# the DB drives this, so an acronym absent from the glossary is left untouched.
+_DEFAULT_CITATION_ACRONYMS = {"DFO": "MPO", "COSEWIC": "COSEPAC"}
 
 _ET_AL = re.compile(r"\bet[\s ]*al\.?")
 _AND = re.compile(r"\band\b")
@@ -507,6 +509,100 @@ def format_scan_report(result):
         lines.append("Not auto-detected - require LLM/manual review:")
         for issue in result["manual_review"]:
             lines.append(f"  - {issue['id']} - {issue['title']}")
+    return "\n".join(lines) + "\n"
+
+
+# --- Glossary catch-rate -----------------------------------------------------
+#
+# Measures how reliably the proofreader applied the substitutions the glossary
+# prescribed. For each glossary hit the source triggers (source_term ->
+# target_term), the source_term is English and the target is French, so an
+# English source_term still present in the target means the substitution was
+# NOT applied. The headline metric is the fraction of prescribed terms whose
+# English form no longer survives in the target.
+
+
+def _term_pattern(term, case_sensitive):
+    flags = 0 if case_sensitive else re.IGNORECASE
+    return re.compile(r"(?<![0-9A-Za-zÀ-ÿ])" + re.escape(term) + r"(?![0-9A-Za-zÀ-ÿ])", flags)
+
+
+def measure_glossary_catch_rate(source_bytes, target_bytes, db_path=None,
+                                source_lang=None, hits=None):
+    target_text = "\n".join(_extract(target_bytes)[0])
+    
+    if hits is None:
+        from src.lexical import find_hits
+        from src.nlp import detect_language
+        source_paragraphs = _extract(source_bytes)[0]
+        if source_lang is None:
+            source_lang = detect_language("\n".join(source_paragraphs))
+        hits = find_hits(source_paragraphs, source_lang, str(db_path))
+    
+    findings = []
+    caught = 0
+    confirmed = 0
+    for hit in hits:
+        # Only terms the glossary actually changes are measurable.
+        if not hit.target_term or hit.source_term == hit.target_term:
+            continue
+        case_sensitive = hit.category == "acronym"
+        source_in_target = len(_term_pattern(hit.source_term, case_sensitive).findall(target_text))
+        target_in_target = len(_term_pattern(hit.target_term, case_sensitive).findall(target_text))
+        if source_in_target:
+            status = "missed"
+        elif target_in_target:
+            status = "confirmed"
+            caught += 1
+            confirmed += 1
+        else:
+            # English term gone but the prescribed French form isn't found either —
+            # rephrased or cut. Counts as caught (the English term did not survive).
+            status = "rephrased"
+            caught += 1
+        findings.append({
+            "category": hit.category,
+            "source_term": hit.source_term,
+            "target_term": hit.target_term,
+            "source_in_target": source_in_target,
+            "target_in_target": target_in_target,
+            "status": status,
+        })
+    
+    total = len(findings)
+    return {
+        "source_lang": source_lang,
+        "total_prescribed": total,
+        "caught": caught,
+        "missed": total - caught,
+        "confirmed": confirmed,
+        "rephrased": caught - confirmed,
+        "catch_rate": (caught / total) if total else None,
+        "findings": findings,
+    }
+
+
+def format_catch_rate_report(result):
+    lines = ["Glossary catch-rate", ""]
+    rate = result["catch_rate"]
+    rate_text = f"{rate:.0%}" if rate is not None else "n/a (no prescribed substitutions)"
+    lines.append(f"Catch rate: {rate_text}  (caught {result['caught']} / {result['total_prescribed']})")
+    lines.append(
+        f"  confirmed (French form present): {result['confirmed']}  |  "
+        f"rephrased (English gone, French form not found): {result['rephrased']}  |  "
+        f"missed (English term survived): {result['missed']}"
+    )
+    missed = [f for f in result["findings"] if f["status"] == "missed"]
+    if missed:
+        lines.append("")
+        lines.append("MISSED - English term still in the target (prescribed but not applied):")
+        for f in sorted(missed, key=lambda f: -f["source_in_target"]):
+            lines.append(
+                f"  [{f['category']}] {f['source_term']!r} -> {f['target_term']!r} "
+                f"(source term still appears {f['source_in_target']}x"
+                + (f", French form also present {f['target_in_target']}x" if f["target_in_target"] else "")
+                + ")"
+            )
     return "\n".join(lines) + "\n"
 
 

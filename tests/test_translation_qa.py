@@ -6,14 +6,26 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from src.lexical import Hit
 from src.translation_qa import (
     build_postedit_prompt_block,
+    format_catch_rate_report,
     format_scan_report,
     load_issues,
+    measure_glossary_catch_rate,
     repair_document_bytes,
     restore_citations_from_source,
     scan_document_bytes,
 )
+
+
+def _hit(category, source_term, target_term):
+    return Hit(
+        category=category, source_term=source_term, target_term=target_term,
+        alternate=None, french_to_avoid=None, scientific_name=None,
+        detail_en=None, detail_fr=None, guidance_type=None,
+    )
+
 
 NBSP = " "
 
@@ -191,3 +203,42 @@ class TestScanner:
         report = format_scan_report(scan_document_bytes(_docx_with_runs(["DFO"])))
         assert "Translation QA scan" in report
         assert "C1_acronym_not_localized" in report
+
+
+class TestCatchRate:
+    def test_classifies_applied_missed_and_skips_noop(self):
+        target = _docx_with_runs(["Le MPO et la WSP. Le reproducteur abonde."])
+        hits = [
+            _hit("acronym", "DFO", "MPO"),  # MPO present, DFO gone -> confirmed
+            _hit("acronym", "WSP", "PSS"),  # WSP still present -> missed
+            _hit("technical", "spawner", "reproducteur"),  # reproducteur present -> confirmed
+            _hit("acronym", "IFC", "IFC"),  # source == target -> skipped
+        ]
+        result = measure_glossary_catch_rate(None, target, hits=hits)
+        assert result["total_prescribed"] == 3
+        assert result["caught"] == 2
+        assert result["missed"] == 1
+        assert result["catch_rate"] == 2 / 3
+        missed = [f for f in result["findings"] if f["status"] == "missed"]
+        assert [f["source_term"] for f in missed] == ["WSP"]
+    
+    def test_rephrased_when_neither_form_present(self):
+        target = _docx_with_runs(["Texte sans le terme."])
+        result = measure_glossary_catch_rate(None, target, hits=[_hit("technical", "spawner", "reproducteur")])
+        assert result["caught"] == 1
+        assert result["confirmed"] == 0
+        assert result["rephrased"] == 1
+    
+    def test_none_rate_when_nothing_prescribed(self):
+        target = _docx_with_runs(["anything"])
+        result = measure_glossary_catch_rate(None, target, hits=[_hit("acronym", "IFC", "IFC")])
+        assert result["total_prescribed"] == 0
+        assert result["catch_rate"] is None
+    
+    def test_report_lists_missed_terms(self):
+        target = _docx_with_runs(["La WSP demeure."])
+        report = format_catch_rate_report(
+            measure_glossary_catch_rate(None, target, hits=[_hit("acronym", "WSP", "PSS")])
+        )
+        assert "Glossary catch-rate" in report
+        assert "WSP" in report and "PSS" in report

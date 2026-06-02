@@ -355,6 +355,36 @@ class TestProofreadBytes:
         assert read_docx_paragraphs(out_bytes) == ["Hello world.", "Second."]
         assert changes_text == "No changes.\n"
     
+    def test_manual_review_section_appended_when_source_given(self, make_docx, monkeypatch, seeded_db):
+        monkeypatch.setattr(proofreader, "chat_with", FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n"))
+        monkeypatch.setattr(proofreader, "measure_glossary_catch_rate", lambda *a, **k: {
+            "catch_rate": 0.5, "caught": 1, "total_prescribed": 2,
+            "confirmed": 1, "rephrased": 0, "missed": 1,
+            "findings": [{"category": "acronym", "source_term": "WSP", "target_term": "PSS",
+                          "source_in_target": 3, "target_in_target": 0, "status": "missed"}],
+        })
+        out_bytes, changes_text = proofread_bytes(
+            make_docx(["Bonjour."]), workflow_slug="target_only",
+            source_bytes=make_docx(["Hello."]), max_iterations=1, db_path=seeded_db,
+        )
+        assert "=== Manual review ===" in changes_text
+        assert "Glossary catch-rate" in changes_text
+        assert "WSP" in changes_text
+    
+    def test_manual_review_failure_does_not_abort(self, make_docx, monkeypatch, seeded_db):
+        monkeypatch.setattr(proofreader, "chat_with", FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n"))
+        
+        def boom(*args, **kwargs):
+            raise RuntimeError("nope")
+        
+        monkeypatch.setattr(proofreader, "measure_glossary_catch_rate", boom)
+        out_bytes, changes_text = proofread_bytes(
+            make_docx(["Bonjour."]), workflow_slug="target_only",
+            source_bytes=make_docx(["Hello."]), max_iterations=1, db_path=seeded_db,
+        )
+        assert read_docx_paragraphs(out_bytes) == ["Bonjour."]
+        assert "Manual review" in changes_text and "unavailable" in changes_text
+    
     def test_content_filter_does_not_abort_the_whole_run(self, make_docx, monkeypatch, seeded_db):
         from src.helpers import LLMTruncatedError
         
