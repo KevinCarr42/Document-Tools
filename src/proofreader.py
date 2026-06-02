@@ -19,14 +19,16 @@ from docx.oxml.ns import qn
 from src.doc_finalizer import finalize_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.helpers import LLMTruncatedError, chat_with
-from src.lexical import build_substitution_block, find_hits
+from src.lexical import (
+    eliminate_satisfied,
+    find_located_instances,
+    target_satisfied,
+)
 from src.nlp import detect_language
 from src.repositories import PromptRepository, WorkflowRepository
 from src.translation_qa import (
-    build_acronym_miss_block,
     enforce_acronyms,
     format_catch_rate_report,
-    locate_acronym_survivors,
     measure_glossary_catch_rate,
     repair_document_bytes,
     restore_citations_from_source,
@@ -83,6 +85,17 @@ def read_docx_paragraphs(source):
     return texts
 
 
+def read_docx_paragraph_modes(source):
+    """Return the rewrite mode ('simple' / 'complex' / 'sdt') of each body
+    paragraph, index-aligned with read_docx_paragraphs. Used to decide which
+    located glossary items have an LLM write-back path. `source` may be a path,
+    a file-like object, or bytes."""
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
+    doc = Document(source)
+    return [_paragraph_mode(paragraph) for paragraph in doc.paragraphs]
+
+
 def read_docx_table_cell_texts(source):
     """Return the rendered text of every paragraph inside every table cell.
 
@@ -119,6 +132,36 @@ def build_user_message(target_paragraphs, source_paragraphs=None):
         parts.append("")
     parts.append(render_block("TARGET", target_paragraphs, ""))
     return "\n".join(parts)
+
+
+def _one_line(text):
+    return text.replace("\n", " ").replace("\r", " ")
+
+
+def build_checklist_message(batch_indices, items_by_para, source_paragraphs,
+                            target_paragraphs, source_lang):
+    """Build the user message for one checklist batch.
+
+    `batch_indices` is the list of global paragraph indices in the batch; the
+    model sees them relabelled [1..n]. SOURCE and TARGET are index-aligned (the
+    translation preserves structure), so each slot shows the same position in
+    both documents. The CHECKLIST lists every located item in the batch with its
+    local target label.
+    """
+    from src.lexical import format_checklist_item
+    source_lines = ["SOURCE"]
+    target_lines = ["TARGET"]
+    checklist_lines = ["CHECKLIST"]
+    for local_label, global_index in enumerate(batch_indices, start=1):
+        source_lines.append(f"[s{local_label}] {_one_line(source_paragraphs[global_index])}")
+        target_lines.append(f"[{local_label}] {_one_line(target_paragraphs[global_index])}")
+        for instance in items_by_para[global_index]:
+            checklist_lines.append(format_checklist_item(instance, local_label, source_lang))
+    return (
+            "\n".join(source_lines) + "\n\n"
+            + "\n".join(target_lines) + "\n\n"
+            + "\n".join(checklist_lines)
+    )
 
 
 _PARA_LINE_RE = re.compile(r"^\[(\d+)\]\s?(.*)$")
@@ -166,6 +209,32 @@ def parse_response(response, expected_paragraph_count):
         changes = [line.strip() for line in changes_part.splitlines() if line.strip()]
     
     return changed_by_index, changes
+
+
+_CHECKLIST_LINE_RE = re.compile(r"^\s*(?:[-*]\s*)?item\s+(\d+)\s*[:\-]\s*([A-Za-z]+)", re.IGNORECASE)
+
+
+def parse_checklist_response(response, expected_paragraph_count):
+    """Parse a checklist pass: a CHECKLIST section of per-item dispositions
+    followed by the usual CHANGED / CHANGES sections.
+
+    Returns (dispositions: dict[int, str], changed_by_index: dict[int, str],
+    changes: list[str]). An item disposition means the model addressed that
+    checklist item (fixed / confirmed / keep); the value is the raw word.
+    """
+    text = response.strip()
+    dispositions = {}
+    if "CHECKLIST" in text and "CHANGED" in text:
+        checklist_part = text.split("CHECKLIST", 1)[1].split("CHANGED", 1)[0]
+        for line in checklist_part.splitlines():
+            match = _CHECKLIST_LINE_RE.match(line)
+            if match:
+                dispositions[int(match.group(1))] = match.group(2).lower()
+    
+    # The CHANGED/CHANGES grammar is shared with the prompt steps.
+    diff_part = "CHANGED" + text.split("CHANGED", 1)[1] if "CHANGED" in text else text
+    changed_by_index, changes = parse_response(diff_part, expected_paragraph_count)
+    return dispositions, changed_by_index, changes
 
 
 def _paragraph_is_complex(paragraph):
@@ -510,32 +579,168 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
     )
 
 
+def _batch_checklist_paragraphs(paragraph_indices, paragraphs):
+    # Group the (sparse, sorted) paragraph indices that carry checklist items
+    # into batches under the chunk budget, so the model only ever reads the
+    # paragraphs it has work in — never the whole document.
+    batches = []
+    current = []
+    current_chars = 0
+    for index in paragraph_indices:
+        para_len = len(paragraphs[index])
+        if current and current_chars + para_len > CHUNK_CHAR_BUDGET:
+            batches.append(current)
+            current = []
+            current_chars = 0
+        current.append(index)
+        current_chars += para_len
+    if current:
+        batches.append(current)
+    return batches
+
+
+def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number):
+    # One sweep over the pending checklist items: batch them by paragraph, ask
+    # the model to fix/confirm/keep each, apply edits, and report which items it
+    # addressed. Returns the set of item_ids the model dispositioned.
+    items_by_para = {}
+    for instance in items:
+        items_by_para.setdefault(instance.paragraph_index, []).append(instance)
+    batches = _batch_checklist_paragraphs(sorted(items_by_para), state["paragraphs"])
+    
+    dispositioned = set()
+    for batch in batches:
+        user_msg = build_checklist_message(
+            batch, items_by_para, state["source_paragraphs"],
+            state["paragraphs"], source_lang,
+        )
+        response = _safe_chat(user_msg, prompt_body)
+        if response is None:
+            first, last = batch[0] + 1, batch[-1] + 1
+            state["warnings"].append(
+                f"Paragraphs {first}-{last} hit the Azure content filter during the "
+                f"lexical checklist pass and were left unverified."
+            )
+            continue
+        if not _record_checklist_batch(state, batch, items_by_para, response,
+                                       iteration_number, dispositioned):
+            first, last = batch[0] + 1, batch[-1] + 1
+            state["warnings"].append(
+                f"Paragraphs {first}-{last}: the lexical checklist response could not "
+                f"be parsed and was skipped."
+            )
+    return dispositioned
+
+
+def _record_checklist_batch(state, batch, items_by_para, response,
+                            iteration_number, dispositioned):
+    # A malformed diff makes this a skippable batch rather than a whole-run
+    # abort (the document is token-expensive to reproduce).
+    if "CHANGED" not in response or "CHANGES" not in response:
+        return False
+    local_to_global = {local: global_index for local, global_index in enumerate(batch, start=1)}
+    dispositions, changed, changes = parse_checklist_response(
+        response, expected_paragraph_count=len(batch),
+    )
+    for local_index, new_text in changed.items():
+        state["paragraphs"][local_to_global[local_index]] = new_text
+    valid_ids = {instance.item_id for index in batch for instance in items_by_para[index]}
+    dispositioned |= {item_id for item_id in dispositions if item_id in valid_ids}
+    global_changes = _remap_checklist_change_lines(changes, local_to_global)
+    if global_changes:
+        state["iteration_blocks"].append(
+            (f"lexical checklist - Iteration {iteration_number}", global_changes)
+        )
+    return True
+
+
+def _remap_checklist_change_lines(changes, local_to_global):
+    remapped = []
+    for line in changes:
+        match = re.search(r"\[(\d+)\]", line)
+        if not match:
+            remapped.append(line)
+            continue
+        local_index = int(match.group(1))
+        global_index = local_to_global.get(local_index, local_index)
+        remapped.append(line.replace(f"[{local_index}]", f"[{global_index + 1}]", 1))
+    return remapped
+
+
 def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_callback):
-    # The deterministic scanner produces the substitution list; the LLM
-    # applies it in grammatical context. Reuses _run_chunked_pass so the
-    # convergence + oscillation handling matches the prompt step — a single
-    # shot routinely misses or under-reports substitutions.
+    # Glossary-as-checklist: every instance of a glossary term is located in the
+    # source by paragraph index; the same index in the target is checked
+    # procedurally, and only the survivors are routed to the LLM, which fixes,
+    # confirms, or keeps each one. Items still open at the end go to manual
+    # review. Acronyms ride along here too (most are already deterministically
+    # enforced, so they fall out in elimination; only run-split survivors remain).
     if state["source_paragraphs"] is None:
         return
     source_lang = detect_language("\n".join(state["source_paragraphs"]))
     if source_lang is None:
         return
-    hits = find_hits(
+    located = find_located_instances(
         state["source_paragraphs"], source_lang, state["db_path"],
-        table_cell_texts=state["source_table_cell_texts"],
     )
-    if not hits:
+    if not located:
         return
     
+    # The whole scheme rests on source/target sharing structure: item N's source
+    # position maps to target position N. If the counts diverge (different
+    # engine, manual edits), that index map is untrustworthy — we can neither
+    # eliminate against the target nor route an item to the right paragraph — so
+    # every located item goes to manual review with its source location.
+    if len(state["source_paragraphs"]) != len(state["paragraphs"]):
+        state["warnings"].append(
+            "Source and target paragraph counts differ; the glossary checklist "
+            "could not align them and routed every located item to manual review."
+        )
+        state["checklist_unresolved"] = list(located)
+        return
+    
+    pending, _checked = eliminate_satisfied(located, state["paragraphs"])
+    
+    modes = state["target_modes"]
+    editable = []
+    manual = []
+    for instance in pending:
+        index = instance.paragraph_index
+        mode = modes[index] if index < len(modes) else "complex"
+        # Only simple body paragraphs have an LLM write-back path; tables/headers
+        # and complex (hyperlink/field) paragraphs go straight to manual review.
+        (editable if mode == "simple" else manual).append(instance)
+    
     prompt = _resolve_prompt(prompt_repo, step.prompt_name)
-    substitution_block = build_substitution_block(hits, source_lang)
-    miss_block = build_acronym_miss_block(state.get("acronym_misses") or [])
-    if miss_block:
-        substitution_block = substitution_block + "\n\n" + miss_block
-    _run_chunked_pass(
-        state, prompt.body, "lexical", max_iterations, progress_callback,
-        user_msg_suffix=substitution_block + "\n\n" + PLACEHOLDER_INSTRUCTION,
-    )
+    resolved = set()
+    for iteration in range(1, max_iterations + 1):
+        editable = [
+            instance for instance in editable
+            if instance.item_id not in resolved
+               and not target_satisfied(instance.hit, state["paragraphs"][instance.paragraph_index])
+        ]
+        if not editable:
+            break
+        before = {instance.item_id for instance in editable}
+        resolved |= _run_checklist_pass(
+            state, prompt.body, editable, source_lang, iteration,
+        )
+        if progress_callback is not None:
+            progress_callback(iteration, max_iterations)
+        still_open = {
+            instance.item_id for instance in editable
+            if instance.item_id not in resolved
+               and not target_satisfied(instance.hit, state["paragraphs"][instance.paragraph_index])
+        }
+        if still_open == before:
+            # No progress this round — stop rather than spin on legitimate keeps.
+            break
+    
+    unresolved = manual + [
+        instance for instance in editable
+        if instance.item_id not in resolved
+           and not target_satisfied(instance.hit, state["paragraphs"][instance.paragraph_index])
+    ]
+    state["checklist_unresolved"] = unresolved
 
 
 STEP_HANDLERS = {
@@ -588,10 +793,10 @@ def proofread_bytes(
     # Deterministic enforcement of unambiguous glossary acronyms (DFO -> MPO, ...)
     # across body, tables, references and headers/footers — the regions the LLM
     # passes below never touch. Acronyms split across formatting runs cannot be
-    # reached node-by-node; those survivors are located and handed to the lexical
-    # LLM pass so it can finish them. The direction follows the source language
-    # (the term searched for in the target); without a source we infer it by
-    # inverting the detected target language.
+    # reached node-by-node; those survivors fall out of the lexical checklist's
+    # deterministic elimination and get routed to the LLM there. The direction
+    # follows the source language (the term searched for in the target); without
+    # a source we infer it by inverting the detected target language.
     if source_paragraphs is not None:
         acronym_lang = detect_language("\n".join(source_paragraphs))
     else:
@@ -602,7 +807,7 @@ def proofread_bytes(
         target_bytes, _ = enforce_acronyms(target_bytes, acronym_map)
     
     target_paragraphs = read_docx_paragraphs(target_bytes)
-    acronym_misses = locate_acronym_survivors(target_paragraphs, acronym_map)
+    target_modes = read_docx_paragraph_modes(target_bytes)
     
     total = _total_chars(target_paragraphs, source_paragraphs)
     if total > MAX_ABSOLUTE_CHARS:
@@ -632,10 +837,11 @@ def proofread_bytes(
         "paragraphs": list(target_paragraphs),
         "source_paragraphs": source_paragraphs,
         "source_table_cell_texts": source_table_cell_texts,
+        "target_modes": target_modes,
         "iteration_blocks": [],
         "warnings": [],
         "db_path": str(db_path),
-        "acronym_misses": acronym_misses,
+        "checklist_unresolved": [],
     }
     
     for step in steps:
@@ -665,11 +871,31 @@ def proofread_bytes(
     
     changes_text = _render_changes_text(state["iteration_blocks"], warnings)
     if source_bytes is not None:
-        changes_text += _manual_review_section(source_bytes, result_bytes, db_path)
+        changes_text += _manual_review_section(
+            source_bytes, result_bytes, db_path, state["checklist_unresolved"],
+        )
     return result_bytes, changes_text
 
 
-def _manual_review_section(source_bytes, result_bytes, db_path):
+def _format_checklist_unresolved(unresolved):
+    if not unresolved:
+        return ""
+    lines = [
+        "Glossary checklist items left unverified — either the LLM did not resolve "
+        "them or they sit in a table/header/reference the proofreader cannot rewrite. "
+        "Check each location by hand:",
+        "",
+    ]
+    for instance in sorted(unresolved, key=lambda i: i.paragraph_index):
+        hit = instance.hit
+        lines.append(
+            f"  ¶{instance.paragraph_index + 1} [{hit.category}] "
+            f'"{hit.source_term}" -> "{hit.target_term}"  {instance.source_snippet}'
+        )
+    return "\n".join(lines) + "\n\n"
+
+
+def _manual_review_section(source_bytes, result_bytes, db_path, checklist_unresolved):
     # Best-effort glossary catch-rate appended to the changes report. Never let a
     # reporting failure discard the (already-produced, token-expensive) document.
     try:
@@ -678,10 +904,11 @@ def _manual_review_section(source_bytes, result_bytes, db_path):
         return f"\n\n=== Manual review ===\n\nGlossary catch-rate unavailable: {error}\n"
     return (
             "\n\n=== Manual review ===\n\n"
-            "Glossary terms the source prescribed whose English form still appears in the "
-            "output (i.e. possibly not applied). Some are legitimate keeps — proper names "
-            '(e.g. "Salmon River"), reference codes, or terms the glossary maps incorrectly — '
-            "so treat this as a review list, not a list of errors.\n\n"
+            + _format_checklist_unresolved(checklist_unresolved)
+            + "Glossary terms the source prescribed whose English form still appears in the "
+              "output (i.e. possibly not applied). Some are legitimate keeps — proper names "
+              '(e.g. "Salmon River"), reference codes, or terms the glossary maps incorrectly — '
+              "so treat this as a review list, not a list of errors.\n\n"
             + format_catch_rate_report(result)
     )
 

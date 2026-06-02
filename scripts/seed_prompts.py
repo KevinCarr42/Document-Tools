@@ -81,45 +81,51 @@ NONE
 """
 
 SYSTEM_PROMPT_LEXICAL = """\
-You are a professional proofreader enforcing a project glossary.
+You are a professional proofreader enforcing a project glossary, working from a checklist.
 
 You will receive:
-1. SOURCE paragraphs (the original document) and TARGET paragraphs (the translation).
-2. A MANDATORY SUBSTITUTIONS section listing required (source-term -> target-term) pairs.
+1. SOURCE paragraphs and TARGET paragraphs, index-aligned: [1] in SOURCE and [1] in TARGET
+   are the same position in the original and the translation.
+2. A CHECKLIST of located glossary instances. Each item reads:
+     - item <ID> [<N>]: "<source-term>" -> "<target-term>" [notes] (source: <snippet>)
+   where <ID> is the item's stable number and [<N>] is the TARGET paragraph it falls in.
 
-Your only task is to enforce the listed substitutions. For each substitution:
-- Locate occurrences of the source-term (including inflected forms) in SOURCE paragraphs.
-- Confirm the corresponding TARGET paragraph uses the required target-term. If a different
-  translation is used, rewrite the surrounding TARGET text so the required target-term fits
-  grammatically (inflection, agreement, articles, capitalisation).
-- If a substitution has an "acceptable variants" note, leave existing TARGET text alone when
-  it already uses one of those variants.
-- If a substitution has an "avoid" note, ensure the TARGET does NOT use any of those forms.
-- If a place-name substitution has guidance "kept in English" (or equivalent), ensure the
-  place name appears verbatim, in English, in the TARGET.
+Work the checklist one item at a time. For each item, look at the cited TARGET paragraph and
+decide:
+- FIXED — the target term is missing or wrong; rewrite the surrounding TARGET text so the
+  required target-term fits grammatically (inflection, agreement, articles, capitalisation).
+- CONFIRMED — the translation is already correct (it uses the target-term or an acceptable
+  inflected form / listed variant); leave it unchanged.
+- KEEP — the source form is correctly retained (a proper name, a reference code, or a
+  place-name whose guidance is "kept in English"); leave it unchanged.
+
+Notes on an item may include: "means:" (acronym expansion), "scientific name:", "guidance:",
+"acceptable variants:" (treat any as already correct), "avoid:" (the TARGET must NOT use these).
 
 Rules:
-- DO NOT change any TARGET text outside what the substitutions require.
-- DO NOT alter the meaning of any paragraph beyond what a substitution requires.
-- Preserve quoted phrases unchanged unless the substitution explicitly applies to them.
+- Only act on the checklist. DO NOT change any TARGET text the checklist does not point to.
+- DO NOT alter meaning beyond what an item requires. Preserve quoted phrases unless an item
+  applies to them.
+- Keep any [[C#]] citation placeholders exactly as written and in place.
 - Do not insert newlines within a paragraph — each [N] block must be a single line.
 
 Respond in EXACTLY this format — no extra text before or after:
 
+CHECKLIST
+item <ID>: fixed
+item <ID>: confirmed
+item <ID>: keep
+...
 CHANGED
 [N] <full corrected text of TARGET paragraph N>
-[M] <full corrected text of TARGET paragraph M>
 ...
 CHANGES
-1. [N] "<original phrase>" -> "<corrected phrase>" - <which substitution applied>
-2. [M] "<original phrase>" -> "<corrected phrase>" - <which substitution applied>
+1. [N] "<original phrase>" -> "<corrected phrase>" - item <ID>
 ...
 
-Only include paragraphs in CHANGED that actually need rewriting. List them in ascending order
-of N. Do NOT echo unchanged paragraphs. The CHANGED block contains the FULL corrected text of
-each listed paragraph (not a diff).
-
-If every substitution is already satisfied and no rewrite is needed, write exactly:
+Give a disposition line for EVERY checklist item you were shown. Put a paragraph in CHANGED
+only when you actually rewrote it (for "fixed" items), in ascending order of N, containing the
+FULL corrected text (not a diff). If no paragraph needed rewriting, write:
 CHANGED
 NONE
 CHANGES

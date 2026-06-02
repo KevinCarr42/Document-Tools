@@ -1,7 +1,15 @@
 import pytest
 
 from src import lexical
-from src.lexical import Hit, build_substitution_block, find_hits
+from src.lexical import (
+    Hit,
+    build_substitution_block,
+    eliminate_satisfied,
+    find_hits,
+    find_located_instances,
+    format_checklist_item,
+    target_satisfied,
+)
 from src.nlp import detect_language
 from src.repositories import (
     AcronymRepository, PlaceNameRepository, SpeciesNameRepository,
@@ -248,3 +256,140 @@ class TestBuildSubstitutionBlock:
         )
         block = build_substitution_block([hit], "en")
         assert "guidance: kept in English" in block
+
+
+# ---- find_located_instances / elimination ----
+
+@pytest.fixture
+def no_spacy(monkeypatch):
+    # Force the exact-surface fallback path so single-word location is
+    # deterministic without a spaCy model installed.
+    monkeypatch.setattr(lexical, "_spacy_available", lambda: False)
+
+
+class TestFindLocatedInstances:
+    def test_locates_acronym_by_paragraph_index(self, stub_lemma, no_spacy, tmp_path):
+        db = str(tmp_path / "t.db")
+        AcronymRepository(db).add("DFO", "MPO")
+        instances = find_located_instances(
+            ["Intro paragraph.", "The DFO manages the fleet."], "en", db,
+        )
+        assert len(instances) == 1
+        assert instances[0].paragraph_index == 1
+        assert instances[0].hit.source_term == "DFO"
+        assert instances[0].hit.target_term == "MPO"
+        assert "DFO" in instances[0].source_snippet
+    
+    def test_acronym_is_case_sensitive(self, stub_lemma, no_spacy, tmp_path):
+        db = str(tmp_path / "t.db")
+        AcronymRepository(db).add("DFO", "MPO")
+        assert find_located_instances(["dfo lowercase"], "en", db) == []
+    
+    def test_locates_each_occurrence(self, stub_lemma, no_spacy, tmp_path):
+        db = str(tmp_path / "t.db")
+        AcronymRepository(db).add("DFO", "MPO")
+        instances = find_located_instances(["DFO and DFO again"], "en", db)
+        assert len(instances) == 2
+        assert {i.paragraph_index for i in instances} == {0}
+    
+    def test_locates_multiword_place(self, stub_lemma, no_spacy, tmp_path):
+        db = str(tmp_path / "t.db")
+        PlaceNameRepository(db).add("Lobster Cove", "Anse aux Homards")
+        instances = find_located_instances(["", "Visit Lobster Cove soon."], "en", db)
+        assert len(instances) == 1
+        assert instances[0].paragraph_index == 1
+        assert instances[0].hit.target_term == "Anse aux Homards"
+    
+    def test_single_word_exact_fallback_without_spacy(self, stub_lemma, no_spacy, tmp_path):
+        db = str(tmp_path / "t.db")
+        SpeciesNameRepository(db).add("lobster", "homard")
+        instances = find_located_instances(["A lobster swims."], "en", db)
+        assert len(instances) == 1
+        assert instances[0].hit.source_term == "lobster"
+        # Plural surface is not caught by the exact fallback (spaCy lemma would).
+        assert find_located_instances(["Two lobsters swim."], "en", db) == []
+    
+    def test_inflected_form_located_with_lemma(self, stub_lemma, monkeypatch, tmp_path):
+        # Fake spaCy: lemmatise "lobsters" -> "lobster" so the plural is located.
+        class FakeToken:
+            def __init__(self, text, idx, lemma_):
+                self.text = text
+                self.idx = idx
+                self.lemma_ = lemma_
+        
+        def fake_nlp_factory(lang):
+            def _nlp(text):
+                tokens = []
+                cursor = 0
+                for word in text.split():
+                    start = text.index(word, cursor)
+                    lemma_ = "lobster" if word.lower().startswith("lobster") else word.lower()
+                    tokens.append(FakeToken(word, start, lemma_))
+                    cursor = start + len(word)
+                return tokens
+            
+            return _nlp
+        
+        monkeypatch.setattr(lexical, "_nlp", fake_nlp_factory)
+        monkeypatch.setattr(lexical, "_spacy_available", lambda: True)
+        db = str(tmp_path / "t.db")
+        SpeciesNameRepository(db).add("lobster", "homard")
+        instances = find_located_instances(["Two lobsters swim."], "en", db)
+        assert len(instances) == 1
+        assert instances[0].hit.source_term == "lobster"
+
+
+class TestEliminateSatisfied:
+    def _instance(self, category, source_term, target_term, paragraph_index):
+        hit = Hit(
+            category=category, source_term=source_term, target_term=target_term,
+            alternate=None, french_to_avoid=None, scientific_name=None,
+            detail_en=None, detail_fr=None, guidance_type=None,
+        )
+        return lexical.LocatedInstance(1, paragraph_index, hit, "…snippet…")
+    
+    def test_exact_target_term_is_eliminated(self):
+        instance = self._instance("acronym", "DFO", "MPO", 0)
+        pending, checked = eliminate_satisfied([instance], ["Le MPO gère la flotte."])
+        assert pending == []
+        assert checked == [instance]
+    
+    def test_missing_target_term_stays_pending(self):
+        instance = self._instance("acronym", "DFO", "MPO", 0)
+        pending, checked = eliminate_satisfied([instance], ["Le DFO gère la flotte."])
+        assert pending == [instance]
+        assert checked == []
+    
+    def test_inflected_target_stays_pending(self):
+        # "reproducteurs" (plural) does not satisfy the exact "reproducteur" check,
+        # so it is routed to the LLM to confirm — false positive over a miss.
+        instance = self._instance("technical", "spawner", "reproducteur", 0)
+        pending, _ = eliminate_satisfied([instance], ["Les reproducteurs abondent."])
+        assert pending == [instance]
+    
+    def test_noop_entry_is_treated_as_satisfied(self):
+        instance = self._instance("place", "Mount Lorette", "Mount Lorette", 0)
+        pending, checked = eliminate_satisfied([instance], ["Near Mount Lorette."])
+        assert pending == []
+        assert checked == [instance]
+    
+    def test_target_satisfied_helper(self):
+        hit = self._instance("acronym", "DFO", "MPO", 0).hit
+        assert target_satisfied(hit, "Le MPO gère.") is True
+        assert target_satisfied(hit, "Le DFO gère.") is False
+
+
+class TestFormatChecklistItem:
+    def test_renders_item_with_id_label_and_snippet(self):
+        hit = Hit(
+            category="species", source_term="Lobster", target_term="Homard",
+            alternate=None, french_to_avoid=None,
+            scientific_name="Homarus americanus",
+            detail_en=None, detail_fr=None, guidance_type=None,
+        )
+        instance = lexical.LocatedInstance(7, 3, hit, "…the Lobster here…")
+        line = format_checklist_item(instance, local_label=2, source_lang="en")
+        assert line.startswith("- item 7 [2]:")
+        assert '"Lobster" -> "Homard"' in line
+        assert "scientific name: Homarus americanus" in line
+        assert "source: …the Lobster here…" in line

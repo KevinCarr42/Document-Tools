@@ -185,6 +185,149 @@ def find_hits(source_paragraphs, source_lang, db_path, table_cell_texts=None):
     return hits
 
 
+# --- Located instance checklist ----------------------------------------------
+#
+# The proofreader works a glossary as a checklist: every instance of a glossary
+# term in the SOURCE is located by structural position (paragraph index), and —
+# because the translation preserves the document skeleton — the same index in
+# the TARGET is consulted to confirm the prescribed substitution landed. Items
+# whose exact target term is already present are eliminated procedurally; the
+# rest are routed to the LLM, which uses context to fix, confirm, or keep each
+# one. We deliberately over-include candidates (lemma/fuzzy matching, no NER
+# guard): a false positive only costs the LLM a confirmation, a miss is silent.
+
+LocatedInstance = namedtuple("LocatedInstance", [
+    "item_id", "paragraph_index", "hit", "source_snippet",
+])
+
+
+def _snippet(text, start, end):
+    return "…" + text[max(0, start - 22):min(len(text), end + 12)].strip() + "…"
+
+
+def _located_pattern(term, case_sensitive):
+    flags = 0 if case_sensitive else re.IGNORECASE
+    return re.compile(
+        r"(?<![0-9A-Za-zÀ-ÿ])" + re.escape(term) + r"(?![0-9A-Za-zÀ-ÿ])", flags,
+    )
+
+
+def find_located_instances(source_paragraphs, source_lang, db_path):
+    if source_lang not in ("en", "fr") or not source_paragraphs:
+        return []
+    
+    src_attr, _ = _term_attrs(source_lang)
+    
+    verbatim = []  # (pattern, source_term, category, entry) — acronyms, case-sensitive
+    multi = []  # (pattern, source_term, category, entry) — multi-word, case-insensitive
+    lemma_index = {}  # lemma_lower -> [(source_term, category, entry)] — single words
+    
+    for category, repo_cls in TERM_REPOS.items():
+        if category == "table_variable":
+            continue
+        for entry in repo_cls(db_path).entries():
+            source_term = getattr(entry, src_attr)
+            if not source_term:
+                continue
+            if category == "acronym":
+                verbatim.append((_located_pattern(source_term, True), source_term, category, entry))
+            elif " " in source_term or "-" in source_term:
+                multi.append((_located_pattern(source_term, False), source_term, category, entry))
+            else:
+                lem = compute_lemma(source_term, source_lang, category=category).lower()
+                lemma_index.setdefault(lem, []).append((source_term, category, entry))
+    
+    use_spacy = _spacy_available() and bool(lemma_index)
+    nlp = _nlp(source_lang) if use_spacy else None
+    
+    raw = []  # (paragraph_index, category, source_term, entry, snippet)
+    for paragraph_index, text in enumerate(source_paragraphs):
+        if not text.strip():
+            continue
+        for pattern, source_term, category, entry in verbatim:
+            for m in pattern.finditer(text):
+                raw.append((paragraph_index, category, source_term, entry, _snippet(text, m.start(), m.end())))
+        for pattern, source_term, category, entry in multi:
+            for m in pattern.finditer(text):
+                raw.append((paragraph_index, category, source_term, entry, _snippet(text, m.start(), m.end())))
+        if use_spacy:
+            for token in nlp(text):
+                for source_term, category, entry in lemma_index.get(token.lemma_.lower(), ()):
+                    raw.append((paragraph_index, category, source_term, entry,
+                                _snippet(text, token.idx, token.idx + len(token.text))))
+        elif lemma_index:
+            # No spaCy: fall back to exact lowercased surface matching of each term.
+            for lem, candidates in lemma_index.items():
+                for m in _located_pattern(lem, False).finditer(text):
+                    for source_term, category, entry in candidates:
+                        raw.append((paragraph_index, category, source_term, entry,
+                                    _snippet(text, m.start(), m.end())))
+    
+    raw.sort(key=lambda x: (x[0], x[1], x[2]))
+    located = []
+    for item_id, (paragraph_index, category, source_term, entry, snippet) in enumerate(raw, start=1):
+        located.append(LocatedInstance(
+            item_id, paragraph_index,
+            _to_hit(category, source_term, entry, source_lang), snippet,
+        ))
+    return located
+
+
+def target_satisfied(hit, target_text):
+    # A located instance is procedurally satisfied when the exact prescribed
+    # target term is already present at its position. Inflected/rephrased forms
+    # will not match here and fall through to the LLM by design.
+    if not hit.target_term or hit.target_term == hit.source_term:
+        return True
+    case_sensitive = hit.category == "acronym"
+    return _located_pattern(hit.target_term, case_sensitive).search(target_text) is not None
+
+
+def eliminate_satisfied(located_instances, target_paragraphs):
+    pending = []
+    checked = []
+    for instance in located_instances:
+        index = instance.paragraph_index
+        target_text = target_paragraphs[index] if index < len(target_paragraphs) else ""
+        if target_satisfied(instance.hit, target_text):
+            checked.append(instance)
+        else:
+            pending.append(instance)
+    return pending, checked
+
+
+def _hit_notes(hit, source_lang):
+    target_lang = "fr" if source_lang == "en" else "en"
+    notes = []
+    if hit.category == "acronym":
+        detail = hit.detail_fr if target_lang == "fr" else hit.detail_en
+        if detail:
+            notes.append(f"means: {detail}")
+    if hit.category == "species" and hit.scientific_name:
+        notes.append(f"scientific name: {hit.scientific_name}")
+    if hit.category == "place" and hit.guidance_type:
+        notes.append(f"guidance: {hit.guidance_type}")
+    if target_lang == "fr":
+        if hit.alternate:
+            notes.append(f"acceptable variants: {hit.alternate}")
+        if hit.french_to_avoid:
+            notes.append(f"avoid: {hit.french_to_avoid}")
+    return notes
+
+
+def format_checklist_item(instance, local_label, source_lang):
+    hit = instance.hit
+    line = (
+        f'- item {instance.item_id} [{local_label}]: '
+        f'"{hit.source_term}" -> "{hit.target_term}"'
+    )
+    notes = _hit_notes(hit, source_lang)
+    if notes:
+        line += " [" + "; ".join(notes) + "]"
+    line += f' (source: {instance.source_snippet})'
+    return line
+
+
 def build_substitution_block(hits, source_lang):
     if not hits:
         return ""

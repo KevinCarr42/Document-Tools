@@ -8,6 +8,7 @@ from docx.oxml.ns import qn
 from scripts.seed_prompts import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION
 from src import proofreader
 from src.proofreader import (
+    _batch_checklist_paragraphs,
     _chunk_target_paragraphs,
     _paragraph_is_complex,
     _proofread_chunk,
@@ -17,9 +18,12 @@ from src.proofreader import (
     _slice_source_for_chunk,
     _total_chars,
     apply_corrections,
+    build_checklist_message,
     build_user_message,
+    parse_checklist_response,
     parse_response,
     proofread_bytes,
+    read_docx_paragraph_modes,
     read_docx_paragraphs,
 )
 
@@ -102,6 +106,68 @@ class FakeLLM:
         if isinstance(self.response, (list, tuple)):
             return self.response[len(self.calls) - 1]
         return self.response
+
+
+class TestParseChecklistResponse:
+    def test_parses_dispositions_and_diff(self):
+        response = (
+            "CHECKLIST\n"
+            "item 5: fixed\n"
+            "- item 9: confirmed\n"
+            "item 12: keep\n"
+            "CHANGED\n"
+            "[1] corrected text\n"
+            'CHANGES\n1. [1] "x" -> "y" - item 5\n'
+        )
+        dispositions, changed, changes = parse_checklist_response(response, 1)
+        assert dispositions == {5: "fixed", 9: "confirmed", 12: "keep"}
+        assert changed == {1: "corrected text"}
+        assert len(changes) == 1
+    
+    def test_missing_checklist_section_yields_no_dispositions(self):
+        response = "CHANGED\nNONE\nCHANGES\nNONE\n"
+        dispositions, changed, changes = parse_checklist_response(response, 2)
+        assert dispositions == {}
+        assert changed == {}
+        assert changes == []
+
+
+class TestBuildChecklistMessage:
+    def test_aligns_source_target_and_lists_items(self):
+        from src.lexical import Hit, LocatedInstance
+        
+        hit = Hit(
+            category="species", source_term="Lobster", target_term="Homard",
+            alternate=None, french_to_avoid=None, scientific_name=None,
+            detail_en=None, detail_fr=None, guidance_type=None,
+        )
+        instance = LocatedInstance(7, 2, hit, "…Lobster…")
+        message = build_checklist_message(
+            [2], {2: [instance]},
+            source_paragraphs=["s0", "s1", "The Lobster swims."],
+            target_paragraphs=["t0", "t1", "Le lobster nage."],
+            source_lang="en",
+        )
+        assert "[s1] The Lobster swims." in message
+        assert "[1] Le lobster nage." in message
+        assert "- item 7 [1]:" in message
+        assert '"Lobster" -> "Homard"' in message
+
+
+class TestBatchChecklistParagraphs:
+    def test_groups_under_budget_and_splits_over(self, monkeypatch):
+        monkeypatch.setattr(proofreader, "CHUNK_CHAR_BUDGET", 10)
+        paragraphs = {0: "12345", 3: "12345", 7: "1234567890123"}
+        # 0 and 3 fit together (10); 7 alone exceeds the budget -> its own batch.
+        batches = _batch_checklist_paragraphs([0, 3, 7], paragraphs)
+        assert batches == [[0, 3], [7]]
+
+
+class TestReadDocxParagraphModes:
+    def test_classifies_simple_and_complex(self):
+        complex_bytes = _build_complex_docx()
+        modes = read_docx_paragraph_modes(complex_bytes)
+        assert "complex" in modes
 
 
 class TestReadDocxParagraphs:
@@ -508,22 +574,33 @@ class _StubStep:
         self.prompt_name = prompt_name
 
 
+def _located(item_id, paragraph_index, source_term, target_term, category="species"):
+    from src.lexical import Hit, LocatedInstance
+    hit = Hit(
+        category=category, source_term=source_term, target_term=target_term,
+        alternate=None, french_to_avoid=None, scientific_name=None,
+        detail_en=None, detail_fr=None, guidance_type=None,
+    )
+    return LocatedInstance(item_id, paragraph_index, hit, f"…{source_term}…")
+
+
 class TestHandleLexicalStep:
-    def _state(self, paragraphs, source_paragraphs, db_path,
-               source_table_cell_texts=None):
+    def _state(self, paragraphs, source_paragraphs, db_path, modes=None):
         return {
             "paragraphs": list(paragraphs),
             "source_paragraphs": source_paragraphs,
-            "source_table_cell_texts": source_table_cell_texts,
+            "source_table_cell_texts": None,
+            "target_modes": modes if modes is not None else ["simple"] * len(paragraphs),
             "iteration_blocks": [],
             "warnings": [],
             "db_path": db_path,
+            "checklist_unresolved": [],
         }
     
     def test_returns_immediately_when_no_source(self, monkeypatch, seeded_db):
         from src.repositories import PromptRepository
         
-        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        fake = FakeLLM("CHECKLIST\nCHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         state = self._state(["text"], None, seeded_db)
         proofreader._handle_lexical_step(
@@ -533,12 +610,12 @@ class TestHandleLexicalStep:
         assert fake.calls == []
         assert state["iteration_blocks"] == []
     
-    def test_noop_when_no_hits(self, monkeypatch, seeded_db):
+    def test_noop_when_no_located_instances(self, monkeypatch, seeded_db):
         from src.repositories import PromptRepository
         
-        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [])
+        monkeypatch.setattr(proofreader, "find_located_instances", lambda *a, **kw: [])
         monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
-        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        fake = FakeLLM("CHECKLIST\nCHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         state = self._state(["text"], ["source"], seeded_db)
         proofreader._handle_lexical_step(
@@ -547,114 +624,133 @@ class TestHandleLexicalStep:
         )
         assert fake.calls == []
     
-    def test_sends_substitution_block_to_llm_when_hits_exist(
-            self, monkeypatch, seeded_db):
-        from src.lexical import Hit
+    def test_satisfied_item_is_eliminated_without_llm(self, monkeypatch, seeded_db):
         from src.repositories import PromptRepository
         
-        fake_hit = Hit(
-            category="species", source_term="Lobster", target_term="Homard",
-            alternate=None, french_to_avoid=None, scientific_name=None,
-            detail_en=None, detail_fr=None, guidance_type=None,
+        # Target paragraph already contains the prescribed term, so the
+        # deterministic elimination clears it and the LLM is never called.
+        monkeypatch.setattr(
+            proofreader, "find_located_instances",
+            lambda *a, **kw: [_located(1, 0, "Lobster", "Homard")],
         )
-        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
         monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
-        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        fake = FakeLLM("CHECKLIST\nCHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
-        state = self._state(["A lobster paragraph."], ["Source talks about lobsters."], seeded_db)
+        state = self._state(["Le Homard est délicieux."], ["The lobster is tasty."], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 1, None,
+        )
+        assert fake.calls == []
+        assert state["checklist_unresolved"] == []
+    
+    def test_sends_checklist_for_a_survivor(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        monkeypatch.setattr(
+            proofreader, "find_located_instances",
+            lambda *a, **kw: [_located(1, 0, "Lobster", "Homard")],
+        )
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        fake = FakeLLM("CHECKLIST\nitem 1: confirmed\nCHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["Le lobster est ici."], ["The lobster is here."], seeded_db)
         proofreader._handle_lexical_step(
             state, _StubStep("lexical_default"),
             PromptRepository(seeded_db), 1, None,
         )
         assert len(fake.calls) == 1
         msg = fake.calls[0]["msg"]
-        assert "MANDATORY SUBSTITUTIONS" in msg
+        assert "CHECKLIST" in msg
+        assert "item 1 [1]" in msg
         assert "Lobster" in msg and "Homard" in msg
+        # The LLM confirmed it, so nothing is left for manual review.
+        assert state["checklist_unresolved"] == []
     
-    def test_applies_llm_change_to_state_paragraphs(self, monkeypatch, seeded_db):
-        from src.lexical import Hit
+    def test_applies_fix_and_records_iteration_block(self, monkeypatch, seeded_db):
         from src.repositories import PromptRepository
         
-        fake_hit = Hit(
-            category="species", source_term="Lobster", target_term="Homard",
-            alternate=None, french_to_avoid=None, scientific_name=None,
-            detail_en=None, detail_fr=None, guidance_type=None,
+        monkeypatch.setattr(
+            proofreader, "find_located_instances",
+            lambda *a, **kw: [_located(1, 0, "Lobster", "Homard")],
         )
-        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
         monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
         response = (
-            "CHANGED\n"
-            "[1] Le homard est délicieux.\n"
-            "CHANGES\n"
-            '1. [1] "lobster" -> "homard" - applied glossary substitution\n'
+            "CHECKLIST\nitem 1: fixed\n"
+            "CHANGED\n[1] Le homard est délicieux.\n"
+            'CHANGES\n1. [1] "lobster" -> "homard" - item 1\n'
         )
         fake = FakeLLM(response)
         monkeypatch.setattr(proofreader, "chat_with", fake)
         state = self._state(["Le lobster est délicieux."], ["The lobster is tasty."], seeded_db)
         proofreader._handle_lexical_step(
             state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 2, None,
+        )
+        assert state["paragraphs"] == ["Le homard est délicieux."]
+        # Fixed (target term now present) -> only one call, nothing pending.
+        assert len(fake.calls) == 1
+        assert state["iteration_blocks"][0][0] == "lexical checklist - Iteration 1"
+        assert state["checklist_unresolved"] == []
+    
+    def test_unproductive_response_stops_and_routes_to_manual(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        instance = _located(1, 0, "Lobster", "Homard")
+        monkeypatch.setattr(proofreader, "find_located_instances", lambda *a, **kw: [instance])
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        # No disposition and no change: no progress -> loop stops after one call.
+        fake = FakeLLM("CHECKLIST\nCHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["Le lobster est ici."], ["The lobster is here."], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 3, None,
+        )
+        assert len(fake.calls) == 1
+        assert [i.item_id for i in state["checklist_unresolved"]] == [1]
+    
+    def test_complex_paragraph_item_skips_llm_and_goes_to_manual(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        monkeypatch.setattr(
+            proofreader, "find_located_instances",
+            lambda *a, **kw: [_located(1, 0, "Lobster", "Homard")],
+        )
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        fake = FakeLLM("CHECKLIST\nCHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        # The paragraph is complex (hyperlink/field): no LLM write-back path.
+        state = self._state(["Le lobster est ici."], ["The lobster is here."],
+                            seeded_db, modes=["complex"])
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 3, None,
+        )
+        assert fake.calls == []
+        assert [i.item_id for i in state["checklist_unresolved"]] == [1]
+    
+    def test_mismatched_counts_route_all_to_manual(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        # Source has 2 paragraphs, target 1 -> structural mismatch: the index map
+        # is untrustworthy, so nothing is sent to the LLM and everything is
+        # routed to manual review.
+        monkeypatch.setattr(
+            proofreader, "find_located_instances",
+            lambda *a, **kw: [_located(1, 0, "Lobster", "Homard")],
+        )
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        fake = FakeLLM("CHECKLIST\nitem 1: confirmed\nCHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["The lobster is here.", "Extra."], ["Le Homard est ici."], seeded_db)
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
             PromptRepository(seeded_db), 1, None,
         )
-        assert state["paragraphs"] == ["Le homard est délicieux."]
-        assert state["iteration_blocks"]
-        assert state["iteration_blocks"][0][0] == "lexical - Iteration 1"
-    
-    def test_runs_multiple_iterations_until_convergence(self, monkeypatch, seeded_db):
-        from src.lexical import Hit
-        from src.repositories import PromptRepository
-        
-        fake_hit = Hit(
-            category="species", source_term="Lobster", target_term="Homard",
-            alternate=None, french_to_avoid=None, scientific_name=None,
-            detail_en=None, detail_fr=None, guidance_type=None,
-        )
-        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
-        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
-        # Iter 1 makes a change; iter 2 reports no further changes -> loop exits.
-        responses = [
-            "CHANGED\n[1] Le homard est délicieux.\nCHANGES\n1. [1] \"lobster\" -> \"homard\" - applied\n",
-            "CHANGED\nNONE\nCHANGES\nNONE\n",
-        ]
-        fake = FakeLLM(responses)
-        monkeypatch.setattr(proofreader, "chat_with", fake)
-        state = self._state(["Le lobster est délicieux."], ["The lobster is tasty."], seeded_db)
-        proofreader._handle_lexical_step(
-            state, _StubStep("lexical_default"),
-            PromptRepository(seeded_db), 3, None,
-        )
-        assert len(fake.calls) == 2
-        assert state["paragraphs"] == ["Le homard est délicieux."]
-        headers = [block[0] for block in state["iteration_blocks"]]
-        assert headers == ["lexical - Iteration 1"]
-    
-    def test_substitution_block_is_appended_every_iteration(self, monkeypatch, seeded_db):
-        from src.lexical import Hit
-        from src.repositories import PromptRepository
-        
-        fake_hit = Hit(
-            category="species", source_term="Lobster", target_term="Homard",
-            alternate=None, french_to_avoid=None, scientific_name=None,
-            detail_en=None, detail_fr=None, guidance_type=None,
-        )
-        monkeypatch.setattr(proofreader, "find_hits", lambda *a, **kw: [fake_hit])
-        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
-        # Both iters return a change so we keep going until oscillation or cap.
-        responses = [
-            "CHANGED\n[1] Pass 1 result.\nCHANGES\n1. [1] \"x\" -> \"y\" - applied\n",
-            "CHANGED\n[1] Pass 2 result.\nCHANGES\n1. [1] \"a\" -> \"b\" - applied\n",
-            "CHANGED\nNONE\nCHANGES\nNONE\n",
-        ]
-        fake = FakeLLM(responses)
-        monkeypatch.setattr(proofreader, "chat_with", fake)
-        state = self._state(["paragraph"], ["source"], seeded_db)
-        proofreader._handle_lexical_step(
-            state, _StubStep("lexical_default"),
-            PromptRepository(seeded_db), 3, None,
-        )
-        assert len(fake.calls) == 3
-        for call in fake.calls:
-            assert "MANDATORY SUBSTITUTIONS" in call["msg"]
-            assert "Homard" in call["msg"]
+        assert fake.calls == []
+        assert [i.item_id for i in state["checklist_unresolved"]] == [1]
+        assert any("counts differ" in w for w in state["warnings"])
 
 
 class TestProofreadChunk:
