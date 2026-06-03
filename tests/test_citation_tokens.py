@@ -6,7 +6,9 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from src.citation_tokens import flatten_citations
+from src import proofreader
+from src.citation_tokens import flatten_citations, rehydrate_citations
+from src.proofreader import proofread_bytes
 
 
 def _tag_value(citation_id, citeproc=None, override=None):
@@ -65,6 +67,165 @@ def _para_text(docx_bytes, index=0):
 def _has_sdt(docx_bytes):
     doc = Document(io.BytesIO(docx_bytes))
     return doc.element.body.find(".//" + qn("w:sdt")) is not None
+
+
+def _sdt_texts(docx_bytes):
+    doc = Document(io.BytesIO(docx_bytes))
+    out = []
+    for sdt in doc.element.body.iter(qn("w:sdt")):
+        content = sdt.find(qn("w:sdtContent"))
+        out.append("".join(t.text or "" for t in content.iter(qn("w:t"))))
+    return out
+
+
+def _replace_in_runs(docx_bytes, old, new):
+    # Simulate an NMT edit to a token (drop / bracket-strip) by editing the first
+    # w:t node that contains `old`.
+    doc = Document(io.BytesIO(docx_bytes))
+    for t in doc.element.body.iter(qn("w:t")):
+        if t.text and old in t.text:
+            t.text = t.text.replace(old, new, 1)
+            break
+    return _docx_bytes(doc)
+
+
+def _split_token_across_runs(docx_bytes, n=1):
+    # Simulate the NMT splitting "[[1]]" into separate runs "[[", "1", "]]".
+    import copy as _copy
+    doc = Document(io.BytesIO(docx_bytes))
+    token = f"[[{n}]]"
+    for run in list(doc.element.body.iter(qn("w:r"))):
+        if "".join(t.text or "" for t in run.findall(qn("w:t"))) == token:
+            for part in ("[[", str(n), "]]"):
+                clone = _copy.deepcopy(run)
+                for t in clone.findall(qn("w:t")):
+                    t.text = part
+                run.addprevious(clone)
+            run.getparent().remove(run)
+            break
+    return _docx_bytes(doc)
+
+
+class TestRehydrateRoundTrip:
+    def test_inline_citation_restored_and_localized(self):
+        doc = _inline_doc("(Lower Thompson et North Thompson ; ", "DFO 2015a)", ".")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        rehydrated, summary = rehydrate_citations(flattened, backup)
+        assert summary["recovered"] == 1
+        assert summary["lost_ids"] == [] and summary["ambiguous_ids"] == []
+        # SDT is back, content localized, brackets balanced around it.
+        assert _sdt_texts(rehydrated) == ["MPO 2015a"]
+        assert _para_text(rehydrated) == "(Lower Thompson et North Thompson ; MPO 2015a)."
+    
+    def test_self_contained_citation_localized(self):
+        doc = _inline_doc("Threatened ", "(COSEWIC 2017)", ".")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        rehydrated, summary = rehydrate_citations(flattened, backup)
+        assert _sdt_texts(rehydrated) == ["COSEPAC 2017"]
+        assert _para_text(rehydrated) == "Threatened (COSEPAC 2017)."
+    
+    def test_multiple_citations_one_paragraph_in_order(self):
+        doc = Document()
+        p = doc.add_paragraph()
+        p.add_run("a ")
+        p._p.append(_citation_sdt("(X 2020)", "C1"))
+        p.add_run(" b ")
+        p._p.append(_citation_sdt("(Y 2021)", "C2"))
+        p.add_run(" c.")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        rehydrated, summary = rehydrate_citations(flattened, backup)
+        assert summary["recovered"] == 2
+        assert _sdt_texts(rehydrated) == ["X 2020", "Y 2021"]
+        assert _para_text(rehydrated) == "a (X 2020) b (Y 2021) c."
+
+
+class TestRehydrateDamage:
+    def test_dropped_token_is_flagged_not_guessed(self):
+        doc = _inline_doc("x ", "DFO 2015a)", ".")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        damaged = _replace_in_runs(flattened, "[[1]]", "")
+        rehydrated, summary = rehydrate_citations(damaged, backup)
+        assert summary["recovered"] == 0
+        assert summary["lost_ids"] == [1]
+        assert not _has_sdt(rehydrated)
+    
+    def test_bracket_stripped_token_still_recovered(self):
+        doc = _inline_doc("x ", "DFO 2015a)", ".")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        damaged = _replace_in_runs(flattened, "[[1]]", "[[1]")  # lost a closing bracket
+        rehydrated, summary = rehydrate_citations(damaged, backup)
+        assert summary["recovered"] == 1
+        assert _sdt_texts(rehydrated) == ["MPO 2015a"]
+    
+    def test_token_split_across_runs_recovered(self):
+        doc = _inline_doc("x ", "DFO 2015a)", ".")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        damaged = _split_token_across_runs(flattened, 1)
+        rehydrated, summary = rehydrate_citations(damaged, backup)
+        assert summary["recovered"] == 1
+        assert _sdt_texts(rehydrated) == ["MPO 2015a"]
+    
+    def test_duplicated_token_is_ambiguous(self):
+        doc = _inline_doc("x ", "DFO 2015a)", ".")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        # A second [[1]] elsewhere — we cannot tell which is the citation.
+        damaged = _replace_in_runs(flattened, ".", ". autre [[1]]")
+        rehydrated, summary = rehydrate_citations(damaged, backup)
+        assert summary["recovered"] == 0
+        assert summary["ambiguous_ids"] == [1]
+        assert not _has_sdt(rehydrated)
+
+
+def _no_change_llm(*args, **kwargs):
+    return "CHANGED\nNONE\nCHANGES\nNONE\n"
+
+
+class TestProofreadBytesCitationBackup:
+    def test_backup_rehydrates_and_reports_dropped(self, monkeypatch, seeded_db):
+        monkeypatch.setattr(proofreader, "chat_with", _no_change_llm)
+        # Two citations; flatten, then simulate the NMT dropping token 2.
+        doc = Document()
+        p = doc.add_paragraph()
+        p.add_run("a ")
+        p._p.append(_citation_sdt("(X 2020)", "C1"))
+        p.add_run(" b ")
+        p._p.append(_citation_sdt("(Y 2021)", "C2"))
+        p.add_run(" c.")
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        translated = _replace_in_runs(flattened, "[[2]]", "")
+        
+        out_bytes, changes = proofread_bytes(
+            translated, workflow_slug="target_only", max_iterations=1,
+            db_path=seeded_db, citation_backup=backup,
+        )
+        
+        # Citation 1 came back as an SDT; citation 2 is flagged, not guessed.
+        assert _sdt_texts(out_bytes) == ["X 2020"]
+        assert "Citations needing manual placement" in changes
+        assert "Y 2021" in changes
+    
+    def test_no_backup_leaves_citation_path_unchanged(self, monkeypatch, seeded_db):
+        # Without a backup the new section is absent (old behaviour preserved).
+        monkeypatch.setattr(proofreader, "chat_with", _no_change_llm)
+        out_bytes, changes = proofread_bytes(
+            _docx_bytes(_inline_doc("x ", "(Z 2020)", ".")),
+            workflow_slug="target_only", max_iterations=1, db_path=seeded_db,
+        )
+        assert "Citations needing manual placement" not in changes
+
+
+class TestRehydrateCellLevel:
+    def test_cell_level_citation_restored(self):
+        doc = Document()
+        cell = doc.add_table(rows=1, cols=1).cell(0, 0)
+        cell._tc.append(_citation_sdt("(Holt 2023b)", "C9"))
+        flattened, backup = flatten_citations(_docx_bytes(doc))
+        rehydrated, summary = rehydrate_citations(flattened, backup)
+        assert summary["recovered"] == 1
+        clean = Document(io.BytesIO(rehydrated))
+        tc = clean.tables[0].cell(0, 0)._tc
+        assert tc.find(".//" + qn("w:sdt")) is not None
+        assert _sdt_texts(rehydrated) == ["Holt 2023b"]
 
 
 class TestFlattenInline:

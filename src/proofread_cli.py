@@ -12,6 +12,8 @@ def main():
     parser.add_argument("target")
     parser.add_argument("--workflow-slug", required=True)
     parser.add_argument("--source", default=None)
+    parser.add_argument("--citation-backup", default=None,
+                        help="citations.json sidecar from the pre-translation flatten step")
     parser.add_argument("--max-iterations", type=int, default=3)
     parser.add_argument("--docx-out", required=True)
     parser.add_argument("--changes-out", required=True)
@@ -20,6 +22,11 @@ def main():
     
     target_bytes = Path(args.target).read_bytes()
     source_bytes = Path(args.source).read_bytes() if args.source else None
+    
+    citation_backup = None
+    if args.citation_backup:
+        import json
+        citation_backup = json.loads(Path(args.citation_backup).read_text(encoding="utf-8"))
     
     def on_progress(done, total):
         print(f"PROGRESS {done}/{total}", flush=True)
@@ -31,6 +38,7 @@ def main():
         max_iterations=args.max_iterations,
         progress_callback=on_progress,
         db_path=args.db_path,
+        citation_backup=citation_backup,
     )
     
     Path(args.docx_out).write_bytes(docx_bytes)

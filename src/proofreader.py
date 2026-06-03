@@ -16,6 +16,7 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from src.citation_tokens import rehydrate_citations
 from src.doc_finalizer import finalize_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.helpers import LLMTruncatedError, chat_with
@@ -757,8 +758,13 @@ def proofread_bytes(
         max_iterations=DEFAULT_MAX_ITERATIONS,
         progress_callback=None,
         db_path=None,
+        citation_backup=None,
 ):
     """Proofread target_bytes through the named workflow.
+
+    `citation_backup` is the sidecar produced when the source was flattened to
+    [[N]] tokens before translation; when given, citations are rehydrated from it
+    (relocation-proof) instead of restored in place from `source_bytes`.
 
     Returns (corrected_docx_bytes, changes_text).
     """
@@ -780,10 +786,17 @@ def proofread_bytes(
     # document is clean regardless of which engine produced the translation.
     target_bytes, _ = repair_document_bytes(target_bytes)
     
-    # The NMT mistranslates author names inside citations; restore each citation
-    # from the (authoritative) source, localized, while the SDTs are still in
-    # their original positions.
-    if source_bytes is not None:
+    # Restore each citation. Preferred path: the source was flattened to [[N]]
+    # tokens before translation, so rehydrate from the backup — the NMT cannot
+    # relocate a bracketed integer, and the citation text is regenerated from the
+    # authoritative source rather than read back from the (mistranslated) target.
+    # Fallback (no backup): restore in place from the source SDTs, matched by id.
+    citation_recovery = None
+    if citation_backup is not None:
+        target_bytes, citation_recovery = rehydrate_citations(
+            target_bytes, citation_backup, db_path=db_path
+        )
+    elif source_bytes is not None:
         target_bytes, _ = restore_citations_from_source(target_bytes, source_bytes, db_path=db_path)
     
     # Translation engines absorb wrapping brackets/punctuation into the citation
@@ -877,11 +890,36 @@ def proofread_bytes(
     result_bytes, _ = finalize_document_bytes(result_bytes)
     
     changes_text = _render_changes_text(state["iteration_blocks"], warnings)
+    if citation_recovery is not None:
+        changes_text += _citation_recovery_section(citation_recovery, citation_backup)
     if source_bytes is not None:
         changes_text += _manual_review_section(
             source_bytes, result_bytes, db_path, state["checklist_unresolved"],
         )
     return result_bytes, changes_text
+
+
+def _citation_recovery_section(summary, backup):
+    # Tokens that did not survive translation cleanly are listed for manual
+    # placement — never guessed. The citation text + surrounding context is given
+    # so the reviewer can find where each belongs.
+    lost = summary.get("lost_ids", [])
+    ambiguous = summary.get("ambiguous_ids", [])
+    if not lost and not ambiguous:
+        return ""
+    by_n = {record["n"]: record for record in (backup or [])}
+    lines = [
+        "\n\n=== Citations needing manual placement ===\n",
+        f"Recovered {summary['recovered']}/{summary['total']} citation tokens after "
+        "translation. These did not come back cleanly and must be placed by hand:",
+        "",
+    ]
+    for n, reason in [(i, "dropped") for i in lost] + [(i, "ambiguous") for i in ambiguous]:
+        record = by_n.get(n, {})
+        text = record.get("rendered_text") or record.get("citeproc_text") or "?"
+        context = (record.get("context_before", "") + " […] " + record.get("context_after", "")).strip()
+        lines.append(f'  [{reason}] "{text}"  near: {context}')
+    return "\n".join(lines) + "\n"
 
 
 def _format_checklist_unresolved(unresolved):
@@ -922,7 +960,7 @@ def _manual_review_section(source_bytes, result_bytes, db_path, checklist_unreso
 
 def proofread(target_path, workflow_slug, source_path=None,
               max_iterations=DEFAULT_MAX_ITERATIONS, output_dir=None,
-              db_path=None):
+              db_path=None, citation_backup_path=None):
     """File-based entrypoint. Writes <stem>_proofread.docx and <stem>_changes.txt."""
     target_path = Path(target_path)
     if not target_path.exists():
@@ -941,12 +979,18 @@ def proofread(target_path, workflow_slug, source_path=None,
             raise ValueError(f"Source must be a .docx file: {source_path}")
         source_bytes = source_path.read_bytes()
     
+    citation_backup = None
+    if citation_backup_path is not None:
+        import json
+        citation_backup = json.loads(Path(citation_backup_path).read_text(encoding="utf-8"))
+    
     out_docx_bytes, changes_text = proofread_bytes(
         target_bytes=target_bytes,
         workflow_slug=workflow_slug,
         source_bytes=source_bytes,
         max_iterations=max_iterations,
         db_path=db_path,
+        citation_backup=citation_backup,
     )
     
     output_dir = Path(output_dir) if output_dir is not None else target_path.parent
