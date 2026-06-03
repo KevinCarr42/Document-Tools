@@ -788,7 +788,6 @@ class TestHandleLexicalStep:
         return {
             "paragraphs": list(paragraphs),
             "source_paragraphs": source_paragraphs,
-            "source_table_cell_texts": None,
             "target_modes": modes if modes is not None else ["simple"] * len(paragraphs),
             "iteration_blocks": [],
             "warnings": [],
@@ -825,6 +824,34 @@ class TestHandleLexicalStep:
         assert len(fake.calls) == 1
         assert state["table_cell_corrections"] == ["Le homard est ici."]
         assert state["checklist_unresolved"] == []
+    
+    def test_table_cell_count_mismatch_routes_to_manual(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        # Source and target tables have different cell counts, so the index map is
+        # untrustworthy: the located table item goes to manual review with a
+        # warning, and no LLM call is made for the table track.
+        def fake_locate(paragraphs, lang, db):
+            if any("lobster" in (p or "").lower() for p in paragraphs):
+                return [_located(1, 0, "Lobster", "Homard")]
+            return []
+        
+        monkeypatch.setattr(proofreader, "find_located_instances", fake_locate)
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        fake = FakeLLM("CHECKLIST\nCHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["Intro."], ["Intro."], seeded_db)
+        state["source_bytes"] = _table_docx(["The lobster is here."])
+        state["target_bytes"] = _table_docx(["Le lobster est ici.", "Extra cell."])
+        state["table_cell_corrections"] = None
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 1, None,
+        )
+        assert fake.calls == []
+        assert state["table_cell_corrections"] is None
+        assert len(state["checklist_unresolved"]) == 1
+        assert any("table-cell paragraph counts differ" in w for w in state["warnings"])
     
     def test_returns_immediately_when_no_source(self, monkeypatch, seeded_db):
         from src.repositories import PromptRepository

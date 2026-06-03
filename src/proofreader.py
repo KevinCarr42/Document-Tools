@@ -63,9 +63,9 @@ _T = qn("w:t")
 # target and visible text are never touched — that stays a manual edit).
 _ISLAND_TAGS = (_SDT, _HYPERLINK, _FLD_SIMPLE)
 
-# Fixed objects (citations, hyperlinks, fields) are shown to the model as opaque
-# placeholders so it can position surrounding text correctly without editing them.
-# The instruction is appended to every LLM pass.
+# Tells the model the [[C#]] placeholders are fixed objects it must reproduce
+# verbatim. Appended to the prompt-step passes (the only passes whose text can
+# contain placeholders — checklist passes only ever see simple paragraphs).
 _PLACEHOLDER = re.compile(r"\[\[C(\d+)\]\]")
 PLACEHOLDER_INSTRUCTION = (
     "Some lines contain placeholders like [[C1]] or [[C2]] that stand in for fixed "
@@ -73,6 +73,12 @@ PLACEHOLDER_INSTRUCTION = (
     "written and in its original position; never translate, add, remove, renumber, "
     "or reorder them."
 )
+
+
+def _load_document(source):
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
+    return Document(source)
 
 
 def read_docx_paragraphs(source):
@@ -83,16 +89,8 @@ def read_docx_paragraphs(source):
     model sees the citation's position. `source` may be a path, a file-like
     object, or bytes.
     """
-    if isinstance(source, (bytes, bytearray)):
-        source = io.BytesIO(source)
-    doc = Document(source)
-    texts = []
-    for paragraph in doc.paragraphs:
-        if _paragraph_mode(paragraph) == "sdt":
-            texts.append(_paragraph_placeholder_text(paragraph._p))
-        else:
-            texts.append(paragraph.text)
-    return texts
+    doc = _load_document(source)
+    return [_render_paragraph(paragraph) for paragraph in doc.paragraphs]
 
 
 def read_docx_paragraph_modes(source):
@@ -100,9 +98,7 @@ def read_docx_paragraph_modes(source):
     paragraph, index-aligned with read_docx_paragraphs. Used to decide which
     located glossary items have an LLM write-back path. `source` may be a path,
     a file-like object, or bytes."""
-    if isinstance(source, (bytes, bytearray)):
-        source = io.BytesIO(source)
-    doc = Document(source)
+    doc = _load_document(source)
     return [_paragraph_mode(paragraph) for paragraph in doc.paragraphs]
 
 
@@ -113,9 +109,7 @@ def read_docx_table_cell_texts(source):
     matching happens against this stripped cell text rather than the body.
     `source` may be a path, a file-like object, or bytes.
     """
-    if isinstance(source, (bytes, bytearray)):
-        source = io.BytesIO(source)
-    doc = Document(source)
+    doc = _load_document(source)
     texts = []
     for table in doc.tables:
         for row in table.rows:
@@ -297,9 +291,11 @@ def _render_paragraph(paragraph):
 
 def _iter_table_cell_paragraphs(doc):
     # Deterministic traversal of every paragraph in every table cell. Merged
-    # cells yield the same paragraph more than once; that is harmless (the read
-    # sees the term at several indices, all mapping to one cell, and write-back
-    # is idempotent) and keeps source/target index-aligned.
+    # cells yield the same paragraph more than once; the read sees the term at
+    # several indices, all mapping to one cell, which keeps source/target
+    # index-aligned. Write-back is last-writer-wins for the duplicated indices —
+    # harmless when they resolve to the same text (the usual case, since they
+    # carry identical source text).
     for table in doc.tables:
         for row in table.rows:
             for cell in row.cells:
@@ -312,16 +308,12 @@ def read_docx_table_cell_paragraphs(source):
     stable for write-back), citations rendered as [[C#]] placeholders. The
     table-side analogue of read_docx_paragraphs. `source` may be a path, a
     file-like object, or bytes."""
-    if isinstance(source, (bytes, bytearray)):
-        source = io.BytesIO(source)
-    doc = Document(source)
+    doc = _load_document(source)
     return [_render_paragraph(paragraph) for paragraph in _iter_table_cell_paragraphs(doc)]
 
 
 def read_docx_table_cell_paragraph_modes(source):
-    if isinstance(source, (bytes, bytearray)):
-        source = io.BytesIO(source)
-    doc = Document(source)
+    doc = _load_document(source)
     return [_paragraph_mode(paragraph) for paragraph in _iter_table_cell_paragraphs(doc)]
 
 
@@ -422,9 +414,7 @@ def apply_corrections(source, corrected_paragraphs, output):
     `source` and `output` may be a path or file-like object. Returns a list of
     warning strings for paragraphs we refused to rewrite.
     """
-    if isinstance(source, (bytes, bytearray)):
-        source = io.BytesIO(source)
-    doc = Document(source)
+    doc = _load_document(source)
     warnings = []
     
     paragraphs = doc.paragraphs
@@ -442,9 +432,7 @@ def apply_corrections(source, corrected_paragraphs, output):
 def apply_table_cell_corrections(source, corrected_cell_paragraphs):
     """Write corrected text back into table-cell paragraphs, index-aligned with
     read_docx_table_cell_paragraphs. Returns (docx_bytes, warnings)."""
-    if isinstance(source, (bytes, bytearray)):
-        source = io.BytesIO(source)
-    doc = Document(source)
+    doc = _load_document(source)
     warnings = []
     
     paragraphs = list(_iter_table_cell_paragraphs(doc))
@@ -913,9 +901,6 @@ def proofread_bytes(
     target_bytes, _ = normalize_citation_punctuation(target_bytes)
     
     source_paragraphs = read_docx_paragraphs(source_bytes) if source_bytes else None
-    source_table_cell_texts = (
-        read_docx_table_cell_texts(source_bytes) if source_bytes else None
-    )
     
     # Deterministic enforcement of unambiguous glossary acronyms (DFO -> MPO, ...)
     # across body, tables, references and headers/footers — the regions the LLM
@@ -963,7 +948,6 @@ def proofread_bytes(
     state = {
         "paragraphs": list(target_paragraphs),
         "source_paragraphs": source_paragraphs,
-        "source_table_cell_texts": source_table_cell_texts,
         "target_modes": target_modes,
         "iteration_blocks": [],
         "warnings": [],
