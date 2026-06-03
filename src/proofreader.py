@@ -30,6 +30,7 @@ from src.translation_qa import (
     enforce_acronyms,
     format_catch_rate_report,
     measure_glossary_catch_rate,
+    normalize_citation_punctuation,
     repair_document_bytes,
     restore_citations_from_source,
     unambiguous_acronym_map,
@@ -784,6 +785,12 @@ def proofread_bytes(
     # their original positions.
     if source_bytes is not None:
         target_bytes, _ = restore_citations_from_source(target_bytes, source_bytes, db_path=db_path)
+    
+    # Translation engines absorb wrapping brackets/punctuation into the citation
+    # SDT, which the LLM passes below cannot see (the citation is an opaque
+    # placeholder). Move that edge punctuation back into the surrounding prose so
+    # what the model sees is balanced and it has no unbalanced bracket to "fix".
+    target_bytes, _ = normalize_citation_punctuation(target_bytes)
     
     source_paragraphs = read_docx_paragraphs(source_bytes) if source_bytes else None
     source_table_cell_texts = (

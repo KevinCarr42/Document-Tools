@@ -9,6 +9,7 @@ from collections import namedtuple
 from pathlib import Path
 
 from docx import Document
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from src.ooxml import iter_story_roots
@@ -16,7 +17,9 @@ from src.ooxml import iter_story_roots
 logger = logging.getLogger("doc_tools.translation_qa")
 
 _T = qn("w:t")
+_R = qn("w:r")
 _P = qn("w:p")
+_HYPERLINK = qn("w:hyperlink")
 _DEL = qn("w:del")
 _SDT = qn("w:sdt")
 _SDT_CONTENT = qn("w:sdtContent")
@@ -249,6 +252,112 @@ def restore_citations_from_source(target_bytes, source_bytes, db_path=None):
     )
     output = io.BytesIO()
     target_doc.save(output)
+    return output.getvalue(), summary
+
+
+# --- Citation punctuation normalization --------------------------------------
+#
+# A Mendeley citation SDT should hold only the citation core (e.g. "DFO 2015a"
+# or, for a grouped citation, "Holt 2009 ; DFO 2013, 2024a"). Brackets and
+# sentence punctuation that wrap it are document text, not citation text, but
+# translation engines frequently absorb them into the SDT (e.g. "DFO 2015a)"
+# with the opening "(" left in the surrounding prose). That asymmetry is what
+# breaks downstream editing: the proofreader shows each citation to the model as
+# an opaque [[C#]] placeholder, so a bracket hidden inside the SDT reads as
+# unbalanced and the model "corrects" it by adding a duplicate. Moving edge
+# punctuation out of the SDT and into the adjacent runs leaves the citation a
+# clean core and the visible prose balanced. Punctuation interior to a grouped
+# citation (the separating ";" / ",") is left untouched.
+
+_LEADING_PUNCT = re.compile(r"^[\s(\[{]+")
+_TRAILING_PUNCT = re.compile(r"[\s)\]}.,;:]+$")
+_WHITESPACE = re.compile(r"\s+")
+
+
+def _make_text_run(text):
+    run = OxmlElement("w:r")
+    node = OxmlElement("w:t")
+    node.set(_SPACE, "preserve")
+    node.text = text
+    run.append(node)
+    return run
+
+
+def _append_to_preceding_run(sdt, punct):
+    prev = sdt.getprevious()
+    if prev is not None and prev.tag == _R:
+        nodes = prev.findall(_T)
+        if nodes:
+            nodes[-1].text = (nodes[-1].text or "") + punct
+            nodes[-1].set(_SPACE, "preserve")
+            return
+        node = OxmlElement("w:t")
+        node.set(_SPACE, "preserve")
+        node.text = punct
+        prev.append(node)
+        return
+    sdt.addprevious(_make_text_run(punct))
+
+
+def _prepend_to_following_run(sdt, punct):
+    nxt = sdt.getnext()
+    if nxt is not None and nxt.tag == _R:
+        nodes = nxt.findall(_T)
+        if nodes:
+            nodes[0].text = punct + (nodes[0].text or "")
+            nodes[0].set(_SPACE, "preserve")
+            return
+        node = OxmlElement("w:t")
+        node.set(_SPACE, "preserve")
+        node.text = punct
+        nxt.append(node)
+        return
+    sdt.addnext(_make_text_run(punct))
+
+
+def _move_punct_out_of_sdt(sdt):
+    # Only inline citations (those sitting among runs in a paragraph or
+    # hyperlink) get normalized. A block- or cell-level SDT — e.g. a reference
+    # cell whose parent is <w:tc> — cannot host a sibling run, so relocating
+    # punctuation there would produce invalid OOXML that Word refuses to open;
+    # and such SDTs are not part of the placeholder path the LLM sees anyway.
+    parent = sdt.getparent()
+    if parent is None or parent.tag not in (_P, _HYPERLINK):
+        return False
+    text = _sdt_text(sdt)
+    if not text:
+        return False
+    lead_match = _LEADING_PUNCT.match(text)
+    trail_match = _TRAILING_PUNCT.search(text)
+    lead = lead_match.group(0) if lead_match else ""
+    trail = trail_match.group(0) if trail_match else ""
+    # When the whole string is punctuation the spans overlap; leave it alone.
+    if len(lead) + len(trail) >= len(text):
+        return False
+    core = text[len(lead): len(text) - len(trail)]
+    if core == text:
+        return False
+    _set_sdt_text(sdt, core)
+    lead_punct = _WHITESPACE.sub("", lead)
+    trail_punct = _WHITESPACE.sub("", trail)
+    if lead_punct:
+        _append_to_preceding_run(sdt, lead_punct)
+    if trail_punct:
+        _prepend_to_following_run(sdt, trail_punct)
+    return True
+
+
+def normalize_citation_punctuation(docx_bytes):
+    doc = Document(io.BytesIO(docx_bytes))
+    summary = {"citations_normalized": 0}
+    for sdt in _citation_sdts(doc):
+        if _move_punct_out_of_sdt(sdt):
+            summary["citations_normalized"] += 1
+    logger.info(
+        f"[translation_qa] citation punctuation normalized {summary['citations_normalized']}"
+    )
+    output = io.BytesIO()
+    doc.save(output)
     return output.getvalue(), summary
 
 

@@ -7,6 +7,7 @@ from docx.oxml.ns import qn
 
 from scripts.seed_prompts import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION
 from src import proofreader
+from src.translation_qa import normalize_citation_punctuation
 from src.proofreader import (
     _batch_checklist_paragraphs,
     _chunk_target_paragraphs,
@@ -334,6 +335,118 @@ class TestSdtAwareRewrite:
         output.seek(0)
         # Untouched: the citation survives in its original position.
         assert _raw_first_paragraph(output.getvalue()) == "texte (Cite 2020)."
+
+
+def _parens_balanced(text):
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
+def _citation_core(docx_bytes):
+    # The rendered text held inside the first paragraph's citation SDT.
+    doc = Document(io.BytesIO(docx_bytes))
+    sdt = doc.paragraphs[0]._p.find(qn("w:sdt"))
+    content = sdt.find(qn("w:sdtContent"))
+    return "".join(t.text or "" for t in content.iter(qn("w:t")))
+
+
+class TestCitationPunctuationNormalization:
+    # A Mendeley citation SDT often carries one half of a bracket pair: the
+    # opening "(" sits in the manual run before it and the matching ")" lives
+    # *inside* the citation (e.g. "(Lower Thompson and North Thompson; DFO
+    # 2015a)" = run "(...; " + citation "DFO 2015a)"). The model only sees the
+    # citation as an opaque [[C#]] placeholder, so the hidden bracket reads as
+    # unbalanced and it adds a duplicate. Normalization moves edge punctuation
+    # out of the SDT and into the prose so the visible text is balanced.
+    
+    def test_trailing_bracket_moved_out(self):
+        # p8 of 1301_en: the ")" lived inside "DFO 2015a)".
+        doc, _ = _sentence_with_citation(
+            "(Lower Thompson et North Thompson ; ", "MPO 2015a)", "."
+        )
+        cleaned, summary = normalize_citation_punctuation(_docx_bytes(doc))
+        assert summary["citations_normalized"] == 1
+        assert _citation_core(cleaned) == "MPO 2015a"
+        assert read_docx_paragraphs(cleaned) == [
+            "(Lower Thompson et North Thompson ; [[C1]])."
+        ]
+    
+    def test_leading_and_trailing_brackets_moved_out(self):
+        doc, _ = _sentence_with_citation("Threatened ", "(COSEWIC 2017)", ".")
+        cleaned, _ = normalize_citation_punctuation(_docx_bytes(doc))
+        assert _citation_core(cleaned) == "COSEWIC 2017"
+        assert read_docx_paragraphs(cleaned) == ["Threatened ([[C1]])."]
+    
+    def test_inner_punctuation_preserved(self):
+        # A grouped citation keeps its internal ";" and "," separators.
+        doc, _ = _sentence_with_citation("texte ", "(Holt 2009 ; MPO 2013, 2024a)", ".")
+        cleaned, _ = normalize_citation_punctuation(_docx_bytes(doc))
+        assert _citation_core(cleaned) == "Holt 2009 ; MPO 2013, 2024a"
+        assert read_docx_paragraphs(cleaned) == ["texte ([[C1]])."]
+    
+    def test_trailing_period_and_bracket_moved_out(self):
+        doc, _ = _sentence_with_citation("Information : ", "(Arbeider 2020).", "")
+        cleaned, _ = normalize_citation_punctuation(_docx_bytes(doc))
+        assert _citation_core(cleaned) == "Arbeider 2020"
+        assert read_docx_paragraphs(cleaned) == ["Information : ([[C1]])."]
+    
+    def test_core_without_edge_punctuation_is_untouched(self):
+        doc, _ = _sentence_with_citation("voir ", "Holt et coll. 2023b", " plus loin.")
+        cleaned, summary = normalize_citation_punctuation(_docx_bytes(doc))
+        assert summary["citations_normalized"] == 0
+        assert _citation_core(cleaned) == "Holt et coll. 2023b"
+    
+    def test_cell_level_citation_is_skipped(self):
+        # A citation control whose parent is a table cell (not a paragraph)
+        # cannot host a sibling run; relocating its trailing ")" there would
+        # produce OOXML Word refuses to open. Such SDTs must be left untouched.
+        doc = Document()
+        cell = doc.add_table(rows=1, cols=1).cell(0, 0)
+        sdt = OxmlElement("w:sdt")
+        sdt_pr = OxmlElement("w:sdtPr")
+        tag = OxmlElement("w:tag")
+        tag.set(qn("w:val"), "MENDELEY_CITATION_v3_test")
+        sdt_pr.append(tag)
+        sdt.append(sdt_pr)
+        content = OxmlElement("w:sdtContent")
+        run = OxmlElement("w:r")
+        t = OxmlElement("w:t")
+        t.text = "Holt (2023a, 2023b); MPO (2024a)"
+        run.append(t)
+        content.append(run)
+        sdt.append(content)
+        cell._tc.append(sdt)
+        
+        cleaned, summary = normalize_citation_punctuation(_docx_bytes(doc))
+        assert summary["citations_normalized"] == 0
+        # No run was inserted directly inside the cell.
+        clean_doc = Document(io.BytesIO(cleaned))
+        tc = clean_doc.tables[0].cell(0, 0)._tc
+        assert tc.find(qn("w:r")) is None
+    
+    def test_normalized_placeholder_round_trips_with_single_bracket(self):
+        # End-to-end: after normalization the model sees balanced parens, echoes
+        # the placeholder unchanged, and apply_corrections yields a single ")".
+        doc, _ = _sentence_with_citation(
+            "(Lower Thompson et North Thompson ; ", "MPO 2015a)", "."
+        )
+        cleaned, _ = normalize_citation_punctuation(_docx_bytes(doc))
+        placeholder = read_docx_paragraphs(cleaned)[0]
+        assert _parens_balanced(placeholder)
+        output = io.BytesIO()
+        warnings = apply_corrections(cleaned, [placeholder], output)
+        assert warnings == []
+        output.seek(0)
+        result = _raw_first_paragraph(output.getvalue())
+        assert _parens_balanced(result)
+        assert result == "(Lower Thompson et North Thompson ; MPO 2015a)."
 
 
 class TestRenderChangesText:
