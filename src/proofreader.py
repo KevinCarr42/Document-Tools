@@ -56,14 +56,22 @@ _RUN = qn("w:r")
 _SDT = qn("w:sdt")
 _T = qn("w:t")
 
-# Citations (Mendeley content controls) are shown to the model as opaque
-# placeholders so it can position surrounding text correctly without seeing or
-# editing the citation. The instruction is appended to every LLM pass.
+# Tokenizable "islands": single child elements of a paragraph that we hand the
+# model as opaque [[C#]] placeholders and restore verbatim — citations (Mendeley
+# content controls), hyperlinks, and simple fields. The model edits the prose
+# around them without ever seeing or altering the island itself (so a hyperlink's
+# target and visible text are never touched — that stays a manual edit).
+_ISLAND_TAGS = (_SDT, _HYPERLINK, _FLD_SIMPLE)
+
+# Fixed objects (citations, hyperlinks, fields) are shown to the model as opaque
+# placeholders so it can position surrounding text correctly without editing them.
+# The instruction is appended to every LLM pass.
 _PLACEHOLDER = re.compile(r"\[\[C(\d+)\]\]")
 PLACEHOLDER_INSTRUCTION = (
-    "Some lines contain citation placeholders like [[C1]] or [[C2]]. Keep every "
-    "placeholder exactly as written and in its original position; never translate, "
-    "add, remove, renumber, or reorder them."
+    "Some lines contain placeholders like [[C1]] or [[C2]] that stand in for fixed "
+    "objects (citations, hyperlinks, fields). Keep every placeholder exactly as "
+    "written and in its original position; never translate, add, remove, renumber, "
+    "or reorder them."
 )
 
 
@@ -240,47 +248,48 @@ def parse_checklist_response(response, expected_paragraph_count):
 
 
 def _paragraph_is_complex(paragraph):
-    """True if the paragraph has hyperlinks, fields, or embedded drawings."""
+    """True if the paragraph has an embedded drawing or a complex (fldChar) field
+    — content that cannot be tokenized as an island and rewritten around safely.
+    Hyperlinks and simple fields are islands (see _ISLAND_TAGS), not complex."""
     p_elem = paragraph._p
     for child in p_elem:
-        tag = child.tag
-        if tag in (_HYPERLINK, _FLD_SIMPLE):
+        if child.tag == _RUN and child.find(f".//{_DRAWING}") is not None:
             return True
-        if tag == _RUN and child.find(f".//{_DRAWING}") is not None:
-            return True
-        if tag == _RUN and child.find(f".//{_FLD_CHAR}") is not None:
+        if child.tag == _RUN and child.find(f".//{_FLD_CHAR}") is not None:
             return True
     return False
 
 
 def _paragraph_mode(paragraph):
-    """Classify a paragraph for rewriting: 'complex' (skip), 'sdt' (citation-aware
-    rewrite), or 'simple' (plain rewrite)."""
+    """Classify a paragraph for rewriting: 'complex' (skip — drawing or complex
+    field), 'sdt' (has tokenizable islands — citations, hyperlinks, simple fields
+    — rewrite the prose around them), or 'simple' (plain rewrite)."""
     if _paragraph_is_complex(paragraph):
         return "complex"
-    if paragraph._p.find(f".//{_SDT}") is not None:
+    if any(child.tag in _ISLAND_TAGS for child in paragraph._p):
         return "sdt"
     return "simple"
 
 
 def _paragraph_placeholder_text(p_elem):
-    """Concatenate a paragraph's direct-run text in order, with each citation
-    content control rendered as a [[C#]] placeholder."""
+    """Concatenate a paragraph's direct-run text in order, with each island
+    (citation, hyperlink, or simple field) rendered as a [[C#]] placeholder so the
+    model edits the surrounding prose without seeing or altering the island."""
     parts = []
-    citation_index = 0
+    island_index = 0
     for child in p_elem:
         if child.tag == _RUN:
             parts.append("".join(t.text or "" for t in child.findall(_T)))
-        elif child.tag == _SDT:
-            citation_index += 1
-            parts.append(f"[[C{citation_index}]]")
+        elif child.tag in _ISLAND_TAGS:
+            island_index += 1
+            parts.append(f"[[C{island_index}]]")
     return "".join(parts)
 
 
 def _render_paragraph(paragraph):
-    # The text the LLM sees: an sdt (citation) paragraph is rendered with [[C#]]
-    # placeholders, everything else as plain text. Shared by the body and
-    # table-cell readers.
+    # The text the LLM sees: a paragraph with islands (citations/hyperlinks/fields)
+    # is rendered with [[C#]] placeholders, everything else as plain text. Shared
+    # by the body and table-cell readers.
     if _paragraph_mode(paragraph) == "sdt":
         return _paragraph_placeholder_text(paragraph._p)
     return paragraph.text
@@ -349,20 +358,21 @@ def _set_run_group_text(run_group, text):
 
 
 def _rewrite_paragraph_with_sdts(p_elem, new_text):
-    """Rewrite the manual text around fixed citation SDTs, keeping each SDT in
-    place. Returns False (caller skips) if the placeholders did not round-trip."""
-    sdt_count = sum(1 for child in p_elem if child.tag == _SDT)
+    """Rewrite the manual text around fixed islands (citations, hyperlinks, simple
+    fields), keeping each island in place. Returns False (caller skips, leaving the
+    original paragraph untouched) if the placeholders did not round-trip."""
+    island_count = sum(1 for child in p_elem if child.tag in _ISLAND_TAGS)
     parts = _PLACEHOLDER.split(new_text)
     segments = parts[0::2]
     numbers = parts[1::2]
-    if numbers != [str(i + 1) for i in range(sdt_count)]:
+    if numbers != [str(i + 1) for i in range(island_count)]:
         return False
     
-    # Manual runs grouped by the SDT boundaries: group[0] precedes the first
-    # SDT, group[1] sits between the first and second, and so on.
+    # Manual runs grouped by the island boundaries: group[0] precedes the first
+    # island, group[1] sits between the first and second, and so on.
     groups = [[]]
     for child in p_elem:
-        if child.tag == _SDT:
+        if child.tag in _ISLAND_TAGS:
             groups.append([])
         elif child.tag == _RUN:
             groups[-1].append(child)
@@ -388,7 +398,7 @@ def _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, loc
         if mode == "complex":
             if new_text != paragraph.text:
                 warnings.append(
-                    f"{location} {i} skipped (contains hyperlink, field, or image); please correct manually. "
+                    f"{location} {i} skipped (contains a complex field or image); please correct manually. "
                     f'Suggested: "{new_text}"'
                 )
             continue
@@ -397,7 +407,7 @@ def _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, loc
                 continue
             if not _rewrite_paragraph_with_sdts(paragraph._p, new_text):
                 warnings.append(
-                    f"{location} {i} skipped (citation placeholders were altered); please correct manually. "
+                    f"{location} {i} skipped (citation/link placeholders were altered); please correct manually. "
                     f'Suggested: "{new_text}"'
                 )
             continue

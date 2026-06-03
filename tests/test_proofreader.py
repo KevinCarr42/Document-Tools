@@ -43,14 +43,34 @@ def _table_docx(cell_texts):
 
 
 def _build_complex_docx():
-    # A paragraph carrying a hyperlink element — the kind apply_corrections
-    # refuses to rewrite.
+    # A paragraph carrying a complex (fldChar) field — the kind apply_corrections
+    # refuses to rewrite (it cannot be tokenized as an island).
     doc = Document()
     paragraph = doc.add_paragraph("complex paragraph")
-    paragraph._p.append(OxmlElement("w:hyperlink"))
+    run = paragraph.add_run()
+    fld_char = OxmlElement("w:fldChar")
+    fld_char.set(qn("w:fldCharType"), "begin")
+    run._r.append(fld_char)
     buffer = io.BytesIO()
     doc.save(buffer)
     return buffer.getvalue()
+
+
+def _sentence_with_hyperlink(pre, link_text, post):
+    # A paragraph: manual run + hyperlink island + manual run.
+    doc = Document()
+    paragraph = doc.add_paragraph()
+    paragraph.add_run(pre)
+    hyperlink = OxmlElement("w:hyperlink")
+    run = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.set(qn("xml:space"), "preserve")
+    t.text = link_text
+    run.append(t)
+    hyperlink.append(run)
+    paragraph._p.append(hyperlink)
+    paragraph.add_run(post)
+    return doc, paragraph
 
 
 def _build_citation_docx():
@@ -266,10 +286,19 @@ class TestParagraphIsComplex:
         paragraph = doc.add_paragraph("just text")
         assert _paragraph_is_complex(paragraph) is False
     
-    def test_paragraph_with_hyperlink_is_complex(self):
+    def test_paragraph_with_hyperlink_is_not_complex(self):
+        # A hyperlink is now a tokenizable island, not complex.
+        doc, paragraph = _sentence_with_hyperlink("see ", "the Act", " here.")
+        assert _paragraph_is_complex(paragraph) is False
+        assert proofreader._paragraph_mode(paragraph) == "sdt"
+    
+    def test_paragraph_with_complex_field_is_complex(self):
         doc = Document()
-        paragraph = doc.add_paragraph("link text")
-        paragraph._p.append(OxmlElement("w:hyperlink"))
+        paragraph = doc.add_paragraph("ref ")
+        run = paragraph.add_run()
+        fld_char = OxmlElement("w:fldChar")
+        fld_char.set(qn("w:fldCharType"), "begin")
+        run._r.append(fld_char)
         assert _paragraph_is_complex(paragraph) is True
 
 
@@ -313,6 +342,36 @@ class TestApplyCorrections:
         assert "skipped" in warnings[0]
         output.seek(0)
         assert read_docx_paragraphs(output) != ["a different value"]
+
+
+class TestHyperlinkIsland:
+    def test_hyperlink_renders_as_placeholder(self):
+        doc, _ = _sentence_with_hyperlink("see ", "the Act", " for details.")
+        assert read_docx_paragraphs(_docx_bytes(doc)) == ["see [[C1]] for details."]
+    
+    def test_rewrite_keeps_hyperlink_verbatim(self):
+        # The prose around the link is rewritten; the link text/target is untouched.
+        doc, _ = _sentence_with_hyperlink("see ", "the Act", " for details.")
+        output = io.BytesIO()
+        warnings = apply_corrections(
+            _docx_bytes(doc), ["consultez [[C1]] pour plus de détails."], output,
+        )
+        assert warnings == []
+        output.seek(0)
+        result = output.getvalue()
+        assert _raw_first_paragraph(result) == "consultez the Act pour plus de détails."
+        assert Document(io.BytesIO(result)).paragraphs[0]._p.find(qn("w:hyperlink")) is not None
+    
+    def test_dropped_placeholder_keeps_original(self):
+        doc, _ = _sentence_with_hyperlink("see ", "the Act", " for details.")
+        output = io.BytesIO()
+        warnings = apply_corrections(
+            _docx_bytes(doc), ["consultez pour plus de détails."], output,
+        )
+        assert len(warnings) == 1
+        assert "placeholders" in warnings[0]
+        output.seek(0)
+        assert _raw_first_paragraph(output.getvalue()) == "see the Act for details."
 
 
 class TestSdtAwareRewrite:
