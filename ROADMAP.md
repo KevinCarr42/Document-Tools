@@ -5,10 +5,10 @@ design choice (if any), recommendation, and a small code sketch keyed to the
 existing seams. Keep this document short — it is a map, not a spec.
 
 **Status legend:** ✅ shipped · ⏸ deferred · ⬜ not started. Sections (a), (b),
-(e), (f) and the lexical-constraints work have shipped; where the implementation
-diverged from the original sketch a **Shipped as** note records what actually
-landed. The code sketches below are kept as historical rationale — read the
-named modules for current behaviour.
+(e), (f), (g) and the lexical-constraints work have shipped; where the
+implementation diverged from the original sketch a **Shipped as** note records
+what actually landed. The code sketches below are kept as historical rationale —
+read the named modules for current behaviour.
 
 ---
 
@@ -595,10 +595,64 @@ doc" semantics, which summary output doesn't fit cleanly.
 
 ---
 
+## g. Translation post-edit, glossary coverage & citation handling — ✅ shipped
+
+Post-Azure cleanup for translated CSAS documents. Detailed design lives in
+`CITATION_FLATTEN_PLAN.md` and `GLOSSARY_INSTANCE_CHECKLIST_PLAN.md`; this is the
+map entry.
+
+**Shipped as.**
+- **Procedural QA** — `src/translation_qa.py`: citation-whitespace repair,
+  double-space collapse, NBSP/number localization, a deterministic scanner
+  (`scan_document_bytes`) the LLM can call to confirm residue, and a glossary
+  catch-rate measure. Offline eval: `scripts/eval_procedural_cleanup.py`.
+- **Glossary as located checklist** — deterministic safe-subset acronym
+  enforcement (`enforce_acronyms` everywhere, incl. tables/headers) + an LLM
+  located-checklist for inflecting terms (`_handle_lexical_step`), now covering
+  **body paragraphs and table cells**.
+- **Citation flatten→token→rehydrate** — `src/citation_tokens.py`: before
+  translation, flatten Mendeley SDTs to `[[N]]` tokens + a backup sidecar; after
+  translation, rehydrate verbatim with localized text, flagging any token that
+  didn't survive. Wired into `proofread_bytes(citation_backup=...)`; CLIs
+  `python -m src.citation_tokens flatten|rehydrate`.
+- **Island generalization** — citations, **hyperlinks, and simple fields** are
+  tokenized as opaque `[[C#]]` islands (`_ISLAND_TAGS`) so every LLM pass edits
+  the prose around them and restores them verbatim, with a round-trip-or-skip
+  fallback. Only drawings / complex (fldChar) fields still hard-skip.
+
+### Optional follow-ups — your call (⬜ unless noted)
+
+Low-priority; the system is correct and safe without them. Pros/cons in the two
+plan docs.
+
+1. **`--flatten-final` plain-text citation copy** ⬜ — emit citations as plain
+   text (no live Mendeley field) for a delivery copy. *Rec: skip unless a
+   field-free deliverable is explicitly required; fields can be unlinked in Word.*
+2. **Sidecar↔document association default** ⬜ — auto-discover
+   `<stem>.citations.json` next to the doc, with a hard error on id/count
+   mismatch. *Rec: light touch, only if citation-flatten becomes routine;
+   explicit path is already safe.*
+3. **Visible "missing citation" marker** ⬜ — inline marker for an unrecovered
+   token instead of report-only. *Rec: keep report-only — we don't know where a
+   dropped citation belonged, so a marker is noise.*
+4. **Retire `restore_citations_from_source`** ⬜ — drop the in-place SDT restore
+   once flatten is the default ingest path. *Rec: keep as the no-backup fallback
+   for now; revisit after a few real flatten runs.*
+5. **Glossary checklist inside island / reference paragraphs** ⏸ — auto-apply
+   inflecting terms inside hyperlink/field/bibliography paragraphs (today routed
+   to manual review). *Rec: leave manual — bibliography is mostly keep-original,
+   high false-positive risk, low value.*
+6. **Master glossary `CO→OC` / `CSA→CAS` mis-fires** ⬜ *(data, not code)* — the
+   safe-subset rule already excludes them (no production effect). *Rec: glossary
+   owner removes/fixes those rows in the master XLSX.*
+
+---
+
 ## Suggested order
 
 Done: **b** (database) → **e** (prompt/workflow/glossary UI) → **a**
-(multi-step proofreader) → lexical constraints. Remaining:
+(multi-step proofreader) → lexical constraints → **g** (translation post-edit,
+glossary coverage, citation handling). Remaining:
 
 1. **f — plain-language summary** *(small; F1 is a single agent call + a seeded
    prompt)*. Good next pickup — low risk, user-visible, no dependency on the
