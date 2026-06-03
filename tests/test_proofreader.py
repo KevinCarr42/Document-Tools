@@ -21,12 +21,25 @@ from src.proofreader import (
     apply_corrections,
     build_checklist_message,
     build_user_message,
+    apply_table_cell_corrections,
     parse_checklist_response,
     parse_response,
     proofread_bytes,
     read_docx_paragraph_modes,
     read_docx_paragraphs,
+    read_docx_table_cell_paragraphs,
 )
+
+
+def _table_docx(cell_texts):
+    # A one-row table with one cell per text.
+    doc = Document()
+    table = doc.add_table(rows=1, cols=len(cell_texts))
+    for cell, text in zip(table.rows[0].cells, cell_texts):
+        cell.text = text
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
 
 
 def _build_complex_docx():
@@ -681,6 +694,20 @@ class TestProofreadBytes:
         assert fake.calls == []
 
 
+class TestTableCellCoverage:
+    def test_read_and_apply_round_trip(self):
+        data = _table_docx(["The lobster.", "Other."])
+        assert read_docx_table_cell_paragraphs(data) == ["The lobster.", "Other."]
+        out, warnings = apply_table_cell_corrections(data, ["Le homard.", "Other."])
+        assert warnings == []
+        assert read_docx_table_cell_paragraphs(out) == ["Le homard.", "Other."]
+    
+    def test_apply_count_mismatch_raises(self):
+        data = _table_docx(["a", "b"])
+        with pytest.raises(ValueError):
+            apply_table_cell_corrections(data, ["only one"])
+
+
 class _StubStep:
     def __init__(self, prompt_name):
         self.step_kind = "lexical"
@@ -709,6 +736,36 @@ class TestHandleLexicalStep:
             "db_path": db_path,
             "checklist_unresolved": [],
         }
+    
+    def test_table_cell_survivor_is_sent_and_corrected(self, monkeypatch, seeded_db):
+        from src.repositories import PromptRepository
+        
+        # The glossary term lives in a table cell, not the body — the body track
+        # finds nothing, the table track locates it, routes it to the LLM, and the
+        # correction lands in state["table_cell_corrections"] for write-back.
+        def fake_locate(paragraphs, lang, db):
+            if any("lobster" in (p or "").lower() for p in paragraphs):
+                return [_located(1, 0, "Lobster", "Homard")]
+            return []
+        
+        monkeypatch.setattr(proofreader, "find_located_instances", fake_locate)
+        monkeypatch.setattr(proofreader, "detect_language", lambda text: "en")
+        fake = FakeLLM(
+            "CHECKLIST\nitem 1: fixed\nCHANGED\n[1] Le homard est ici.\n"
+            'CHANGES\n1. [1] "lobster" -> "homard" - item 1\n'
+        )
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        state = self._state(["Intro."], ["Intro."], seeded_db)
+        state["source_bytes"] = _table_docx(["The lobster is here."])
+        state["target_bytes"] = _table_docx(["Le lobster est ici."])
+        state["table_cell_corrections"] = None
+        proofreader._handle_lexical_step(
+            state, _StubStep("lexical_default"),
+            PromptRepository(seeded_db), 1, None,
+        )
+        assert len(fake.calls) == 1
+        assert state["table_cell_corrections"] == ["Le homard est ici."]
+        assert state["checklist_unresolved"] == []
     
     def test_returns_immediately_when_no_source(self, monkeypatch, seeded_db):
         from src.repositories import PromptRepository

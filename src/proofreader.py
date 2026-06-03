@@ -277,6 +277,45 @@ def _paragraph_placeholder_text(p_elem):
     return "".join(parts)
 
 
+def _render_paragraph(paragraph):
+    # The text the LLM sees: an sdt (citation) paragraph is rendered with [[C#]]
+    # placeholders, everything else as plain text. Shared by the body and
+    # table-cell readers.
+    if _paragraph_mode(paragraph) == "sdt":
+        return _paragraph_placeholder_text(paragraph._p)
+    return paragraph.text
+
+
+def _iter_table_cell_paragraphs(doc):
+    # Deterministic traversal of every paragraph in every table cell. Merged
+    # cells yield the same paragraph more than once; that is harmless (the read
+    # sees the term at several indices, all mapping to one cell, and write-back
+    # is idempotent) and keeps source/target index-aligned.
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    yield paragraph
+
+
+def read_docx_table_cell_paragraphs(source):
+    """Ordered text of every table-cell paragraph (empties kept, so the index is
+    stable for write-back), citations rendered as [[C#]] placeholders. The
+    table-side analogue of read_docx_paragraphs. `source` may be a path, a
+    file-like object, or bytes."""
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
+    doc = Document(source)
+    return [_render_paragraph(paragraph) for paragraph in _iter_table_cell_paragraphs(doc)]
+
+
+def read_docx_table_cell_paragraph_modes(source):
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
+    doc = Document(source)
+    return [_paragraph_mode(paragraph) for paragraph in _iter_table_cell_paragraphs(doc)]
+
+
 def _rewrite_simple_paragraph(paragraph, new_text):
     """Replace the text of a simple paragraph while preserving the first run's
     style. Clears subsequent runs but leaves their elements in place."""
@@ -341,6 +380,32 @@ def _rewrite_paragraph_with_sdts(p_elem, new_text):
     return True
 
 
+def _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, location):
+    # Shared rewrite loop for an index-aligned list of paragraphs (body or table
+    # cells). `location` is the label used in skip warnings.
+    for i, (paragraph, new_text) in enumerate(zip(paragraphs, corrected_paragraphs), start=1):
+        mode = _paragraph_mode(paragraph)
+        if mode == "complex":
+            if new_text != paragraph.text:
+                warnings.append(
+                    f"{location} {i} skipped (contains hyperlink, field, or image); please correct manually. "
+                    f'Suggested: "{new_text}"'
+                )
+            continue
+        if mode == "sdt":
+            if new_text == _paragraph_placeholder_text(paragraph._p):
+                continue
+            if not _rewrite_paragraph_with_sdts(paragraph._p, new_text):
+                warnings.append(
+                    f"{location} {i} skipped (citation placeholders were altered); please correct manually. "
+                    f'Suggested: "{new_text}"'
+                )
+            continue
+        if new_text == paragraph.text:
+            continue
+        _rewrite_simple_paragraph(paragraph, new_text)
+
+
 def apply_corrections(source, corrected_paragraphs, output):
     """Open the source docx, apply corrections, write to output.
 
@@ -359,30 +424,30 @@ def apply_corrections(source, corrected_paragraphs, output):
             f"document paragraph count {len(paragraphs)}."
         )
     
-    for i, (paragraph, new_text) in enumerate(zip(paragraphs, corrected_paragraphs), start=1):
-        mode = _paragraph_mode(paragraph)
-        if mode == "complex":
-            if new_text != paragraph.text:
-                warnings.append(
-                    f"Paragraph {i} skipped (contains hyperlink, field, or image); please correct manually. "
-                    f'Suggested: "{new_text}"'
-                )
-            continue
-        if mode == "sdt":
-            if new_text == _paragraph_placeholder_text(paragraph._p):
-                continue
-            if not _rewrite_paragraph_with_sdts(paragraph._p, new_text):
-                warnings.append(
-                    f"Paragraph {i} skipped (citation placeholders were altered); please correct manually. "
-                    f'Suggested: "{new_text}"'
-                )
-            continue
-        if new_text == paragraph.text:
-            continue
-        _rewrite_simple_paragraph(paragraph, new_text)
-    
+    _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, "Paragraph")
     doc.save(output)
     return warnings
+
+
+def apply_table_cell_corrections(source, corrected_cell_paragraphs):
+    """Write corrected text back into table-cell paragraphs, index-aligned with
+    read_docx_table_cell_paragraphs. Returns (docx_bytes, warnings)."""
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
+    doc = Document(source)
+    warnings = []
+    
+    paragraphs = list(_iter_table_cell_paragraphs(doc))
+    if len(paragraphs) != len(corrected_cell_paragraphs):
+        raise ValueError(
+            f"Corrected table-cell paragraph count {len(corrected_cell_paragraphs)} does not "
+            f"match document table-cell paragraph count {len(paragraphs)}."
+        )
+    
+    _apply_paragraph_corrections(paragraphs, corrected_cell_paragraphs, warnings, "Table cell paragraph")
+    output = io.BytesIO()
+    doc.save(output)
+    return output.getvalue(), warnings
 
 
 def _render_changes_text(iteration_blocks, warnings):
@@ -601,41 +666,42 @@ def _batch_checklist_paragraphs(paragraph_indices, paragraphs):
     return batches
 
 
-def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number):
+def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number,
+                        source_texts, target_texts, label):
     # One sweep over the pending checklist items: batch them by paragraph, ask
-    # the model to fix/confirm/keep each, apply edits, and report which items it
-    # addressed. Returns the set of item_ids the model dispositioned.
+    # the model to fix/confirm/keep each, apply edits to target_texts, and report
+    # which items it addressed. `source_texts`/`target_texts` are the index-aligned
+    # arrays (body paragraphs or table-cell paragraphs); `label` names the track
+    # in warnings/change headers. Returns the set of item_ids dispositioned.
     items_by_para = {}
     for instance in items:
         items_by_para.setdefault(instance.paragraph_index, []).append(instance)
-    batches = _batch_checklist_paragraphs(sorted(items_by_para), state["paragraphs"])
+    batches = _batch_checklist_paragraphs(sorted(items_by_para), target_texts)
     
     dispositioned = set()
     for batch in batches:
         user_msg = build_checklist_message(
-            batch, items_by_para, state["source_paragraphs"],
-            state["paragraphs"], source_lang,
+            batch, items_by_para, source_texts, target_texts, source_lang,
         )
         response = _safe_chat(user_msg, prompt_body)
         if response is None:
             first, last = batch[0] + 1, batch[-1] + 1
             state["warnings"].append(
-                f"Paragraphs {first}-{last} hit the Azure content filter during the "
-                f"lexical checklist pass and were left unverified."
+                f"{label} items {first}-{last} hit the Azure content filter and were left unverified."
             )
             continue
         if not _record_checklist_batch(state, batch, items_by_para, response,
-                                       iteration_number, dispositioned):
+                                       iteration_number, dispositioned,
+                                       target_texts, label):
             first, last = batch[0] + 1, batch[-1] + 1
             state["warnings"].append(
-                f"Paragraphs {first}-{last}: the lexical checklist response could not "
-                f"be parsed and was skipped."
+                f"{label} items {first}-{last}: the response could not be parsed and was skipped."
             )
     return dispositioned
 
 
 def _record_checklist_batch(state, batch, items_by_para, response,
-                            iteration_number, dispositioned):
+                            iteration_number, dispositioned, target_texts, label):
     # A malformed diff makes this a skippable batch rather than a whole-run
     # abort (the document is token-expensive to reproduce).
     if "CHANGED" not in response or "CHANGES" not in response:
@@ -645,13 +711,13 @@ def _record_checklist_batch(state, batch, items_by_para, response,
         response, expected_paragraph_count=len(batch),
     )
     for local_index, new_text in changed.items():
-        state["paragraphs"][local_to_global[local_index]] = new_text
+        target_texts[local_to_global[local_index]] = new_text
     valid_ids = {instance.item_id for index in batch for instance in items_by_para[index]}
     dispositioned |= {item_id for item_id in dispositions if item_id in valid_ids}
     global_changes = _remap_checklist_change_lines(changes, local_to_global)
     if global_changes:
         state["iteration_blocks"].append(
-            (f"lexical checklist - Iteration {iteration_number}", global_changes)
+            (f"{label} - Iteration {iteration_number}", global_changes)
         )
     return True
 
@@ -669,6 +735,52 @@ def _remap_checklist_change_lines(changes, local_to_global):
     return remapped
 
 
+def _lexical_track(state, prompt_body, located, source_texts, target_texts,
+                   modes, source_lang, max_iterations, progress_callback, label):
+    # Run the located-instance checklist over one index-aligned track (body or
+    # table cells). Edits target_texts in place; returns the unresolved instances.
+    # Only simple paragraphs have an LLM write-back path; sdt/complex (and any
+    # index past the modes list) go straight to manual review.
+    pending, _checked = eliminate_satisfied(located, target_texts)
+    editable = []
+    manual = []
+    for instance in pending:
+        index = instance.paragraph_index
+        mode = modes[index] if index < len(modes) else "complex"
+        (editable if mode == "simple" else manual).append(instance)
+    
+    resolved = set()
+    for iteration in range(1, max_iterations + 1):
+        editable = [
+            instance for instance in editable
+            if instance.item_id not in resolved
+               and not target_satisfied(instance.hit, target_texts[instance.paragraph_index])
+        ]
+        if not editable:
+            break
+        before = {instance.item_id for instance in editable}
+        resolved |= _run_checklist_pass(
+            state, prompt_body, editable, source_lang, iteration,
+            source_texts, target_texts, label,
+        )
+        if progress_callback is not None:
+            progress_callback(iteration, max_iterations)
+        still_open = {
+            instance.item_id for instance in editable
+            if instance.item_id not in resolved
+               and not target_satisfied(instance.hit, target_texts[instance.paragraph_index])
+        }
+        if still_open == before:
+            # No progress this round — stop rather than spin on legitimate keeps.
+            break
+    
+    return manual + [
+        instance for instance in editable
+        if instance.item_id not in resolved
+           and not target_satisfied(instance.hit, target_texts[instance.paragraph_index])
+    ]
+
+
 def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_callback):
     # Glossary-as-checklist: every instance of a glossary term is located in the
     # source by paragraph index; the same index in the target is checked
@@ -676,72 +788,57 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     # confirms, or keeps each one. Items still open at the end go to manual
     # review. Acronyms ride along here too (most are already deterministically
     # enforced, so they fall out in elimination; only run-split survivors remain).
+    # Two tracks share the machinery: the body paragraphs and the table cells.
     if state["source_paragraphs"] is None:
         return
     source_lang = detect_language("\n".join(state["source_paragraphs"]))
     if source_lang is None:
         return
-    located = find_located_instances(
+    prompt = _resolve_prompt(prompt_repo, step.prompt_name)
+    unresolved = []
+    
+    body_located = find_located_instances(
         state["source_paragraphs"], source_lang, state["db_path"],
     )
-    if not located:
-        return
+    if body_located:
+        # The whole scheme rests on source/target sharing structure: item N's
+        # source position maps to target position N. If the counts diverge
+        # (different engine, manual edits), that index map is untrustworthy, so
+        # every located item goes to manual review with its source location.
+        if len(state["source_paragraphs"]) != len(state["paragraphs"]):
+            state["warnings"].append(
+                "Source and target paragraph counts differ; the glossary checklist "
+                "could not align them and routed every located item to manual review."
+            )
+            unresolved += list(body_located)
+        else:
+            unresolved += _lexical_track(
+                state, prompt.body, body_located, state["source_paragraphs"],
+                state["paragraphs"], state["target_modes"], source_lang,
+                max_iterations, progress_callback, "lexical checklist",
+            )
     
-    # The whole scheme rests on source/target sharing structure: item N's source
-    # position maps to target position N. If the counts diverge (different
-    # engine, manual edits), that index map is untrustworthy — we can neither
-    # eliminate against the target nor route an item to the right paragraph — so
-    # every located item goes to manual review with its source location.
-    if len(state["source_paragraphs"]) != len(state["paragraphs"]):
-        state["warnings"].append(
-            "Source and target paragraph counts differ; the glossary checklist "
-            "could not align them and routed every located item to manual review."
-        )
-        state["checklist_unresolved"] = list(located)
-        return
+    # Table-cell track: glossary terms inside table cells (a region the body pass
+    # never reaches). Acronyms there are already enforced deterministically; this
+    # routes the surviving context-sensitive terms to the LLM and writes them back.
+    source_cells = read_docx_table_cell_paragraphs(state["source_bytes"]) if state.get("source_bytes") else []
+    table_located = find_located_instances(source_cells, source_lang, state["db_path"]) if source_cells else []
+    if table_located:
+        target_cells = read_docx_table_cell_paragraphs(state["target_bytes"])
+        if len(source_cells) != len(target_cells):
+            state["warnings"].append(
+                "Source and target table-cell paragraph counts differ; the glossary "
+                "checklist routed every located table item to manual review."
+            )
+            unresolved += list(table_located)
+        else:
+            cell_modes = read_docx_table_cell_paragraph_modes(state["target_bytes"])
+            unresolved += _lexical_track(
+                state, prompt.body, table_located, source_cells, target_cells,
+                cell_modes, source_lang, max_iterations, None, "table checklist",
+            )
+            state["table_cell_corrections"] = target_cells
     
-    pending, _checked = eliminate_satisfied(located, state["paragraphs"])
-    
-    modes = state["target_modes"]
-    editable = []
-    manual = []
-    for instance in pending:
-        index = instance.paragraph_index
-        mode = modes[index] if index < len(modes) else "complex"
-        # Only simple body paragraphs have an LLM write-back path; tables/headers
-        # and complex (hyperlink/field) paragraphs go straight to manual review.
-        (editable if mode == "simple" else manual).append(instance)
-    
-    prompt = _resolve_prompt(prompt_repo, step.prompt_name)
-    resolved = set()
-    for iteration in range(1, max_iterations + 1):
-        editable = [
-            instance for instance in editable
-            if instance.item_id not in resolved
-               and not target_satisfied(instance.hit, state["paragraphs"][instance.paragraph_index])
-        ]
-        if not editable:
-            break
-        before = {instance.item_id for instance in editable}
-        resolved |= _run_checklist_pass(
-            state, prompt.body, editable, source_lang, iteration,
-        )
-        if progress_callback is not None:
-            progress_callback(iteration, max_iterations)
-        still_open = {
-            instance.item_id for instance in editable
-            if instance.item_id not in resolved
-               and not target_satisfied(instance.hit, state["paragraphs"][instance.paragraph_index])
-        }
-        if still_open == before:
-            # No progress this round — stop rather than spin on legitimate keeps.
-            break
-    
-    unresolved = manual + [
-        instance for instance in editable
-        if instance.item_id not in resolved
-           and not target_satisfied(instance.hit, state["paragraphs"][instance.paragraph_index])
-    ]
     state["checklist_unresolved"] = unresolved
 
 
@@ -862,6 +959,11 @@ def proofread_bytes(
         "warnings": [],
         "db_path": str(db_path),
         "checklist_unresolved": [],
+        # The lexical step's table-cell track needs the docx bytes to locate
+        # cell terms (source) and write corrections back (target).
+        "source_bytes": source_bytes,
+        "target_bytes": target_bytes,
+        "table_cell_corrections": None,
     }
     
     for step in steps:
@@ -873,6 +975,14 @@ def proofread_bytes(
     output_buffer = io.BytesIO()
     warnings = state["warnings"] + apply_corrections(target_bytes, state["paragraphs"], output_buffer)
     result_bytes = output_buffer.getvalue()
+    
+    # Write back any table-cell corrections the lexical step produced (the body
+    # apply above only touches doc.paragraphs).
+    if state["table_cell_corrections"] is not None:
+        result_bytes, table_warnings = apply_table_cell_corrections(
+            result_bytes, state["table_cell_corrections"]
+        )
+        warnings += table_warnings
     
     # Re-run the deterministic acronym enforcement on the final document so any
     # acronym an LLM pass reintroduced (or that it just fixed across runs, now
