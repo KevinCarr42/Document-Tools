@@ -232,10 +232,15 @@ at [`data/documents/tool_comparison.md`](data/documents/tool_comparison.md).
 
 ## 7. Project Status & Future Work
 
-**Shipped:** agentic multi-pass proofreading with glossary enforcement · deep
-formatting cleanup and EN/FR localization · plain-language summarization ·
-pluggable translation with auto-shrink · versioned prompt / workflow / glossary
-database with full in-app editing · bilingual UI · Docker packaging.
+**Deployed:**
+
+- agentic multi-pass proofreading with glossary enforcement (awaiting resources)
+- deep formatting cleanup and EN/FR localization
+- plain-language summarization (awaiting resources)
+- pluggable translation with auto-shrink
+- versioned prompt / workflow / glossary database with full in-app editing
+- bilingual UI
+- Docker packaging
 
 **Designed and awaiting resources:**
 
