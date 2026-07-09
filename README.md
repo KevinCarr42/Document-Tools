@@ -1,6 +1,269 @@
+<div align="center">
+
 # Document Tools
 
-A bilingual (English / French) Streamlit app that bundles a few `.docx` utilities backed by Azure AI Translator and a vendored image-shrinker. Oversized files are automatically shrunk to fit Azure's 10 MB synchronous-translation limit by re-encoding embedded images.
+### AI-Powered Document Automation for Science Publications
+
+[![Status](https://img.shields.io/badge/status-active_pilot-brightgreen)](#7-project-status--future-work)
+[![AI](https://img.shields.io/badge/AI-agentic_proofreading-blueviolet)](#3-approach)
+[![Bilingual](https://img.shields.io/badge/bilingual-EN%20%2F%20FR-blue)](#2-background)
+[![Python](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)](#requirements)
+[![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](#run-the-streamlit-app)
+[![Docker](https://img.shields.io/badge/deploy-Docker_ready-2496ED?logo=docker&logoColor=white)](#run-in-docker)
+
+**A modular, bilingual (EN/FR) document-automation pipeline that prepares complex
+Word documents for publication — agentic AI proofreading, terminology enforcement,
+deep formatting cleanup, plain-language summarization, and pluggable prebuilt
+translation — with a human reviewer in control at every step.**
+
+*Open Science, Science Publications · Lead Researcher: Kevin Carr*
+
+</div>
+
+---
+
+## 1. Project Summary
+
+Preparing a bilingual scientific document for publication is slow, repetitive,
+expert work: enforcing preferred terminology across hundreds of pages, repairing
+formatting debris, localizing numbers and punctuation between English and French
+conventions, validating translations, and producing plain-language summaries.
+**Document Tools** automates the mechanical parts of that work so that
+specialists spend their time on judgment, not janitorial editing.
+
+The application is a configurable, low-code **document-preparation assembly
+line**. Each capability — proofread, format, summarize, shrink, translate — is an
+independent, reorderable module. The AI centrepiece is **agentic proofreading**:
+a deterministic scanner locates candidate terminology and quality issues, and a
+large language model applies corrections *in context* — rewriting grammatical
+agreement, skipping terms inside quotations and proper nouns, and producing a
+full changes report for the human reviewer. A next phase, **agentic formatting**
+(LLM-suggested structural cleanup), is designed and awaiting resources.
+
+The project deliberately **builds on prebuilt AI services rather than training
+custom models**. Translation is an optional, decoupled step with a pluggable
+endpoint — Azure AI Translator today, swappable for any internal or external
+service (including GCTranslate) as departmental requirements evolve. Every
+prompt, workflow step, and glossary entry is editable directly in the user
+interface, so tuning the system is a settings change, not a development project.
+
+|                        |                                                                                                                       |
+|------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| **What it is**         | A bilingual document-automation pilot for science publishing workflows                                                |
+| **Core AI capability** | Agentic (LLM) proofreading with managed terminology enforcement                                                       |
+| **Design principle**   | Orchestrate prebuilt services; train nothing; keep humans in the loop                                                 |
+| **Configurability**    | Prompts, workflows, and glossaries fully editable in-app — no code changes                                            |
+| **Translation**        | Optional pluggable step (Azure today; GCTranslate or others can slot in)                                              |
+| **Status**             | Active pilot — proofreading, formatting, summarization, and translation shipped; agentic formatting pending resources |
+
+## 2. Background
+
+Canadian Science Advisory Secretariat (CSAS) documents carry legal, scientific, and
+official-languages obligations. Producing them means moving large, heavily
+formatted Word documents through terminology enforcement, quality assurance,
+formatting standardization, and bilingual publication — largely by hand.
+
+This pilot is the product of a sustained research program (2025–2026) that
+systematically evaluated automation approaches against real published science
+advisory documents, including blind human evaluation by subject-matter staff.
+The research produced one central, measured finding:
+
+> **Deterministic automation cannot make contextual judgment calls — agentic AI
+> can.** A rules-based find-and-replace layer for preferred terminology failed
+> on **92% of tracked cases** in a formal internal design review, even with nine
+> retries per sentence. The same task, restructured as a *deterministic scanner
+> plus an LLM that applies each correction in context*, reliably preserved
+> meaning — and shipped as this application's proofreading engine.
+
+That finding drove the project's architecture: **stop trying to build better
+models; orchestrate the best prebuilt ones, and put the intelligence into an
+agentic quality layer that can reason about context.** Fixing a mistranslated
+term or a style rule is now a glossary or prompt edit made in the UI — not a
+retraining run, not a code change.
+
+```mermaid
+timeline
+    title From Research to Working Pilot
+    2025: Research phase — data pipelines, model evaluation, blind human quality surveys
+    Early 2026: Measured finding — deterministic term replacement fails 92% of tracked cases
+            : Pivot to agentic AI — scanner finds issues, LLM applies fixes in context
+    Mid 2026: Document Tools pilot — modular automation app built on prebuilt AI services
+    Next: Agentic formatting + expanded workflows (pending resources)
+```
+
+## 3. Approach
+
+### 3.1 A modular assembly line, not a monolith
+
+Every capability is an independent step. Steps can be run alone, reordered, or
+combined; the translation step is optional and its engine is pluggable.
+
+```mermaid
+flowchart LR
+    A["Word document<br/>(.docx)"] --> B["Shrink<br/>auto image<br/>compression"]
+    B --> C["Translate<br/><i>prebuilt engine —<br/>pluggable: Azure,<br/>GCTranslate, ...</i>"]
+    C --> D["Agentic<br/>Proofread<br/><i>LLM + managed<br/>glossary</i>"]
+    D --> E["Format<br/>deep cleanup +<br/>EN/FR localization"]
+    E --> F["Summarize<br/>plain language"]
+    F --> G["Human Review<br/><b>always</b>"]
+    style D fill: #6b4fbb, color: #fff
+    style G fill: #2c5f2d, color: #fff
+```
+
+*Every step is optional and independently useful — the proofreader works on any
+translated document regardless of where it was translated, and the formatter
+works on documents that were never translated at all.*
+
+### 3.2 Agentic proofreading — the core innovation
+
+The proofreader pairs deterministic precision with AI judgment. Mechanical
+scanning finds every candidate issue; the LLM decides — with full sentence
+context — how each correction should actually be applied.
+
+```mermaid
+flowchart TB
+    subgraph DET["Deterministic — precise and auditable"]
+        S1["Scan document against managed glossaries<br/>acronyms · technical terms · place names · species · table variables"]
+        S2["Build a located checklist of candidate corrections"]
+        S1 --> S2
+    end
+    subgraph LLM["Agentic — contextual judgment"]
+        L1["LLM reviews grammar, phrasing,<br/>and translation accuracy"]
+        L2["LLM applies each glossary correction <i>in context</i> —<br/>fixes grammatical agreement, skips quotations<br/>and proper nouns, flags uncertainty"]
+        L1 --> L2
+    end
+    DET --> LLM
+    LLM --> OUT["Corrected document<br/>+ full changes report for the reviewer"]
+    style DET fill: #eef2f7, color: #1e2761
+    style LLM fill: #efe9fb, color: #3d2a70
+    style OUT fill: #2c5f2d, color: #fff
+```
+
+Why this matters: a find-and-replace rule can't know that *Lobster* inside
+*Lobster Cove* is part of a place name, or that a term inside a direct quotation
+must stay untouched. An agentic pass is handed the candidate substitution *and*
+its surrounding sentence, and applies it only where it genuinely belongs.
+
+### 3.3 Built on prebuilt services — nothing custom-trained
+
+| Layer                                | What's used                                                            | Why                                                               |
+|--------------------------------------|------------------------------------------------------------------------|-------------------------------------------------------------------|
+| Translation                          | **Azure AI Translator** (pluggable — any engine can slot in)           | Proven, maintained, commodity capability; not worth rebuilding    |
+| Agentic proofreading & summarization | **Azure OpenAI** (frontier LLMs via API)                               | Contextual judgment that deterministic code cannot replicate      |
+| Terminology & linguistics            | **spaCy** open-source NLP (lemmas, named entities)                     | Precise, free, auditable scanning                                 |
+| Configuration                        | SQLite-backed prompts, workflows, glossaries — **all editable in-app** | Non-developers tune the system like a style guide, not a codebase |
+
+## 4. Capabilities Delivered
+
+Six integrated tools, in production shape today, behind a fully bilingual
+(EN/FR) interface:
+
+- **Proofread** — the flagship. Configurable multi-pass agentic review:
+  an LLM grammar / phrasing / mistranslation pass, followed by the
+  scanner-plus-LLM glossary-enforcement pass described above. Outputs a
+  corrected document **plus a changes report** so the reviewer sees exactly
+  what was done and why. Works on any translated document, from any source.
+- **Format** — deep, deterministic document cleanup: resolves fragmented
+  text runs, resets manual font colours, removes formatting debris, localizes
+  numbers and punctuation between English and French conventions
+  (`1,234.5` ↔ `1 234,5`), pins the correct proofing language, and flags
+  tables of contents and cross-references for refresh. Produces a summary of
+  every change.
+- **Summarize** — plain-language summaries of technical documents for a
+  general audience. Reads the *whole* document (long documents are chunked and
+  refined section by section); prompts are versioned and tunable in Settings.
+- **Translate** — English ↔ French via the pluggable prebuilt engine, with
+  oversized files automatically shrunk to fit the endpoint's limits.
+- **Shrink** — standalone image re-compression for oversized documents
+  (accessibility and file-size compliance).
+- **Settings** — the governance surface: every AI prompt (versioned), every
+  workflow step (reorderable), and every glossary entry across five managed
+  categories (~thousands of curated terms, including 2,400+ official place
+  names) is editable directly in the UI.
+
+<div align="center">
+
+|        6         |              5              |            2,400+            |                   100%                    |                               0                               |
+|:----------------:|:---------------------------:|:----------------------------:|:-----------------------------------------:|:-------------------------------------------------------------:|
+| integrated tools | managed glossary categories | curated official place names | prebuilt AI services — no custom training | code changes needed to tune prompts, workflows, or glossaries |
+
+</div>
+
+## 5. How This Complements Existing Tools
+
+Document Tools occupies a distinct niche: **document preparation and quality
+assurance**, not translation and not general chat. It is designed to *work
+with* existing Government of Canada tools, not to duplicate them.
+
+| Capability                                            | **Document Tools**                                              | **GCTranslate**             | **CanChat**               |
+|-------------------------------------------------------|-----------------------------------------------------------------|-----------------------------|---------------------------|
+| Primary purpose                                       | Configurable document-preparation pipeline                      | Document translation        | General AI chat assistant |
+| Translation                                           | Optional pluggable step — **can use GCTranslate as its engine** | ✅ Core strength             | Prompt-only, limited      |
+| Deep formatting cleanup                               | ✅ Yes                                                           | —                           | —                         |
+| Managed glossary enforcement                          | ✅ Five curated categories, editable in-app                      | Built-in, not user-editable | Prompt-only               |
+| Multi-pass proofreading with changes report           | ✅ Yes                                                           | —                           | Prompt-only, limited      |
+| Whole-document plain-language summary                 | ✅ Yes                                                           | —                           | Limited by document size  |
+| User customization (prompts / workflows / glossaries) | ✅ High — all in-app                                             | —                           | —                         |
+| Modularity                                            | ✅ Every step independent & reorderable                          | —                           | —                         |
+
+**The key relationship:** GCTranslate is a translation service; Document Tools
+is everything that has to happen *around* translation for a scientific document
+to be publishable. Because translation is a decoupled, pluggable step in this
+pipeline, GCTranslate is a candidate engine *inside* Document Tools — the two
+are complementary by construction. The full comparison provided to CDOS lives
+at [`data/documents/tool_comparison.md`](data/documents/tool_comparison.md).
+
+## 6. Governance, Cost & Human Oversight
+
+- **Human-in-the-loop, by design.** Nothing this tool produces is a
+  substitute for a qualified human reviewer. Science advisory documents carry
+  legal, scientific, and official-languages obligations; every output is a
+  draft plus a transparent changes report, built to *speed up and improve*
+  human review — never to remove it.
+- **Auditable.** Every proofreading pass produces a full report of what
+  changed. Prompts and glossaries are versioned, so the behaviour of the
+  system at any point in time can be reconstructed.
+- **Lightweight footprint.** The system orchestrates pay-per-use prebuilt
+  services rather than hosting or training models; at realistic science-
+  publication volumes (a few hundred documents per year), annual compute
+  costs are expected to remain extremely small.
+- **Maintainable by the business, not just by developers.** Terminology
+  and style rules are maintained the way a style guide is maintained today —
+  through the Settings UI — keeping long-term ownership with the people who
+  own the content.
+
+## 7. Project Status & Future Work
+
+**Shipped:** agentic multi-pass proofreading with glossary enforcement · deep
+formatting cleanup and EN/FR localization · plain-language summarization ·
+pluggable translation with auto-shrink · versioned prompt / workflow / glossary
+database with full in-app editing · bilingual UI · Docker packaging.
+
+**Designed and awaiting resources:**
+
+- **Agentic formatting** — extending the agentic pattern from proofreading
+  to document structure: an LLM suggests formatting corrections (heading
+  detection, list repair, structural cleanup) and applies them as tracked,
+  reviewable changes. The pipeline seams for this are already built; it slots
+  in as one additional step.
+- **Guided document agent** — a conversational interface that lets a user
+  direct the full toolchain ("translate this, enforce the glossary, and give
+  me a plain-language summary") in one request.
+- Platform items: async handling for very large files, additional formats
+  (PDF, PPTX, XLSX), source-language auto-detection.
+
+Detailed engineering planning lives in [`ROADMAP.md`](ROADMAP.md).
+
+<br>
+
+---
+
+# Technical Documentation
+
+A bilingual (English / French) Streamlit app that bundles `.docx` utilities
+backed by Azure AI Translator and Azure OpenAI, with a vendored image-shrinker.
+Oversized files are automatically shrunk to fit Azure's 10 MB
+synchronous-translation limit by re-encoding embedded images.
 
 ## Features
 
@@ -100,6 +363,7 @@ To shrink a `.docx` independently of translation:
 
 ```python
 from src.doc_shrinker import compress_docx_images
+
 compress_docx_images("big.docx", target_bytes=10 * 1024 * 1024)
 # writes big_compressed.docx
 ```
@@ -108,6 +372,7 @@ To clean up formatting (reset manual colours, merge disjointed runs):
 
 ```python
 from src.doc_formatter import format_document
+
 format_document("messy.docx")
 # writes messy_formatted.docx
 ```
