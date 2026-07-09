@@ -134,8 +134,6 @@ flowchart TB
     end
     DET --> LLM
     LLM --> OUT["Corrected document<br/>+ full changes report for the reviewer"]
-    style DET fill: #eef2f7, color: #1e2761
-    style LLM fill: #efe9fb, color: #3d2a70
     style OUT fill: #2c5f2d, color: #fff
 ```
 
