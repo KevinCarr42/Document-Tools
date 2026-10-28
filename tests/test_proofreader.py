@@ -319,6 +319,46 @@ class TestRewriteSimpleParagraph:
         _rewrite_simple_paragraph(paragraph, "added text")
         assert paragraph.text == "added text"
 
+    def test_unchanged_subscript_keeps_its_run(self):
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        paragraph.add_run("Catch at 85% S")
+        paragraph.add_run("MSY").font.subscript = True
+        paragraph.add_run(" was low.")
+        crossed = _rewrite_simple_paragraph(paragraph, "Prises à 85 % SMSY était faible.")
+        assert paragraph.text == "Prises à 85 % SMSY était faible."
+        assert [(run.text, bool(run.font.subscript)) for run in paragraph.runs] == [
+            ("Prises à 85 % S", False), ("MSY", True), (" était faible.", False),
+        ]
+        assert crossed == []
+
+    def test_italic_species_name_survives_an_edit_elsewhere(self):
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        paragraph.add_run("La ")
+        paragraph.add_run("Gadus morhua").font.italic = True
+        paragraph.add_run(" est abondante.")
+        _rewrite_simple_paragraph(paragraph, "La Gadus morhua est très abondante.")
+        assert [(run.text, bool(run.font.italic)) for run in paragraph.runs] == [
+            ("La ", False), ("Gadus morhua", True), (" est très abondante.", False),
+        ]
+
+    def test_edit_across_formatting_is_reported(self):
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        paragraph.add_run("85 % S")
+        paragraph.add_run("MSY").font.subscript = True
+        crossed = _rewrite_simple_paragraph(paragraph, "85 % GRMD")
+        assert paragraph.text == "85 % GRMD"
+        assert crossed == [("SMSY", "GRMD")]
+
+    def test_edit_across_identically_formatted_runs_is_not_reported(self):
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        paragraph.add_run("foo")
+        paragraph.add_run("bar")
+        assert _rewrite_simple_paragraph(paragraph, "replacement") == []
+
 
 class TestApplyCorrections:
     def test_applies_changed_paragraphs(self, make_docx):
@@ -342,6 +382,16 @@ class TestApplyCorrections:
         assert "skipped" in warnings[0]
         output.seek(0)
         assert read_docx_paragraphs(output) != ["a different value"]
+
+    def test_edit_across_formatting_adds_a_warning(self):
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        paragraph.add_run("85 % S")
+        paragraph.add_run("MSY").font.subscript = True
+        output = io.BytesIO()
+        warnings = apply_corrections(_docx_bytes(doc), ["85 % GRMD"], output)
+        assert len(warnings) == 1
+        assert '"SMSY" was rewritten as "GRMD"' in warnings[0]
 
 
 class TestHyperlinkIsland:
@@ -372,6 +422,20 @@ class TestHyperlinkIsland:
         assert "placeholders" in warnings[0]
         output.seek(0)
         assert _raw_first_paragraph(output.getvalue()) == "see the Act for details."
+
+    def test_rewrite_keeps_italic_run_beside_hyperlink(self):
+        doc, paragraph = _sentence_with_hyperlink("see ", "the Act", " for ")
+        paragraph.add_run("Salmo salar").font.italic = True
+        paragraph.add_run(".")
+        output = io.BytesIO()
+        warnings = apply_corrections(
+            _docx_bytes(doc), ["consultez [[C1]] pour Salmo salar."], output,
+        )
+        assert warnings == []
+        runs = Document(io.BytesIO(output.getvalue())).paragraphs[0].runs
+        assert [(run.text, bool(run.font.italic)) for run in runs if run.text] == [
+            ("consultez ", False), (" pour ", False), ("Salmo salar", True), (".", False),
+        ]
 
 
 class TestSdtAwareRewrite:

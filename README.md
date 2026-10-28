@@ -327,7 +327,8 @@ uv run python scripts/seed_prompts.py
 # 2. Wipe and reload the five per-category glossary tables (acronyms,
 #    technical_terms, place_names, species_names, table_variables) from
 #    the source files in data/lexical_constraints/:
-#      - CSAS Technical Terms Master doc.xlsx        (4 sheets — canonical)
+#      - Draft CSAS Translation Lexicon.xlsx         (4 sheets — canonical;
+#        superseded versions live in older_versions/)
 #      - vw_Place_Names_Noms_Lieux_APCA_V2_FGP.csv   (~2,400 place names)
 #      - table_translations.json                     (deduped to most-common per EN term)
 uv run python scripts/import_lexical_constraints.py

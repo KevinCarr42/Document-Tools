@@ -15,7 +15,7 @@ from src.repositories import (
 
 DB_PATH = ROOT / "data" / "document_tools.db"
 DATA_DIR = ROOT / "data" / "lexical_constraints"
-XLSX_PATH = DATA_DIR / "CSAS Technical Terms Master doc.xlsx"
+XLSX_PATH = DATA_DIR / "Draft CSAS Translation Lexicon.xlsx"
 TABLE_TRANSLATIONS_PATH = DATA_DIR / "table_translations.json"
 PLACE_NAMES_CSV_PATH = DATA_DIR / "vw_Place_Names_Noms_Lieux_APCA_V2_FGP.csv"
 

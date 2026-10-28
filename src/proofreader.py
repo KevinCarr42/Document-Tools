@@ -6,6 +6,7 @@ SQLite store) names an ordered list of steps, each dispatched by `step_kind`.
 """
 
 import argparse
+import difflib
 import io
 import math
 import re
@@ -15,6 +16,7 @@ from pathlib import Path
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from lxml import etree
 
 from src.citation_tokens import rehydrate_citations
 from src.doc_finalizer import finalize_document_bytes
@@ -326,48 +328,109 @@ def read_docx_table_cell_paragraph_modes(source):
     return [_paragraph_mode(paragraph) for paragraph in _iter_table_cell_paragraphs(doc)]
 
 
+# Corrections are written back as a word-level diff against the existing text
+# nodes, so every word the model left alone stays in its original run and keeps
+# its italic/bold/sub/superscript formatting. Replaced or inserted words take
+# the formatting of the run they land in. A replacement whose old text spanned
+# differently formatted runs (e.g. "S" + subscript "MSY" rewritten as one word)
+# cannot be split back faithfully, so it is reported for manual review.
+_DIFF_TOKEN = re.compile(r"\w+|\s+|[^\w\s]")
+
+
+def _run_format_key(run):
+    properties = run.find(qn("w:rPr"))
+    if properties is None:
+        return b""
+    return etree.tostring(properties)
+
+
+def _diff_into_text_nodes(text_nodes, new_text):
+    old_text = "".join(node.text or "" for node in text_nodes)
+    owner = []
+    for index, node in enumerate(text_nodes):
+        owner.extend([index] * len(node.text or ""))
+    format_keys = [_run_format_key(node.getparent()) for node in text_nodes]
+
+    old_tokens = _DIFF_TOKEN.findall(old_text)
+    new_tokens = _DIFF_TOKEN.findall(new_text)
+    old_starts = [0]
+    for token in old_tokens:
+        old_starts.append(old_starts[-1] + len(token))
+
+    pieces = [[] for _ in text_nodes]
+    crossed = []
+    matcher = difflib.SequenceMatcher(None, old_tokens, new_tokens, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        start, end = old_starts[i1], old_starts[i2]
+        if tag == "equal":
+            for position in range(start, end):
+                pieces[owner[position]].append(old_text[position])
+            continue
+        inserted = "".join(new_tokens[j1:j2])
+        if not inserted:
+            continue
+        if start < end:
+            target = owner[start]
+            spanned_formats = {format_keys[owner[position]] for position in range(start, end)}
+            if len(spanned_formats) > 1:
+                crossed.append((old_text[start:end], inserted))
+        elif start > 0:
+            target = owner[start - 1]
+        elif old_text:
+            target = owner[0]
+        else:
+            target = 0
+        pieces[target].append(inserted)
+
+    for node, parts in zip(text_nodes, pieces):
+        node.text = "".join(parts)
+        node.set(qn("xml:space"), "preserve")
+    return crossed
+
+
 def _rewrite_simple_paragraph(paragraph, new_text):
-    """Replace the text of a simple paragraph while preserving the first run's
-    style. Clears subsequent runs but leaves their elements in place."""
+    """Replace the text of a simple paragraph, keeping unchanged words in their
+    original runs so inline formatting survives. Returns the (old, new) edits that
+    spanned differently formatted runs."""
     runs = paragraph.runs
     if not runs:
         paragraph.add_run(new_text)
-        return
-    runs[0].text = new_text
-    for run in runs[1:]:
-        run.text = ""
+        return []
+    text_nodes = [node for run in runs for node in run._r.findall(_T)]
+    if not text_nodes or "".join(node.text or "" for node in text_nodes) != paragraph.text:
+        # Tabs and breaks live outside <w:t>, so the diff cannot line up; put the
+        # text in the first run (whose setter renders them) and clear the rest.
+        runs[0].text = new_text
+        for run in runs[1:]:
+            run.text = ""
+        return []
+    return _diff_into_text_nodes(text_nodes, new_text)
 
 
 def _set_run_group_text(run_group, text):
-    # Put the text into the group's first run (preserving its style) and clear
-    # the rest. A run with no <w:t> gets one created.
-    first = run_group[0]
-    text_nodes = first.findall(_T)
+    # Diff the text into the group's existing text nodes (see
+    # _diff_into_text_nodes). A group with no <w:t> gets one in its first run.
+    text_nodes = [node for run in run_group for node in run.findall(_T)]
     if text_nodes:
-        text_nodes[0].text = text
-        text_nodes[0].set(qn("xml:space"), "preserve")
-        for node in text_nodes[1:]:
-            node.text = ""
-    else:
-        node = OxmlElement("w:t")
-        node.set(qn("xml:space"), "preserve")
-        node.text = text
-        first.append(node)
-    for run in run_group[1:]:
-        for node in run.findall(_T):
-            node.text = ""
+        return _diff_into_text_nodes(text_nodes, text)
+    node = OxmlElement("w:t")
+    node.set(qn("xml:space"), "preserve")
+    node.text = text
+    run_group[0].append(node)
+    return []
 
 
 def _rewrite_paragraph_with_sdts(p_elem, new_text):
     """Rewrite the manual text around fixed islands (citations, hyperlinks, simple
-    fields), keeping each island in place. Returns False (caller skips, leaving the
-    original paragraph untouched) if the placeholders did not round-trip."""
+    fields), keeping each island in place. Returns None (caller skips, leaving the
+    original paragraph untouched) if the placeholders did not round-trip, else the
+    (old, new) edits that spanned differently formatted runs."""
     island_count = sum(1 for child in p_elem if child.tag in _ISLAND_TAGS)
     parts = _PLACEHOLDER.split(new_text)
     segments = parts[0::2]
     numbers = parts[1::2]
     if numbers != [str(i + 1) for i in range(island_count)]:
-        return False
+        return None
     
     # Manual runs grouped by the island boundaries: group[0] precedes the first
     # island, group[1] sits between the first and second, and so on.
@@ -378,17 +441,19 @@ def _rewrite_paragraph_with_sdts(p_elem, new_text):
         elif child.tag == _RUN:
             groups[-1].append(child)
     if len(groups) != len(segments):
-        return False
-    
+        return None
+    # No run to hold non-empty text (model added text where there was none) —
+    # refuse rather than guess a position. Checked up front so a refusal leaves
+    # the paragraph untouched.
     for run_group, segment in zip(groups, segments):
-        if not run_group:
-            # No run to hold non-empty text (model added text where there was
-            # none) — refuse rather than guess a position.
-            if segment.strip():
-                return False
-            continue
-        _set_run_group_text(run_group, segment)
-    return True
+        if not run_group and segment.strip():
+            return None
+
+    crossed = []
+    for run_group, segment in zip(groups, segments):
+        if run_group:
+            crossed += _set_run_group_text(run_group, segment)
+    return crossed
 
 
 def _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, location):
@@ -406,15 +471,22 @@ def _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, loc
         if mode == "sdt":
             if new_text == _paragraph_placeholder_text(paragraph._p):
                 continue
-            if not _rewrite_paragraph_with_sdts(paragraph._p, new_text):
+            crossed = _rewrite_paragraph_with_sdts(paragraph._p, new_text)
+            if crossed is None:
                 warnings.append(
                     f"{location} {i} skipped (citation/link placeholders were altered); please correct manually. "
                     f'Suggested: "{new_text}"'
                 )
-            continue
-        if new_text == paragraph.text:
-            continue
-        _rewrite_simple_paragraph(paragraph, new_text)
+                continue
+        else:
+            if new_text == paragraph.text:
+                continue
+            crossed = _rewrite_simple_paragraph(paragraph, new_text)
+        for old_text, replacement in crossed:
+            warnings.append(
+                f'{location} {i}: "{old_text}" was rewritten as "{replacement}" across differently '
+                f"formatted text (e.g. a subscript or italic); please check its formatting manually."
+            )
 
 
 def apply_corrections(source, corrected_paragraphs, output):
