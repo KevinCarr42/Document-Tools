@@ -1,16 +1,16 @@
 # Document Tools: Model Evaluation Test Plan
 
-*Companion to `MODEL_SELECTION_OPTIONS.md` · October 27, 2026 · Kevin Carr*
-
 ## 1. Purpose
 
-This plan tests candidate Azure OpenAI models on Document Tools' real workload, so that the model decision rests on measured evidence rather than vendor claims. It answers three questions:
+This plan tests the GPT-6 family of Azure OpenAI models on Document Tools' real workload, so that the model decision rests on measured evidence rather than vendor claims. It answers three questions:
 
-1. **Time:** How much reviewer time does each model save compared with reviewing raw machine translation without the tool?
-2. **Money:** What does each model actually cost per document, and what is the net value once staff time is counted?
-3. **Quality:** How well does each model find and fix real problems without introducing new ones? This is judged on objective, pre-agreed criteria.
+1. **Quality:** How well does each model find and fix real problems without introducing new ones?
+2. **Money:** What does each model actually cost per document?
+3. **Fitness:** Does the cheapest acceptable model hold up on whole documents, not just isolated passages?
 
-**Guiding principle:** a model passes only if it saves time **without lowering final quality**. Faster review of a worse document is a failure.
+**Guiding principles:**
+- A model passes only if it improves the translation **without introducing errors**. A cheaper model that damages meaning is a failure.
+- **The test must cost less than the decision is worth.** At about 100 documents a year, the difference between the cheapest and most expensive model is approximately \$600, based on estimated yearly costs of \$3 and \$600 per year, for Luna and Astra, respectively. The test budget is therefore capped at **\$250 CAD** in API spend (Section 11), and staff time is kept to a few days.
 
 ---
 
@@ -20,69 +20,82 @@ Conditions are ordered from lowest to highest capability and cost.
 
 | ID | Model | Reasoning effort | `MODELS` key (`src/helpers.py`) | Role in test |
 |---|---|---|---|---|
-| **M0** | *No LLM* (raw Azure Translator output) | n/a | n/a | Control for the time study |
+| **M0** | *No LLM* (deterministic passes only) | n/a | `none` | Baseline: what the pipeline fixes without any model |
 | **M1** | GPT-6 Luna | `low` | `gpt-6-luna-low` | Low-cost tier |
 | **M2** | GPT-6.1 Terra | `low` | `gpt-6.1-terra-low` | Mid tier (candidate for lexical, proofreading, and summary steps; budget single-model option) |
 | **M3** | GPT-6.1 Sol | `low` | `gpt-6.1-sol-low` | Recommended tier, cheap setting |
 | **M4** | GPT-6.1 Sol | `medium` | `gpt-6.1-sol-medium` | Recommended tier, default setting |
 | **M5** | GPT-6 Astra | `medium` | `gpt-6-astra-medium` | Premium tier |
 
-GPT-4.1, the current production model, is not tested. The prompts were tuned on it, but it is not a candidate going forward, and M0 (no LLM) is the control that matters for the time and quality questions.
-
-GPT-6.1 Terra's Canada East price is not yet published. Cost results (Q14) for M2 use the estimate in `prices.js` until Microsoft publishes, then get recomputed from the logged token counts.
 
 ### 2.1 Deployments and reasoning effort
 
 - **Four Azure deployments, five conditions.** Each model (Luna, Terra, Sol, and Astra) has one Global Standard deployment in the Canada East resource. Deployment names are set in `.env` (`AZURE_OPENAI_DEPLOYMENT_GPT6_LUNA`, `..._GPT61_TERRA`, `..._GPT61_SOL`, and `..._GPT6_ASTRA`).
 - **Reasoning effort is a request parameter, not a deployment setting.** It is sent with each API call (`reasoning={"effort": ...}` on the Responses API). M3 and M4 therefore use the **same Sol deployment** and differ only in the parameter. Each condition is a separate entry in the `MODELS` registry, so selecting a condition selects both the deployment and the effort level.
-- **All GPT-6 conditions use the Responses API**, the same path GPT-4.1 uses today.
-- **Version pinning.** Each logged call records the model version string Azure returns (`response_model`). Deployment names and version strings are checked at the start of testing and **pinned for the whole test**. If Microsoft updates a model mid-test, the log shows exactly which runs are affected, and those runs are redone.
+- **All conditions use the Responses API.**
+- **Version pinning.** Each logged call records the model version string Azure returns (`response_model`). Version strings are checked at the start of testing and **pinned for the whole test**. If Microsoft updates a model mid-test, the log shows exactly which runs are affected, and those runs are redone.
 
 ---
 
-## 3. Test Materials
+## 3. Test Design
 
-### 3.1 Corpus: 24 published CSAS documents
+The test has two tiers. The statistical comparison happens on **small, purpose-built test cases**, which are cheap to run and easy to score. **Whole documents** are used only to confirm that the finalists behave on real input.
 
-| Stratum | Count | Notes |
-|---|---|---|
-| Direction EN→FR | 16 | Matches real volume (most originals are English) |
-| Direction FR→EN | 8 | |
-| Document types | mixed | Research Documents, Science Advisory Reports, and Proceedings |
-| Length | mixed | ~1/3 short (<20 pp.), ~1/3 medium (20–60 pp.), ~1/3 long (>60 pp.) |
+| Tier | Material | Conditions | Purpose | API budget |
+|---|---|---|---|---|
+| **1. Case bank** | 150 short test cases (1–3 paragraphs each) with a known answer | All (M0–M5) | Statistical comparison: fix rate, false alarms, traps, introduced errors | ~\$65 |
+| **2. Whole documents** | 3 published CSAS documents, raw machine translation | M0 plus the 2 finalists from Tier 1 | Confirm finalists on real, full-length input: integrity, consistency, cost per document | ~\$50 |
+| *Optional* | 2 documents reviewed by staff | M0 and the winner | Indicative review-time check, if reviewers are available | none |
 
-Each document must have a **published Translation Bureau translation**, which serves as the human reference. Because these documents are already public, testing does not raise data-residency concerns.
+**Why cases instead of whole documents.** A 50-page document costs roughly 100 times as much to run as a short test case, yet most of its paragraphs contain nothing to fix, and every edit has to be scored by hand. A test case concentrates the signal: each one has exactly one known problem (or none), so scoring is mostly automatic, and 150 cases give more statistical power than 20 documents at a small fraction of the cost.
 
-**Split:**
-- **4 documents** form the *development set*. They are used only for prompt adjustments (Step 3).
-- **20 documents** form the *test set*. Nobody looks at these while prompts are being tuned.
+**What cases cannot show.** A case has no surrounding document, so it cannot test cross-document consistency, behaviour on long inputs, citation handling, or real per-document cost. Tier 2 covers those.
 
-### 3.2 Three versions of each test document
+---
 
-| Version | How it's made | What it measures |
-|---|---|---|
-| **A. Raw MT** | Source run through Azure Translator (the pipeline's real input) | Real-world performance, time study |
-| **B. Seeded** | Translation Bureau reference with **~30 known errors injected** per document (Section 3.3) | Recall and precision against a known answer key |
-| **C. Clean reference** | Translation Bureau text, untouched | Over-editing: every change a model makes here is unnecessary |
+## 4. Test Materials
 
-### 3.3 Seeded error mix (per document, ~30 errors)
+### 4.1 Case bank: 150 test cases, plus 15 for development
+
+Each case is a pair of tiny `.docx` files: a source passage and its target-language passage. Each one has an answer-key entry. Cases come from published CSAS documents with **Translation Bureau translations**, so the material is public and raises no data-residency concerns. About two-thirds are EN→FR and one-third FR→EN, matching real volume.
+
+| Case type | # | How it's made | What it measures |
+|---|---|---|---|
+| **Seeded error** | 85 | A Translation Bureau paragraph with **one** error injected (mix below) | Fix rate by category |
+| **Real MT error** | 20 | Azure Translator output for a paragraph with a known problem, for example from the issue catalog in `data/translation_issues.json` | Fix rate on errors that occur naturally |
+| **Clean** | 30 | Translation Bureau paragraph, untouched | False alarms and over-editing |
+| **Trap** | 15 | Glossary term inside a direct quotation or a multi-word proper noun (e.g., *Lobster Cove*) | Edits that must **not** happen |
+
+**Seeded error mix (85 cases).** Only error types that depend on the model are seeded. Locale conventions (number formats, espaces insécables) and unambiguous acronyms (DFO → MPO) are fixed by deterministic passes for every condition, so they would not separate the models.
 
 | Category | # | Examples |
 |---|---|---|
-| Mistranslation (meaning change) | 5 | "increase" rendered as *diminution*; "may" rendered as *doit* |
-| Omission / addition | 3 | A clause or qualifier dropped, or an unsupported phrase added |
-| Glossary violation | 6 | Non-preferred term for an acronym, species, place name, or technical term |
-| French agreement / grammar | 5 | Gender or number agreement, verb tense, *accord du participe passé* |
-| False friends / register | 3 | *éventuellement* used to mean "eventually"; anglicisms such as *adresser un problème* |
-| Locale conventions | 4 | `1,234.5` in French text, missing espace insécable before `:` or `%`, wrong quotation marks |
-| Numbers / units / scientific names | 2 | Altered value, wrong unit, translated Latin binomial |
-| **Traps (should NOT be changed)** | 2+ | Glossary term inside a direct quotation or a multi-word proper noun (e.g., *Lobster Cove*) |
+| Mistranslation (meaning change) | 18 | "increase" rendered as *diminution*; "may" rendered as *doit* |
+| Omission / addition | 10 | A clause or qualifier dropped, or an unsupported phrase added |
+| Glossary violation (non-acronym) | 17 | Non-preferred term for a species, place name, or technical term |
+| French agreement / grammar | 18 | Gender or number agreement, verb tense, *accord du participe passé* |
+| False friends / register | 12 | *éventuellement* used to mean "eventually"; anglicisms such as *adresser un problème* |
+| Numbers / units / scientific names | 10 | Altered value, wrong unit, translated Latin binomial |
 
-Errors are injected by a translator who does not take part in rating. Each one is logged in an **answer key** with its location, category, severity, and correct form.
+**Answer key.** Each case records its type, category, error location, the error, and one or more **acceptable corrections**. Cases are written by a translator who does not take part in rating. Because each case is built from a single aligned paragraph pair, source and target always line up, so the lexical glossary step works as it does on Azure Translator output.
 
-### 3.4 Experimental setup
+**Development cases.** 15 extra cases with the same mix are kept separate and used **only** for prompt adaptation (Step 3).
 
-**Design.** The test is fully paired. Every condition (M1–M5) processes the same documents, in the same three versions, through the same pipeline. The unit of analysis is the document, and every comparison is a difference between conditions on the same document. This removes document difficulty as a source of noise, which matters with only 20 test documents.
+### 4.2 Whole documents: 3 published CSAS documents
+
+| Document | Direction | Length |
+|---|---|---|
+| Doc 1 | EN→FR | Short (10–20 pp.) |
+| Doc 2 | EN→FR | Medium (20–40 pp.) |
+| Doc 3 | FR→EN | Short to medium |
+
+Each is run through Azure Translator **once** (the Translate step, without the proofread pass). That file is the input for every condition. A **numerics and entities inventory** lists every number, unit, Latin name, citation, and hyperlink for the integrity checks.
+
+---
+
+## 5. Experimental Setup
+
+**Design.** Fully paired. Every condition processes the same cases (Tier 1) or the same documents (Tier 2) through the same pipeline. Comparisons are differences between conditions **on the same case**, which removes case difficulty as a source of noise.
 
 **What varies:** only the condition, meaning the model and its reasoning effort. Prompts may also differ, but only through the time-boxed adaptation in Step 3.
 
@@ -93,27 +106,34 @@ Errors are injected by a translator who does not take part in rating. Each one i
 | Code | One git commit for every run |
 | Workflow | `translation`: the translation-critique prompt step, then the lexical checklist step |
 | Glossary | A frozen copy of `data/document_tools.db` |
-| Prompts | Each model's final Step 3 version, recorded by prompt version ID |
+| Prompts | Each model's final Step 3 version, recorded by prompt version ID. M3 and M4 share one Sol prompt. |
 | Chunking | `CHUNK_CHAR_BUDGET` 4,000 characters; `SOURCE_CHAR_BUDGET` 60,000 characters |
 | Iterations | `max_iterations` 3 per chunk |
 | Output cap | `MAX_OUTPUT_TOKENS` 16,000 (proofread) and 4,000 (summary) |
 | Deterministic passes | Citation repair, acronym enforcement, localization, and finalization run identically for every condition |
 | Azure | Same resource, region (Canada East), deployment type (Global Standard), and API version |
-| Input | Version A is produced **once** per document by Azure Translator. All conditions receive the identical file. |
 
 For the GPT-6 models, the output cap covers **reasoning and visible output together**. During Step 3, check the log for `max_output_tokens` truncations, especially on summaries at `medium` effort. If a cap has to rise, raise it for every condition.
 
-**What a run is.** One run is one document × one version × one condition × one repeat. Each run goes through the proofread CLI (`src/proofread_cli.py`), with `--model` set to the condition's `MODELS` key and `LLM_LOG_RUN` set to a label in the form `{condition}_{version}_{document}_r{repeat}`, for example `M4_B_doc07_r1`:
+**What a run is.** One run is one case (or document) × one condition × one repeat. Each run goes through the proofread CLI (`src/proofread_cli.py`), with `--model` set to the condition's `MODELS` key and `LLM_LOG_RUN` set to a label in the form `{condition}_{case}_r{repeat}`, for example `M4_case042_r1`:
 
 ```
-LLM_LOG_RUN=M4_B_doc07_r1 python -m src.proofread_cli doc07_B.docx --source doc07_source.docx \
+LLM_LOG_RUN=M4_case042_r1 python -m src.proofread_cli case042_target.docx --source case042_source.docx \
     --workflow-slug translation --model gpt-6.1-sol-medium \
-    --docx-out out/M4_B_doc07_r1.docx --changes-out out/M4_B_doc07_r1.txt
+    --docx-out out/M4_case042_r1.docx --changes-out out/M4_case042_r1.txt
 ```
 
-The no-LLM baseline uses `--model none`. Summary runs use `src/summary_cli.py` with the same `--model` option. Each run produces a corrected `.docx`, a changes report, and its lines in the usage log. The full test is 5 conditions × (60 + 10 repeat) = **350 proofread runs**, plus **50 summary runs**.
+M0 uses `--model none`. Summary runs use `src/summary_cli.py` with the same `--model` option. Each run produces a corrected `.docx`, a changes report, and its lines in the usage log.
 
-**Run order.** Shuffle runs across conditions rather than running all of M1, then all of M2, and so on. Azure load and any mid-test model update then fall evenly on every condition. Keep the number of runs in parallel fixed for the whole test, because concurrency affects latency (Q13).
+**Run counts.**
+
+| Tier | Runs |
+|---|---|
+| Tier 1 | 6 conditions × 150 cases, plus a repeat of 50 stratified cases for M1–M5 = **1,150 runs** (each case takes 1–3 short calls) |
+| Tier 2 | 3 conditions (M0 and 2 finalists) × 3 documents = **9 runs** |
+| Summaries | 5 conditions × 3 documents = **15 runs** |
+
+**Run order.** Shuffle runs across conditions rather than running all of M1, then all of M2, and so on. Azure load and any mid-test model update then fall evenly on every condition.
 
 **Usage log.** With `LLM_USAGE_LOG=logs/llm_usage.jsonl` set, every LLM call appends one JSON line with these fields:
 
@@ -129,103 +149,85 @@ The no-LLM baseline uses `--model none`. Summary runs use `src/summary_cli.py` w
 | `latency_seconds` | Wall-clock time of the API call, including client retries |
 | `status` | `ok`, `content_filter`, `max_output_tokens` or `length` (truncated), an API error name, or `parse_failure` |
 
-No document text is logged. Content-filter blocks also save the full response to `logs/content_filter_*.json`, as they do today. The `run` label and `document` fingerprint join the log to the scoring results.
+No document text is logged. Content-filter blocks also save the full response to `logs/content_filter_*.json`. The `run` label joins the log to the scoring results, so spend per condition is known at any point during the test.
 
-**Effect of the deterministic passes on scoring.** The pipeline fixes some errors without any LLM: unambiguous acronyms (DFO → MPO), French and English punctuation and number spacing, and citation punctuation. Three consequences follow:
-
-- Seeded **locale-convention** errors, and most **acronym** glossary errors, will be fixed the same way under every condition. Report Q1–Q3 both for all categories and for **LLM-dependent categories only**. Model ranking (Section 7) uses the LLM-dependent figures.
-- **Over-editing (Q5) and precision (Q2)** must count LLM edits only. Score each output against a **no-LLM baseline** of the same input (the deterministic passes alone), not against the raw input.
-- **Locale conventions (Q10)** will be nearly identical across conditions because localization runs last. Treat Q10 as a pipeline check, not a way to tell models apart.
-
-**Paragraph alignment (Versions B and C).** The lexical checklist matches source paragraph N to target paragraph N. If the paragraph counts differ, it sends every glossary item to manual review instead of to the LLM. Azure Translator keeps the source's paragraph structure (Version A), but Translation Bureau translations often split or merge paragraphs. If B and C are not aligned, glossary recall on B measures only the prompt step. Step 2 checks for this.
+**Scoring against M0.** Every output is compared with the **M0 output for the same input**, not with the raw input. This removes the deterministic passes' edits, so every remaining difference is an LLM edit.
 
 ---
 
-## 4. Step-by-Step Procedure
+## 6. Procedure
 
-### Step 1: Prerequisites and instrumentation (week 1)
-1. ~~Add per-call usage logging to `src/helpers.py`.~~ **Done.** Logging and the GPT-6 registry entries are in place (Sections 2.1 and 3.4). Set `LLM_USAGE_LOG` in `.env` to turn logging on.
-2. ~~Add a run-level model setting.~~ **Done.** The proofread and summary CLIs take `--model <MODELS key>`. The default is still `gpt-4.1`, so the app is unchanged. In this test, every step in a run uses the same condition, and per-step results come from the `step` field in the log and the step labels in the changes report. A per-step model column on `workflow_steps` is needed only later, for tiered routing (Section 7, item 4).
-3. ~~Add a no-LLM baseline mode.~~ **Done.** `--model none` skips every LLM step and keeps the deterministic passes, for scoring Q2 and Q5 (Section 3.4).
-4. Freeze and record versions of the prompts, glossary tables, and code commit in the run manifest.
-5. Confirm reviewer availability, and agree on the **pass thresholds** in Section 6 with management *before* any results are seen.
+### Step 1: Prerequisites
+1. ~~Add per-call usage logging.~~ **Done** (Section 5). Set `LLM_USAGE_LOG` in `.env` to turn logging on.
+2. ~~Add a run-level model setting.~~ **Done.** The proofread and summary CLIs take `--model <MODELS key>`. Per-step results come from the `step` field in the log and the step labels in the changes report. A per-step model column on `workflow_steps` is needed only later, for tiered routing (Section 9, item 4).
+3. ~~Add a no-LLM baseline mode.~~ **Done.** `--model none` skips every LLM step and keeps the deterministic passes.
+4. Write a small **case-bank runner** that loops over cases and conditions and writes one results row per run (case, condition, fixed or not, other edits, trap violated or not, tokens, and cost).
+5. Freeze and record the prompts, glossary tables, and code commit in the run manifest.
+6. Agree on the **pass thresholds** in Section 8 with management *before* any results are seen.
 
-### Step 2: Build the test materials (week 1–2)
-1. Select 24 documents per Section 3.1 and assign them to the dev and test sets.
-2. Produce Version A once for each document with Azure Translator only (the Translate step, without the proofread pass).
-3. Produce Versions B and C, and the answer key.
-4. **Check paragraph alignment.** Compare the paragraph counts of each source and its Translation Bureau reference. Prefer documents where they match. Otherwise, split or merge the reference's paragraphs to match the source when building B and C, without changing any wording.
-5. Build a **numerics and entities inventory** for each document: all numbers, units, Latin names, citations, and hyperlinks. These are used for the integrity checks.
+### Step 2: Build the materials
+1. The translator builds the 150 test cases, the 15 development cases, and the answer key (Section 4.1).
+2. Select the 3 documents, produce their Azure Translator output, and build the numerics and entities inventory (Section 4.2).
 
-### Step 3: Prompt adaptation (week 2)
-The current prompts were tuned on GPT-4.1, so they could favour that model. Give each model **at most half a day** of prompt adjustment on the **dev set only**. M3 and M4 share one Sol prompt, so the reasoning-effort comparison is not confounded by prompt differences. Record each final prompt version. No changes are allowed after this step.
+### Step 3: Prompt adaptation
+Give each model **at most half a day** of prompt adjustment on the **15 development cases only**. Record each final prompt version. No changes are allowed after this step.
 
-### Step 4: Automated runs (week 2–3)
-1. Run every condition (M1–M5) on Versions A, B, and C of all 20 test documents with the `translation` workflow (translation critique, then the lexical checklist).
-2. **Repeatability:** run 5 Version-A documents ×3 per condition to measure run-to-run variation.
-3. Run the Summarize step on 10 Version-A documents per condition.
-4. Run the no-LLM baseline once on every input file.
-5. Collect corrected documents, changes reports, and the usage log. Check the log daily for truncations, parse failures, and unexpected `response_model` values.
+### Step 4: Pilot
+Run 10 test cases under every condition. Use the log to check for truncations and parse failures, and to replace the budget estimate in Section 11 with **measured** cost per case. If the projected total exceeds the cap, cut the repeat set first, then Astra's share of the bank.
 
-*Expected spend: roughly \$3,500–4,500 CAD. At the per-document estimates in `MODEL_SELECTION_OPTIONS.md`, 70 proofread runs per condition cost about \$2,450 for Astra, \$900 for Sol (both settings), \$250 for Terra, and \$25 for Luna. Prompt adaptation and summaries add the rest. Astra is about two-thirds of the total, so dropping its Version C and repeat runs is the main saving if the budget is tight. The usage log gives actual spend as the runs progress.*
+### Step 5: Tier 1 runs and scoring
+1. Run all 150 cases under every condition, plus the 50-case repeat set for M1–M5.
+2. Score each run automatically against the answer key (Section 7.1).
+3. A translator rates every **unexpected edit** (an edit outside the answer key) with the change-level rubric (Section 7.3). Model identity is hidden. With one known issue per case, this is a small number of edits.
+4. Pick the **two finalists** with the decision rule in Section 9, items 1–3.
 
-### Step 5: Automated scoring (week 3)
-Compute the objective metrics in Section 5.1 with scripts. Every metric in that section is automated.
+### Step 6: Tier 2 runs and review
+1. Run the 3 documents under M0 and both finalists, and summarize them under every condition.
+2. Run the automated document checks (Section 7.2).
+3. A translator reviews a blind sample of **≥ 2,000 words per finalist** with the change-level rubric, and rates the changes reports (Section 7.4) and summaries (Section 7.5).
 
-### Step 6: Blind human rating (week 3–4)
-1. **Calibration session (2 hours):** raters score the same 2 dev-set documents, discuss disagreements, and align on the rubric.
-2. Using the blind-evaluation survey app (Phase 4 `TranslationQualitySurveyApp`, adapted as needed), raters score:
-   - **Change-level:** a random sample of **≥ 60 edits per condition** from Version A runs, scored with the Section 5.2 rubric.
-   - **Document-level:** final output quality on **≥ 3,000 words per condition**, scored with the MQM rubric in Section 5.3.
-   - **Changes-report usefulness:** Section 5.4.
-3. Model identity is hidden and presentation order is randomized.
-4. **Two raters per item**, at least one of them a qualified translator. Report inter-rater agreement (Krippendorff's α). If α < 0.67, run a re-calibration and re-rate the disputed items.
+### Step 7 (optional): Indicative review-time check
+If two reviewers are available, each brings one Tier 2 document to publishable quality under M0 (raw MT only) and a different, length-matched document with the winner's output. Record active review time per 1,000 words. With so few documents, this result is **indicative only** and is not a pass/fail criterion.
 
-### Step 7: Time study (week 4–5)
-The time study only includes **M0 and the top 1–2 conditions** from Steps 5–6, to limit reviewer burden.
+### Step 8: Analysis and report
+1. Compute Tier 1 metrics with **95% confidence intervals** from a paired bootstrap over cases. Compare conditions with McNemar's test on the cases where they disagree.
+2. Apply the decision rule (Section 9).
+3. Deliver a short results report: scorecard (Section 10), measured cost per document, and the recommendation.
 
-1. **Participants:** 4–6 reviewers (translators or editors who review CSAS translations today).
-2. **Task:** bring a Version-A document to publishable quality. Each reviewer works under one of these conditions:
-   - **M0:** raw MT only, the current manual process.
-   - **Mx:** raw MT plus the selected condition's corrected document and changes report.
-3. **Design:** a Latin square. Each reviewer sees each document **once** and works under every condition across different, length-matched documents. This removes "I've already read this" bias.
-4. **Measure:**
-   - **Active review time,** using start/stop logging with breaks excluded, normalized per 1,000 words.
-   - **Post-edit effort (HTER):** the share of words the reviewer changed after the tool. Lower means the tool did more of the work.
-   - **Reverts:** tool edits the reviewer undid. This is a direct measure of over-editing cost.
-   - **Final quality:** the reviewer's finished document is MQM-scored by an independent rater (Section 5.3).
-   - **Perceived workload:** a short post-task questionnaire (Section 5.5).
-5. Use at least **10,000 words per condition** in total, spread across reviewers.
-
-### Step 8: Analysis and report (week 5–6)
-1. Compute every metric with **95% confidence intervals** (bootstrap over documents). Model comparisons are paired, because every model sees the same documents.
-2. Apply the decision rule in Section 7.
-3. Deliver a results report with the scorecard (Section 8), cost model (Section 9), and recommendation.
+**Statistical power.** With about 105 error cases, a paired comparison reliably detects a difference of roughly **12–15 percentage points** in fix rate. Smaller differences may go undetected. At this volume, a gap that small is unlikely to justify a several-fold price difference, so the decision rule treats it as a tie and picks the cheaper model.
 
 ---
 
-## 5. Evaluation Criteria and Rubrics
+## 7. Metrics and Rubrics
 
-### 5.1 Objective, automated metrics
+### 7.1 Tier 1: case bank (automated)
 
-| # | Metric | Data | How it's computed | Better |
+| # | Metric | Cases | How it's computed | Better |
 |---|---|---|---|---|
-| Q1 | **Error recall** (overall and by category) | B | Seeded errors correctly fixed ÷ seeded errors | ↑ |
-| Q2 | **Error precision** | B | Edits that fix a seeded error ÷ all LLM edits (output compared with the no-LLM baseline) | ↑ |
-| Q3 | **F1** | B | Harmonic mean of Q1 and Q2 | ↑ |
-| Q4 | **Trap violations** | B | Glossary terms wrongly changed inside quotes or proper nouns | ↓ (target 0) |
-| Q5 | **Over-edit rate** | C | Words changed per 1,000 words on clean reference text, compared with the no-LLM baseline | ↓ |
-| Q6 | **Glossary compliance** | A | Re-run the existing glossary scanner on the output: residual violations ÷ applicable occurrences | ↑ |
-| Q7 | **Integrity: numerics and entities** | A | Share of inventoried numbers, units, Latin names, and citations preserved exactly | = 100% |
-| Q8 | **Integrity: structure** | A | Paragraph count preserved, `[[C#]]` citation islands restored, no truncated chunks | = 100% |
-| Q9 | **Closeness to human reference** | A | COMET and chrF between output and the Translation Bureau text, reported as **change from raw MT** | ↑ |
-| Q10 | **Locale conventions** | A | Regex checks: FR number format, espaces insécables, guillemets « », EN/FR decimal separators (pipeline check; see Section 3.4) | ↑ |
-| Q11 | **Repeatability** | A (×3) | Agreement of edits across the 3 repeat runs | ↑ |
-| Q12 | **Reliability** | logs | Content-filter hits, parse failures, truncations, and API errors per 100 calls (`status` field) | ↓ |
-| Q13 | **Turnaround** | logs | Wall-clock minutes per 10,000 words | ↓ |
-| Q14 | **Cost** | logs | CAD per document and per 1,000 words, from actual token counts | ↓ |
+| Q1 | **Fix rate** (overall and by category) | Seeded + real MT | Cases where the error was replaced with an acceptable correction ÷ cases | ↑ |
+| Q2 | **False-alarm rate** | Clean | Clean cases with any LLM edit ÷ clean cases | ↓ |
+| Q3 | **Over-edit rate** | Clean | Words changed per 1,000 words on clean cases | ↓ |
+| Q4 | **Trap violations** | Trap | Trap cases where the protected term was changed | ↓ (target 0) |
+| Q5 | **Collateral edits** | Seeded + real MT | LLM edits outside the error span, per case | ↓ |
+| Q6 | **Introduced errors** | All | Unexpected edits rated −5 or −25 (Section 7.3), per 100 cases | ↓ |
+| Q7 | **Repeatability** | Repeat set | Share of cases with the same outcome on both runs | ↑ |
+| Q8 | **Reliability** | Logs | Content-filter hits, parse failures, truncations, and API errors per 100 calls | ↓ |
+| Q9 | **Cost per case** | Logs | CAD per case, from actual token counts | ↓ |
 
-### 5.2 Change-level rubric (each edit the model made)
+A correction counts as acceptable if it matches an answer-key form. Anything else is checked by the translator, who either adds it to the acceptable forms or marks it as not fixed.
+
+### 7.2 Tier 2: whole documents (automated)
+
+| # | Metric | How it's computed | Better |
+|---|---|---|---|
+| D1 | **Integrity: numerics and entities** | Share of inventoried numbers, units, Latin names, and citations preserved exactly | = 100% |
+| D2 | **Integrity: structure** | Paragraph count preserved, `[[C#]]` citation islands restored, no truncated chunks | = 100% |
+| D3 | **Glossary compliance** | Re-run the existing glossary scanner on the output: residual violations ÷ applicable occurrences | ↑ |
+| D4 | **Closeness to human reference** | chrF between output and the Translation Bureau text, reported as **change from M0** | ↑ |
+| D5 | **Cost per document** | CAD per document and per 1,000 words, from the log | ↓ |
+| D6 | **Turnaround** | Wall-clock minutes per 10,000 words | ↓ |
+
+### 7.3 Change-level rubric (unexpected edits and Tier 2 sample)
 
 | Score | Label | Definition |
 |---|---|---|
@@ -236,35 +238,7 @@ The time study only includes **M0 and the top 1–2 conditions** from Steps 5–
 | **−5** | Introduced major error | New grammatical, terminology, or fluency error, or a distorted nuance |
 | **−25** | Introduced critical error | Changed a scientific finding, number, unit, species, legal or advisory meaning, or deleted content |
 
-**Reported:**
-- the average score per edit,
-- the share of edits in each band,
-- the **critical errors introduced per 10,000 words**, which is the single most important safety measure.
-
-### 5.3 Final output quality rubric (MQM-based)
-
-Raters mark every error in the output, using the categories and severities below.
-
-| Category | Covers |
-|---|---|
-| Accuracy | Mistranslation, omission, addition, untranslated text |
-| Terminology | Glossary violations, inconsistent terms across the document |
-| Linguistic correctness | Grammar, agreement, spelling, punctuation |
-| Style and register | Canadian French or English norms, anglicisms or gallicisms, plain-language suitability, government style |
-| Locale conventions | Numbers, dates, units, typography (espaces insécables, guillemets) |
-| Integrity | Altered numbers, scientific names, citations, or structure |
-
-| Severity | Penalty | Definition |
-|---|---|---|
-| Minor | 1 | Noticeable but meaning intact; a reader wouldn't be misled |
-| Major | 5 | Meaning unclear or awkward; would embarrass the publication |
-| Critical | 25 | Meaning wrong or misleading; unpublishable as is |
-
-**Quality score** = 100 − (total penalty points ÷ word count × 1,000)
-
-The score is calculated per 1,000 words. A score of **≥ 95** is roughly "publishable after a light review"; **< 85** means "needs substantial revision". Calibrate these bands in the Step 6 session.
-
-### 5.4 Changes-report usefulness (1–5 per document)
+### 7.4 Changes-report usefulness (1–5 per Tier 2 document)
 
 | Criterion | 1 | 3 | 5 |
 |---|---|---|---|
@@ -272,143 +246,116 @@ The score is calculated per 1,000 words. A score of **≥ 95** is roughly "publi
 | **Actionability** | Can't tell what changed or why | Usable with effort | Reviewer can accept or reject at a glance |
 | **Flagging uncertainty** | Never flags, or flags everything | Some useful flags | Flags exactly the passages that need a human decision |
 
-### 5.5 Reviewer questionnaire (post-task, 1–7 scale)
-
-- Mental effort required
-- Confidence in the final document
-- Trust in the tool's edits
-- "I would use this on my next document"
-- Free-text: the most useful and most harmful things the tool did
-
-### 5.6 Summarization track (secondary)
+### 7.5 Summaries (secondary)
 
 | Metric | How |
 |---|---|
 | **Faithfulness** | Count claims not supported by the source (rater checks each sentence). Target: 0 |
-| **Key-finding coverage** | Share of a pre-listed set of 5 key findings per document that the summary includes |
-| **Readability** | Flesch-Kincaid grade (EN) or Kandel-Moles index (FR) against the plain-language target |
-| **Length compliance** | Within the prompt's specified length range |
-| **Rater preference** | Blind pairwise ranking of summaries |
+| **Key-finding coverage** | Share of 5 pre-listed key findings per document that the summary includes |
+| **Rater preference** | Blind ranking of the 5 summaries per document |
 
 ---
 
-## 6. Pass Thresholds (to be agreed before testing)
+## 8. Pass Thresholds (to be agreed before testing)
 
-A model must meet **every must-pass criterion** to be eligible. These values are proposals for management to confirm or adjust in Step 1.
+A model must meet **every** criterion to be eligible. These values are proposals for management to confirm or adjust in Step 1.
 
 | Criterion | Proposed threshold |
 |---|---|
-| Critical errors introduced (5.2) | **≤ 0.5 per 10,000 words** |
-| Numerics and entities integrity (Q7) | **100%** |
-| Structural integrity (Q8) | **100%** |
-| Trap violations (Q4) | **≤ 1 across the test set** |
-| Seeded error recall (Q1) | **≥ 70%** overall; **≥ 85%** on mistranslation and glossary categories |
-| Precision (Q2) | **≥ 75%** |
-| Over-edit rate (Q5) | **≤ 15 words changed per 1,000** on clean text |
-| Glossary compliance (Q6) | **≥ 98%** |
-| Final quality, tool-assisted (5.3) | **Not lower** than the M0 manual condition (95% CI) |
-| Time saved (Step 7) | **≥ 20%** less active review time than M0 |
+| Critical errors introduced (Q6, Tier 2 sample) | **0** across Tier 1, and **0** in the Tier 2 sample |
+| Numerics, entities, and structure (D1, D2) | **100%** |
+| Trap violations (Q4) | **≤ 1 of 15** |
+| Fix rate (Q1) | **≥ 70%** overall; **≥ 80%** on mistranslation and glossary categories |
+| False-alarm rate (Q2) | **≤ 20%** of clean cases |
+| Glossary compliance (D3) | **≥ 98%** |
 
 ---
 
-## 7. Decision Rule
+## 9. Decision Rule
 
-1. Drop every model that fails a must-pass criterion.
-2. Rank the remaining models by **weighted quality score**:
-
-   | Component | Weight |
-   |---|---|
-   | Final output quality (5.3) | 30% |
-   | Change-level rubric average (5.2) | 20% |
-   | F1 on seeded errors (Q3) | 20% |
-   | Time saved (Step 7) | 20% |
-   | Changes-report usefulness (5.4) | 5% |
-   | Reliability and repeatability (Q11, Q12) | 5% |
-
-3. **Choose the cheapest model whose score is within 3 points of the best.** If no cheap model qualifies but the top model does, check whether the tiered setup works: Luna, Terra, or Sol for most chunks, with escalation to Astra.
-4. **Score each step separately as well.** A model can fail as an all-purpose choice but still pass for one step. For example, Terra may fall short on translation critique but pass on lexical constraints or summaries. Use the per-step results to set the routing for the tiered option.
+1. Drop every condition that fails a Tier 1 threshold.
+2. Rank the rest by **fix rate (Q1)**, then by **false-alarm rate (Q2)**.
+3. **The finalists** are the best-ranked condition and the **cheapest condition whose fix rate is not significantly worse** than the best (paired 95% confidence interval for the difference includes zero, or the difference is under 10 points). If these are the same condition, the second finalist is the next cheapest that passes.
+4. **Choose the cheaper finalist** unless it fails a Tier 2 threshold. Also check the per-step results: a model can fall short on translation critique but still be good enough for the lexical step or summaries. Use the per-step results to set the routing for a tiered option (for example Terra for the lexical step, with Sol for critique).
 
 ---
 
-## 8. Results Scorecard (template)
+## 10. Results Scorecard (template)
 
 | Metric | M0 | M1 Luna | M2 Terra | M3 Sol-low | M4 Sol-med | M5 Astra |
 |---|---|---|---|---|---|---|
-| Recall (Q1) | n/a | | | | | |
-| Precision (Q2) | n/a | | | | | |
+| Fix rate (Q1) | | | | | | |
+| False-alarm rate (Q2) | n/a | | | | | |
+| Over-edit /1k words (Q3) | n/a | | | | | |
 | Trap violations (Q4) | n/a | | | | | |
-| Over-edit /1k words (Q5) | n/a | | | | | |
-| Glossary compliance (Q6) | | | | | | |
-| Integrity (Q7, Q8) | n/a | | | | | |
-| COMET Δ vs raw MT (Q9) | 0 | | | | | |
-| Critical errors introduced /10k (5.2) | n/a | | | | | |
-| Avg change score (5.2) | n/a | | | | | |
-| Final MQM quality (5.3) | | | | | | |
-| Review min / 1k words (Step 7) | | | | | | |
-| Time saved vs M0 | 0% | | | | | |
-| CAD per document (Q14) | \$0 | | | | | |
-| Net annual value (Section 9) | \$0 | | | | | |
-| **Passes all must-pass?** | n/a | | | | | |
+| Introduced errors /100 cases (Q6) | n/a | | | | | |
+| Repeatability (Q7) | n/a | | | | | |
+| CAD per case (Q9) | \$0 | | | | | |
+| *Tier 2 (finalists only):* | | | | | | |
+| Integrity (D1, D2) | | | | | | |
+| Glossary compliance (D3) | | | | | | |
+| chrF change from M0 (D4) | 0 | | | | | |
+| CAD per document (D5) | \$0 | | | | | |
+| **Passes all thresholds?** | n/a | | | | | |
+
+M0's fix rate shows how much the deterministic passes already catch on their own. It should be near zero, because the seeded categories were chosen to need a model.
 
 ---
 
-## 9. Cost and Value Model
+## 11. Budget
 
-All inputs are measured in the test except staff rates and annual volume.
+Estimates assume each case is about 1,000 input tokens (prompt, source, and target), with 2 calls per case on average (a fix, then a confirming pass). Output is about 500 tokens at `low` effort and about 1,500 at `medium`. The Step 4 pilot replaces these with measured figures.
+
+| Item | Luna | Terra | Sol-low | Sol-med | Astra | Total |
+|---|---|---|---|---|---|---|
+| Cost per case (est.) | \$0.002 | \$0.01 | \$0.03 | \$0.04 | \$0.24 | |
+| Tier 1: 200 runs per condition | \$0.40 | \$2 | \$6 | \$8 | \$48 | **~\$65** |
+| Tier 2: 3 documents × 2 finalists | | | | | | **≤ \$50** (if Astra is a finalist) |
+| Prompt adaptation (15 cases, a few passes) | | | | | | **~\$25** |
+| Summaries (3 documents × 5 conditions) | | | | | | **~\$5** |
+| **Estimated total** | | | | | | **~\$145** |
+| **Hard cap** | | | | | | **\$250** |
+
+Astra is about two-thirds of the spend. Pricing per call:
 
 ```
-LLM cost per document   = Σ over calls ((input − cached) × in_price + cached × cached_price
-                                         + output × out_price) ÷ 1,000,000
-                          (cached is a subset of input; output already includes reasoning)
-Minutes saved per 1k wd = M0 review time − tool review time          (Step 7, per 1k words)
-Annual hours saved      = minutes saved per 1k wd × annual words ÷ 1,000 ÷ 60
-Annual staff value      = annual hours saved × loaded hourly rate
-Net annual value        = annual staff value − annual LLM cost − annual hosting/support cost
+Cost per call = ((input - cached) * in_price + cached * cached_price + output * out_price) / 1,000,000
+                (cached is a subset of input; output already includes reasoning)
 ```
-
-**Inputs to supply:**
-- annual document and word volume (CSAS records),
-- the loaded hourly rate for reviewers (Finance or HR standard rate),
-- hosting and support cost.
-
-Report the results as **net annual value**, **cost per hour saved**, and **payback period**. Also run a sensitivity check at ±50% volume and with the lower and upper bounds of the time-saved confidence interval.
 
 ---
 
-## 10. Roles and Timeline
+## 12. Roles and Timeline
 
 | Role | Responsibility | Effort |
 |---|---|---|
-| Project lead (developer) | Instrumentation, runs, automated scoring, analysis, report | ~15 days |
-| Error-seeding translator | Build Versions B and C and answer keys (not a rater) | ~4 days |
-| Raters (2–3, ≥1 translator) | Calibration, change-level and MQM rating | ~3 days each |
-| Time-study reviewers (4–6) | Review assigned documents, complete questionnaire | ~2 days each |
+| Project lead (developer) | Runner script, runs, automated scoring, analysis, report | ~6 days |
+| Case-writing translator | Build 165 cases and the answer key (not a rater) | ~3 days |
+| Rater (translator) | Unexpected-edit rating, Tier 2 sample, changes reports, summaries | ~2 days |
+| Reviewers (optional, 2) | Indicative review-time check | ~½ day each |
 | Management | Approve thresholds (Step 1), review results (Step 8) | 2 meetings |
 
 | Week | Activity |
 |---|---|
-| 1 | Prerequisites, instrumentation, threshold sign-off |
-| 1–2 | Build test materials |
-| 2 | Prompt adaptation (dev set) |
-| 2–3 | Automated runs and scoring |
-| 3–4 | Blind human rating |
-| 4–5 | Time study |
-| 5–6 | Analysis and results report |
+| 1 | Prerequisites, runner script, threshold sign-off; case writing begins |
+| 2 | Case writing finishes; prompt adaptation; pilot |
+| 2–3 | Tier 1 runs and scoring; pick finalists |
+| 3 | Tier 2 runs and review |
+| 4 | Analysis and results report |
 
 ---
 
-## 11. Risks and Controls
+## 13. Risks and Controls
 
 | Risk | Control |
 |---|---|
-| Prompts favour GPT-4.1, the model they were tuned on | Equal, time-boxed prompt adaptation on the dev set only |
-| Reasoning tokens exhaust the output cap, truncating responses | Check truncations in the log during Step 3; raise caps for every condition together |
-| A malformed response aborts a whole document (prompt-step parse failures are not skipped, unlike lexical-step ones) | Logged as `parse_failure`; the run is redone and the failure counts toward Q12 |
-| Glossary step silently skipped on misaligned B/C documents | Paragraph-alignment check in Step 2 |
-| Rater bias toward a known model | Blind, randomized presentation; two raters per item; agreement reported |
-| Reviewers remember documents | Latin-square design; no reviewer sees the same document twice |
+| Cases are easier than real documents (no surrounding context) | Tier 2 confirms finalists on whole documents; real MT error cases mixed into the bank |
+| Seeded errors unlike real ones | 20 real Azure Translator error cases; results reported separately for seeded and real |
+| Spend exceeds the cap | Pilot measures cost per case first; usage log tracks spend per condition throughout |
+| Reasoning tokens exhaust the output cap, truncating responses | Check truncations in the log during Step 3 and the pilot; raise caps for every condition together |
+| A malformed response aborts a whole document (prompt-step parse failures are not skipped, unlike lexical-step ones) | Logged as `parse_failure`; the run is redone and the failure counts toward Q8 |
+| Prompts suit some models better than others | Equal, time-boxed prompt adaptation on development cases only |
+| Rater bias toward a known model | Blind, randomized presentation |
 | Model silently updated mid-test | Version pinning; version logged per call; redo affected runs |
-| Run-to-run randomness | Repeat runs (Q11); confidence intervals |
-| Seeded errors unlike real ones | Seeded set (B) is paired with real MT output (A) and real-world human rating |
-| Reviewer fatigue skews time data | Cap sessions at 2 hours; randomize condition order |
-| Small sample | Paired design; bootstrap CIs; report uncertainty explicitly rather than single numbers |
+| Run-to-run randomness | Repeat set (Q7); confidence intervals |
+| Small differences go undetected | Accepted by design: ties go to the cheaper model (Section 9) |
