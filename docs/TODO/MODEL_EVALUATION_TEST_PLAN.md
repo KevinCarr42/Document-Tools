@@ -57,7 +57,7 @@ The test has two tiers. The statistical comparison happens on **small, purpose-b
 
 ### 4.1 Case bank: 150 test cases, plus 15 for development
 
-Each case is a pair of tiny `.docx` files: a source passage and its target-language passage. Each one has an answer-key entry. Cases come from published CSAS documents with **Translation Bureau translations**, so the material is public and raises no data-residency concerns. About two-thirds are EN→FR and one-third FR→EN, matching real volume.
+Each case is a source passage and its target-language passage, stored with its answer key as one entry in a JSON cases file (format in `scripts/run_case_bank.py`). The runner builds a small `.docx` pair from each entry. Cases come from published CSAS documents with **Translation Bureau translations**, so the material is public and raises no data-residency concerns. About two-thirds are EN→FR and one-third FR→EN, matching real volume.
 
 | Case type | # | How it's made | What it measures |
 |---|---|---|---|
@@ -77,7 +77,7 @@ Each case is a pair of tiny `.docx` files: a source passage and its target-langu
 | False friends / register | 12 | *éventuellement* used to mean "eventually"; anglicisms such as *adresser un problème* |
 | Numbers / units / scientific names | 10 | Altered value, wrong unit, translated Latin binomial |
 
-**Answer key.** Each case records its type, category, error location, the error, and one or more **acceptable corrections**. Cases are written by a translator who does not take part in rating. Because each case is built from a single aligned paragraph pair, source and target always line up, so the lexical glossary step works as it does on Azure Translator output.
+**Answer key.** Each case records its type, category, the error, and one or more **acceptable corrections**. The error is the exact target text that is wrong, and each correction is exact replacement text, because scoring matches them as strings. For an omission, the error is the words on either side of the gap, and each correction is those words with the missing text restored. Trap cases record the protected term instead. Cases are written by a translator who does not take part in rating. Because each case is built from a single aligned paragraph pair, source and target always line up, so the lexical glossary step works as it does on Azure Translator output.
 
 **Development cases.** 15 extra cases with the same mix are kept separate and used **only** for prompt adaptation (Step 3).
 
@@ -115,12 +115,21 @@ Each is run through Azure Translator **once** (the Translate step, without the p
 
 For the GPT-6 models, the output cap covers **reasoning and visible output together**. During Step 3, check the log for `max_output_tokens` truncations, especially on summaries at `medium` effort. If a cap has to rise, raise it for every condition.
 
-**What a run is.** One run is one case (or document) × one condition × one repeat. Each run goes through the proofread CLI (`src/proofread_cli.py`), with `--model` set to the condition's `MODELS` key and `LLM_LOG_RUN` set to a label in the form `{condition}_{case}_r{repeat}`, for example `M4_case042_r1`:
+**What a run is.** One run is one case (or document) × one condition × one repeat, labelled `{condition}_{case}_r{repeat}`, for example `M4_case042_r1`. Tier 1 runs go through the case-bank runner, which calls the same `proofread_bytes` pipeline in-process with the condition's `MODELS` key and tags each log line with the run label:
 
 ```
-LLM_LOG_RUN=M4_case042_r1 python -m src.proofread_cli case042_target.docx --source case042_source.docx \
+python -m scripts.run_case_bank --cases eval/cases.json --results eval/results.csv --out-dir eval/out \
+    --db-path eval/document_tools_frozen.db
+```
+
+It shuffles the runs, scores each one, and appends one row per run to the results CSV. Re-running the same command skips runs already recorded, so an interrupted batch can be resumed. `--conditions`, `--limit`, `--no-repeats`, and `--dry-run` cover the pilot and partial runs. If Step 3 gives a model its own prompts, run that condition separately with `--conditions` and `--workflow`.
+
+Tier 2 runs go through the proofread CLI (`src/proofread_cli.py`), with `--model` set to the condition's `MODELS` key and `LLM_LOG_RUN` set to the run label:
+
+```
+LLM_LOG_RUN=M4_doc2_r1 python -m src.proofread_cli doc2_target.docx --source doc2_source.docx \
     --workflow-slug translation --model gpt-6.1-sol-medium \
-    --docx-out out/M4_case042_r1.docx --changes-out out/M4_case042_r1.txt
+    --docx-out out/M4_doc2_r1.docx --changes-out out/M4_doc2_r1.txt
 ```
 
 M0 uses `--model none`. Summary runs use `src/summary_cli.py` with the same `--model` option. Each run produces a corrected `.docx`, a changes report, and its lines in the usage log.
@@ -161,7 +170,7 @@ No document text is logged. Content-filter blocks also save the full response to
 1. ~~Add per-call usage logging.~~ **Done** (Section 5). Set `LLM_USAGE_LOG` in `.env` to turn logging on.
 2. ~~Add a run-level model setting.~~ **Done.** The proofread and summary CLIs take `--model <MODELS key>`. Per-step results come from the `step` field in the log and the step labels in the changes report. A per-step model column on `workflow_steps` is needed only later, for tiered routing (Section 9, item 4).
 3. ~~Add a no-LLM baseline mode.~~ **Done.** `--model none` skips every LLM step and keeps the deterministic passes.
-4. Write a small **case-bank runner** that loops over cases and conditions and writes one results row per run (case, condition, fixed or not, other edits, trap violated or not, tokens, and cost).
+4. ~~Write a small case-bank runner.~~ **Done** (`scripts/run_case_bank.py`). It writes one results row per run: case, condition, status, fixed or not, other edits (count and words) against M0, trap violated or not, tokens, latency, and cost. Cost uses the short-context Canada East prices from the cost calculator; Terra's is an estimate until Azure publishes one.
 5. Freeze and record the prompts, glossary tables, and code commit in the run manifest.
 6. Agree on the **pass thresholds** in Section 8 with management *before* any results are seen.
 
