@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -343,3 +344,104 @@ class TestChatWith:
     def test_unknown_name_raises_key_error(self):
         with pytest.raises(KeyError):
             helpers.chat_with("not-a-model", "hello")
+
+    def test_sol_low_and_medium_share_one_deployment(self, monkeypatch):
+        captured = []
+
+        def fake_chat(msg, model, **kwargs):
+            captured.append((model, kwargs["codex"], kwargs["reasoning_effort"]))
+            return "ok"
+
+        monkeypatch.setattr(helpers, "chat", fake_chat)
+        helpers.chat_with("gpt-6.1-sol-low", "hello")
+        helpers.chat_with("gpt-6.1-sol-medium", "hello")
+        assert captured[0][0] == captured[1][0]
+        assert captured[0][1:] == (True, "low")
+        assert captured[1][1:] == (True, "medium")
+
+
+class TestReasoningEffort:
+    def test_responses_path_sends_reasoning_block(self, fake_openai):
+        chat("hi", model="m", codex=True, reasoning_effort="medium")
+        assert fake_openai.responses.calls[0]["reasoning"] == {"effort": "medium"}
+
+    def test_responses_path_omits_reasoning_when_unset(self, fake_openai):
+        chat("hi", model="m", codex=True)
+        assert "reasoning" not in fake_openai.responses.calls[0]
+
+    def test_chat_path_sends_reasoning_effort(self, fake_openai):
+        chat("hi", model="m", codex=False, reasoning_effort="low")
+        assert fake_openai.chat.completions.calls[0]["reasoning_effort"] == "low"
+
+
+class FakeUsage:
+    input_tokens = 1200
+    output_tokens = 300
+    input_tokens_details = SimpleNamespace(cached_tokens=1000)
+    output_tokens_details = SimpleNamespace(reasoning_tokens=120)
+
+
+def _read_log(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+class TestUsageLog:
+    def test_disabled_without_env_setting(self, fake_openai, tmp_path, monkeypatch):
+        monkeypatch.setattr(helpers, "_DUMP_DIR", tmp_path / "logs")
+        chat("hi", model="m", codex=True)
+        assert not (tmp_path / "logs").exists()
+
+    def test_records_tokens_context_and_run_label(self, fake_openai, tmp_path, monkeypatch):
+        log_path = tmp_path / "usage.jsonl"
+        monkeypatch.setenv("LLM_USAGE_LOG", str(log_path))
+        monkeypatch.setenv("LLM_LOG_RUN", "M4_A_doc07_r1")
+        response = FakeResponse("answer")
+        response.usage = FakeUsage()
+        response.model = "gpt-6.1-sol-2026-10-01"
+        fake_openai.responses.next_response = response
+
+        with helpers.llm_log_context(document="abc123", step="prompt", chunk=2):
+            chat("hi", model="sol-deployment", codex=True, reasoning_effort="medium")
+
+        [entry] = _read_log(log_path)
+        assert entry["run"] == "M4_A_doc07_r1"
+        assert entry["document"] == "abc123"
+        assert entry["step"] == "prompt"
+        assert entry["chunk"] == 2
+        assert entry["deployment"] == "sol-deployment"
+        assert entry["response_model"] == "gpt-6.1-sol-2026-10-01"
+        assert entry["reasoning_effort"] == "medium"
+        assert entry["status"] == "ok"
+        assert entry["input_tokens"] == 1200
+        assert entry["cached_input_tokens"] == 1000
+        assert entry["output_tokens"] == 300
+        assert entry["reasoning_tokens"] == 120
+        assert entry["latency_seconds"] >= 0
+
+    def test_context_is_dropped_after_block(self, fake_openai, tmp_path, monkeypatch):
+        log_path = tmp_path / "usage.jsonl"
+        monkeypatch.setenv("LLM_USAGE_LOG", str(log_path))
+        with helpers.llm_log_context(chunk=3):
+            pass
+        chat("hi", model="m", codex=True)
+        [entry] = _read_log(log_path)
+        assert "chunk" not in entry
+
+    def test_truncation_is_logged_before_raising(self, fake_openai, tmp_path, monkeypatch):
+        log_path = tmp_path / "usage.jsonl"
+        monkeypatch.setenv("LLM_USAGE_LOG", str(log_path))
+        fake_openai.responses.next_response = FakeResponse(
+            status="incomplete", incomplete_reason="max_output_tokens",
+        )
+        with pytest.raises(helpers.LLMTruncatedError):
+            chat("hi", model="m", codex=True)
+        [entry] = _read_log(log_path)
+        assert entry["status"] == "max_output_tokens"
+
+    def test_parse_failure_event(self, tmp_path, monkeypatch):
+        log_path = tmp_path / "usage.jsonl"
+        monkeypatch.setenv("LLM_USAGE_LOG", str(log_path))
+        helpers.log_llm_event("parse_failure", iteration=2)
+        [entry] = _read_log(log_path)
+        assert entry["status"] == "parse_failure"
+        assert entry["iteration"] == 2

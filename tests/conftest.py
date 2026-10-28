@@ -13,6 +13,14 @@ from scripts.seed_prompts import (
 from src.repositories import PromptRepository, WorkflowRepository
 
 
+@pytest.fixture(autouse=True)
+def no_llm_usage_log(monkeypatch):
+    # helpers loads .env on import; keep a developer's LLM_USAGE_LOG setting from
+    # making the suite append fake calls to the real usage log.
+    monkeypatch.delenv("LLM_USAGE_LOG", raising=False)
+    monkeypatch.delenv("LLM_LOG_RUN", raising=False)
+
+
 @pytest.fixture
 def seeded_db(tmp_path):
     # A throwaway SQLite file with the two locked workflows + their default

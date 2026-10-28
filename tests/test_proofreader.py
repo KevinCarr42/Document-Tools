@@ -650,6 +650,41 @@ class TestProofreadBytes:
         # The document is returned (not aborted) and the skipped span is reported.
         assert read_docx_paragraphs(out_bytes) == ["Hello world.", "Second."]
         assert "content filter" in changes_text.lower()
+
+    def test_model_name_reaches_every_call(self, make_docx, monkeypatch, seeded_db):
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        proofread_bytes(
+            make_docx(["Hello world."]), workflow_slug="target_only", max_iterations=1,
+            db_path=seeded_db, model_name="gpt-6.1-sol-medium",
+        )
+        assert fake.calls
+        assert {call["name"] for call in fake.calls} == {"gpt-6.1-sol-medium"}
+
+    def test_no_llm_baseline_makes_no_calls_but_runs_deterministic_passes(self, make_docx, monkeypatch, seeded_db):
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        out_bytes, _ = proofread_bytes(
+            make_docx(["Les pêches et les océans du Canada sont importants. Le taux de mortalité "
+                       "est de 5 % : voir le tableau ci-dessous pour les détails."]),
+            workflow_slug="translation",
+            source_bytes=make_docx(["Canada's fisheries and oceans are important. The mortality "
+                                    "rate is 5%: see the table below for details."]),
+            max_iterations=1, db_path=seeded_db, model_name="none",
+        )
+        assert fake.calls == []
+        # French localization still ran: the space before ":" became non-breaking.
+        assert " :" in read_docx_paragraphs(out_bytes)[0]
+
+    def test_unknown_model_raises_before_any_call(self, make_docx, monkeypatch, seeded_db):
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        with pytest.raises(ValueError, match="unknown model"):
+            proofread_bytes(
+                make_docx(["Hello."]), workflow_slug="target_only",
+                db_path=seeded_db, model_name="gpt-99",
+            )
+        assert fake.calls == []
     
     def test_repairs_citation_whitespace(self, monkeypatch, seeded_db):
         # Even when the LLM changes nothing, the procedural pre-pass must strip
@@ -793,8 +828,9 @@ class TestHandleLexicalStep:
             "warnings": [],
             "db_path": db_path,
             "checklist_unresolved": [],
+            "model_name": "gpt-4.1",
         }
-    
+
     def test_table_cell_survivor_is_sent_and_corrected(self, monkeypatch, seeded_db):
         from src.repositories import PromptRepository
         

@@ -1,13 +1,17 @@
+import contextlib
+import contextvars
 import datetime
+import hashlib
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 from azure.ai.translation.document import SingleDocumentTranslationClient
 from azure.core.credentials import AzureKeyCredential
 from dotenv import load_dotenv
-from openai import BadRequestError, OpenAI
+from openai import APIError, BadRequestError, OpenAI
 
 load_dotenv(override=True)
 
@@ -17,6 +21,78 @@ logger = logging.getLogger("doc_tools.helpers")
 # full (response payload + the input that triggered them) so the trigger can be
 # inspected after the fact. Gitignored.
 _DUMP_DIR = Path(__file__).resolve().parent.parent / "logs"
+
+# Per-call usage log (JSONL, one line per LLM call) for cost tracking and model
+# evaluation. Off unless LLM_USAGE_LOG names a file (relative paths resolve from
+# the repo root). LLM_LOG_RUN tags every line with a free-text run label, and
+# llm_log_context() adds document/step/chunk/iteration fields from the caller.
+_LOG_CONTEXT = contextvars.ContextVar("llm_log_context", default={})
+
+
+@contextlib.contextmanager
+def llm_log_context(**fields):
+    token = _LOG_CONTEXT.set({**_LOG_CONTEXT.get(), **fields})
+    try:
+        yield
+    finally:
+        _LOG_CONTEXT.reset(token)
+
+
+def document_fingerprint(data):
+    return hashlib.sha256(data).hexdigest()[:12]
+
+
+def _usage_counts(response):
+    # Responses API and Chat Completions name the same counts differently. Output
+    # tokens already include reasoning tokens, and cached tokens are a subset of
+    # input tokens, so neither should be added on top when costing a call.
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return {}
+    if hasattr(usage, "input_tokens"):
+        input_details = getattr(usage, "input_tokens_details", None)
+        output_details = getattr(usage, "output_tokens_details", None)
+        return {
+            "input_tokens": usage.input_tokens,
+            "cached_input_tokens": getattr(input_details, "cached_tokens", 0) or 0,
+            "output_tokens": usage.output_tokens,
+            "reasoning_tokens": getattr(output_details, "reasoning_tokens", 0) or 0,
+        }
+    input_details = getattr(usage, "prompt_tokens_details", None)
+    output_details = getattr(usage, "completion_tokens_details", None)
+    return {
+        "input_tokens": usage.prompt_tokens,
+        "cached_input_tokens": getattr(input_details, "cached_tokens", 0) or 0,
+        "output_tokens": usage.completion_tokens,
+        "reasoning_tokens": getattr(output_details, "reasoning_tokens", 0) or 0,
+    }
+
+
+def _log_llm_call(record, status, response=None):
+    log_setting = os.getenv("LLM_USAGE_LOG")
+    if not log_setting:
+        return
+    log_path = Path(log_setting)
+    if not log_path.is_absolute():
+        log_path = _DUMP_DIR.parent / log_path
+    entry = {
+        "timestamp": datetime.datetime.now().isoformat(timespec="milliseconds"),
+        "run": os.getenv("LLM_LOG_RUN"),
+        **_LOG_CONTEXT.get(),
+        **record,
+        "status": status,
+    }
+    if response is not None:
+        entry["response_model"] = getattr(response, "model", None)
+        entry.update(_usage_counts(response))
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as log_file:
+        log_file.write(json.dumps(entry, default=str) + "\n")
+
+
+def log_llm_event(status, **fields):
+    # For outcomes only the caller can see, e.g. a response that failed to parse.
+    _log_llm_call(fields, status)
 
 
 def get_azure_client():
@@ -194,46 +270,92 @@ def _request(call):
         raise
 
 
+def _timed_request(call, record):
+    started = time.perf_counter()
+    try:
+        response = _request(call)
+    except (LLMTruncatedError, APIError) as error:
+        record["latency_seconds"] = round(time.perf_counter() - started, 3)
+        _log_llm_call(record, getattr(error, "reason", None) or type(error).__name__)
+        raise
+    record["latency_seconds"] = round(time.perf_counter() - started, 3)
+    return response
+
+
 # Registry of named models. Each entry maps a short name to the deployed model
 # id and the API path it must use: codex=True routes through /responses
 # (gpt-4.1 and the codex-tuned models); codex=False routes through
 # /chat/completions. Add new models here rather than minting another wrapper.
+#
+# The GPT-6 entries are reasoning models, so they go through /responses (Chat
+# Completions rejects max_tokens for them). Reasoning effort is a per-request
+# parameter, not a deployment setting: one Azure deployment serves every effort
+# level, so each (model, effort) pair under evaluation is its own entry here.
+# Deployment names come from .env so they can match whatever was created in Azure.
+_LUNA = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT6_LUNA") or "gpt-6-luna"
+_TERRA = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT61_TERRA") or "gpt-6.1-terra"
+_SOL = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT61_SOL") or "gpt-6.1-sol"
+_ASTRA = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT6_ASTRA") or "gpt-6-astra"
+
 MODELS = {
     "gpt-4.1": {"model": "gpt-4.1", "codex": True},
     "gpt-mini": {"model": "gpt-4.1-mini", "codex": False},
     "gpt-codex": {"model": "gpt-5.3-codex", "codex": True},
+    "gpt-6-luna-low": {"model": _LUNA, "codex": True, "reasoning_effort": "low"},
+    "gpt-6.1-terra-low": {"model": _TERRA, "codex": True, "reasoning_effort": "low"},
+    "gpt-6.1-sol-low": {"model": _SOL, "codex": True, "reasoning_effort": "low"},
+    "gpt-6.1-sol-medium": {"model": _SOL, "codex": True, "reasoning_effort": "medium"},
+    "gpt-6-astra-medium": {"model": _ASTRA, "codex": True, "reasoning_effort": "medium"},
 }
+
+# Production default for the proofread and summary steps; the CLIs take --model
+# to run any registry entry instead. NO_LLM selects the proofreader's no-LLM
+# baseline (deterministic passes only) and is deliberately not a registry entry.
+DEFAULT_MODEL = "gpt-4.1"
+NO_LLM = "none"
 
 
 def chat_with(name, msg, system=None, max_output_tokens=None):
     config = MODELS[name]
-    return chat(
-        msg,
-        model=config["model"],
-        codex=config["codex"],
-        system=system,
-        max_output_tokens=max_output_tokens,
-    )
+    with llm_log_context(model_key=name):
+        return chat(
+            msg,
+            model=config["model"],
+            codex=config["codex"],
+            system=system,
+            max_output_tokens=max_output_tokens,
+            reasoning_effort=config.get("reasoning_effort"),
+        )
 
 
-def chat(msg, model, codex=False, system=None, max_output_tokens=None):
+def chat(msg, model, codex=False, system=None, max_output_tokens=None, reasoning_effort=None):
     client = get_azure_client()
-    
+    record = {
+        "deployment": model,
+        "api": "responses" if codex else "chat.completions",
+        "reasoning_effort": reasoning_effort,
+        "max_output_tokens": max_output_tokens,
+    }
+
     if codex:
         kwargs = {"model": model, "input": msg}
         if system is not None:
             kwargs["instructions"] = system
         if max_output_tokens is not None:
             kwargs["max_output_tokens"] = max_output_tokens
-        response = _request(lambda: client.responses.create(**kwargs))
+        if reasoning_effort is not None:
+            kwargs["reasoning"] = {"effort": reasoning_effort}
+        response = _timed_request(lambda: client.responses.create(**kwargs), record)
         if getattr(response, "status", None) == "incomplete":
             details = getattr(response, "incomplete_details", None)
             reason = getattr(details, "reason", "unknown") if details is not None else "unknown"
+            _log_llm_call(record, reason, response)
             if reason == "content_filter":
                 _raise_content_filter(reason, response, request_input=msg)
             raise LLMTruncatedError(_truncation_message(reason), reason=reason)
+        _log_llm_call(record, "ok", response)
         return response.output_text
-    
+
     messages = []
     if system is not None:
         messages.append({"role": "system", "content": system})
@@ -241,12 +363,17 @@ def chat(msg, model, codex=False, system=None, max_output_tokens=None):
     completion_kwargs = {"model": model, "messages": messages}
     if max_output_tokens is not None:
         completion_kwargs["max_tokens"] = max_output_tokens
-    response = _request(lambda: client.chat.completions.create(**completion_kwargs))
+    if reasoning_effort is not None:
+        completion_kwargs["reasoning_effort"] = reasoning_effort
+    response = _timed_request(lambda: client.chat.completions.create(**completion_kwargs), record)
     finish_reason = getattr(response.choices[0], "finish_reason", None)
+    if finish_reason in ("content_filter", "length"):
+        _log_llm_call(record, finish_reason, response)
     if finish_reason == "content_filter":
         _raise_content_filter(finish_reason, response, request_input=msg)
     if finish_reason == "length":
         raise LLMTruncatedError(_truncation_message(finish_reason), reason=finish_reason)
+    _log_llm_call(record, "ok", response)
     return response.choices[0].message.content
 
 

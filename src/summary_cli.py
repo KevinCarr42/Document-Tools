@@ -2,6 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from src.helpers import DEFAULT_MODEL, MODELS
 from src.summarizer import summarize_bytes
 from src.utils import configure_logging
 
@@ -13,6 +14,8 @@ def main():
     parser.add_argument("--prompt-name", required=True)
     parser.add_argument("--summary-out", required=True)
     parser.add_argument("--db-path", default=None)
+    parser.add_argument("--model", default=DEFAULT_MODEL, choices=list(MODELS),
+                        help="MODELS registry key")
     args = parser.parse_args()
     
     target_bytes = Path(args.target).read_bytes()
@@ -25,6 +28,7 @@ def main():
         prompt_name=args.prompt_name,
         db_path=args.db_path,
         progress_callback=on_progress,
+        model_name=args.model,
     )
     
     Path(args.summary_out).write_text(summary_text, encoding="utf-8")

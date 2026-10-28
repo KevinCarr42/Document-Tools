@@ -2,6 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from src.helpers import DEFAULT_MODEL, MODELS, NO_LLM
 from src.proofreader import proofread_bytes
 from src.utils import configure_logging
 
@@ -18,6 +19,8 @@ def main():
     parser.add_argument("--docx-out", required=True)
     parser.add_argument("--changes-out", required=True)
     parser.add_argument("--db-path", default=None)
+    parser.add_argument("--model", default=DEFAULT_MODEL, choices=[*MODELS, NO_LLM],
+                        help=f"MODELS registry key, or {NO_LLM!r} for the deterministic-only baseline")
     args = parser.parse_args()
     
     target_bytes = Path(args.target).read_bytes()
@@ -39,6 +42,7 @@ def main():
         progress_callback=on_progress,
         db_path=args.db_path,
         citation_backup=citation_backup,
+        model_name=args.model,
     )
     
     Path(args.docx_out).write_bytes(docx_bytes)

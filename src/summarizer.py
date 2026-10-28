@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.helpers import chat_with
+from src.helpers import DEFAULT_MODEL, chat_with, document_fingerprint, llm_log_context
 from src.proofreader import read_docx_paragraphs
 from src.repositories import PromptRepository
 
@@ -53,7 +53,8 @@ def _build_refine_message(draft, section_text):
     )
 
 
-def summarize_bytes(target_bytes, prompt_name, db_path=None, progress_callback=None):
+def summarize_bytes(target_bytes, prompt_name, db_path=None, progress_callback=None,
+                    model_name=DEFAULT_MODEL):
     db_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
     prompt_repo = PromptRepository(str(db_path))
     prompt = _resolve_prompt(prompt_repo, prompt_name)
@@ -70,26 +71,32 @@ def summarize_bytes(target_bytes, prompt_name, db_path=None, progress_callback=N
     
     chunks = _chunk_paragraphs(paragraphs)
     total_chunks = len(chunks)
-    
-    summary = chat_with(
-        "gpt-4.1",
-        "\n".join(chunks[0]),
-        system=prompt.body,
-        max_output_tokens=MAX_OUTPUT_TOKENS,
-    )
+    step_log_fields = {
+        "document": document_fingerprint(target_bytes),
+        "step": "summary", "prompt": prompt_name, "chunks": total_chunks,
+    }
+
+    with llm_log_context(chunk=1, **step_log_fields):
+        summary = chat_with(
+            model_name,
+            "\n".join(chunks[0]),
+            system=prompt.body,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+        )
     if progress_callback is not None:
         progress_callback(1, total_chunks)
-    
+
     # Walk the rest of the document so nothing is missed, refining the draft only
     # where a later section actually changes the conclusions.
     for chunk_idx in range(1, total_chunks):
         section_text = "\n".join(chunks[chunk_idx])
-        summary = chat_with(
-            "gpt-4.1",
-            _build_refine_message(summary, section_text),
-            system=prompt.body,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
-        )
+        with llm_log_context(chunk=chunk_idx + 1, **step_log_fields):
+            summary = chat_with(
+                model_name,
+                _build_refine_message(summary, section_text),
+                system=prompt.body,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+            )
         if progress_callback is not None:
             progress_callback(chunk_idx + 1, total_chunks)
     

@@ -113,6 +113,17 @@ class TestSummarizeBytes:
         assert "CURRENT DRAFT SUMMARY" in refine_msg
         assert events == [(1, 2), (2, 2)]
     
+    def test_model_name_reaches_every_call(self, fake_chat, summary_db, make_docx, monkeypatch):
+        monkeypatch.setattr(summarizer, "SUMMARY_CHUNK_CHAR_BUDGET", 50)
+        fake_chat.queue("draft one", "refined two")
+        summarize_bytes(
+            make_docx(["A" * 40, "B" * 40]),
+            "summary_plain_language",
+            db_path=summary_db,
+            model_name="gpt-6.1-terra-low",
+        )
+        assert [call["name"] for call in fake_chat.calls] == ["gpt-6.1-terra-low"] * 2
+
     def test_missing_prompt_raises_before_any_call(self, fake_chat, summary_db, make_docx):
         with pytest.raises(ValueError, match="not found"):
             summarize_bytes(make_docx(["text"]), "does_not_exist", db_path=summary_db)

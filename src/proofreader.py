@@ -19,7 +19,16 @@ from docx.oxml.ns import qn
 from src.citation_tokens import rehydrate_citations
 from src.doc_finalizer import finalize_document_bytes
 from src.doc_localizer import localize_document_bytes
-from src.helpers import LLMTruncatedError, chat_with
+from src.helpers import (
+    DEFAULT_MODEL,
+    MODELS,
+    NO_LLM,
+    LLMTruncatedError,
+    chat_with,
+    document_fingerprint,
+    llm_log_context,
+    log_llm_event,
+)
 from src.lexical import (
     eliminate_satisfied,
     find_located_instances,
@@ -544,11 +553,11 @@ def _rewrite_change_lines_global(changes, global_offset):
     return rewritten
 
 
-def _safe_chat(user_msg, system_prompt):
+def _safe_chat(user_msg, system_prompt, model_name=DEFAULT_MODEL):
     # Returns None when Azure's content filter blocks the call so the caller can
     # skip just this segment; other truncation (e.g. output too long) propagates.
     try:
-        return chat_with("gpt-4.1", user_msg, system=system_prompt, max_output_tokens=MAX_OUTPUT_TOKENS)
+        return chat_with(model_name, user_msg, system=system_prompt, max_output_tokens=MAX_OUTPUT_TOKENS)
     except LLMTruncatedError as error:
         if error.reason == "content_filter":
             return None
@@ -556,23 +565,28 @@ def _safe_chat(user_msg, system_prompt):
 
 
 def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iterations,
-                     user_msg_suffix=None):
+                     user_msg_suffix=None, model_name=DEFAULT_MODEL):
     current = list(chunk_paragraphs)
     changes_per_iteration = []
     previous_changes = None
     filtered = False
     
-    for _ in range(max_iterations):
+    for iteration in range(1, max_iterations + 1):
         user_msg = build_user_message(current, source_slice)
         if user_msg_suffix:
             user_msg = user_msg + "\n\n" + user_msg_suffix
-        response = _safe_chat(user_msg, system_prompt)
+        with llm_log_context(iteration=iteration):
+            response = _safe_chat(user_msg, system_prompt, model_name)
         if response is None:
             # Content-filtered: keep any earlier iterations' edits and stop,
             # rather than aborting the whole document.
             filtered = True
             break
-        changed, changes = parse_response(response, expected_paragraph_count=len(current))
+        try:
+            changed, changes = parse_response(response, expected_paragraph_count=len(current))
+        except ValueError:
+            log_llm_event("parse_failure", iteration=iteration)
+            raise
         
         if not changed:
             break
@@ -608,10 +622,11 @@ def _run_chunked_pass(state, prompt_body, label, max_iterations,
             state["source_paragraphs"], global_start, chunk_end,
             len(state["paragraphs"]),
         )
-        updated_chunk, chunk_changes_per_iter, filtered = _proofread_chunk(
-            chunk_paragraphs, source_slice, prompt_body, max_iterations,
-            user_msg_suffix=user_msg_suffix,
-        )
+        with llm_log_context(chunk=chunk_idx + 1, chunks=total_chunks):
+            updated_chunk, chunk_changes_per_iter, filtered = _proofread_chunk(
+                chunk_paragraphs, source_slice, prompt_body, max_iterations,
+                user_msg_suffix=user_msg_suffix, model_name=state["model_name"],
+            )
         for k, new_text in enumerate(updated_chunk):
             state["paragraphs"][global_start + k] = new_text
         
@@ -677,11 +692,16 @@ def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number
     batches = _batch_checklist_paragraphs(sorted(items_by_para), target_texts)
     
     dispositioned = set()
-    for batch in batches:
+    for batch_number, batch in enumerate(batches, start=1):
         user_msg = build_checklist_message(
             batch, items_by_para, source_texts, target_texts, source_lang,
         )
-        response = _safe_chat(user_msg, prompt_body)
+        batch_log_fields = {
+            "track": label, "iteration": iteration_number,
+            "chunk": batch_number, "chunks": len(batches),
+        }
+        with llm_log_context(**batch_log_fields):
+            response = _safe_chat(user_msg, prompt_body, state["model_name"])
         if response is None:
             first, last = batch[0] + 1, batch[-1] + 1
             state["warnings"].append(
@@ -691,6 +711,7 @@ def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number
         if not _record_checklist_batch(state, batch, items_by_para, response,
                                        iteration_number, dispositioned,
                                        target_texts, label):
+            log_llm_event("parse_failure", **batch_log_fields)
             first, last = batch[0] + 1, batch[-1] + 1
             state["warnings"].append(
                 f"{label} items {first}-{last}: the response could not be parsed and was skipped."
@@ -854,6 +875,7 @@ def proofread_bytes(
         progress_callback=None,
         db_path=None,
         citation_backup=None,
+        model_name=DEFAULT_MODEL,
 ):
     """Proofread target_bytes through the named workflow.
 
@@ -866,7 +888,10 @@ def proofread_bytes(
     db_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
     workflow_repo = WorkflowRepository(str(db_path))
     prompt_repo = PromptRepository(str(db_path))
-    
+    document_id = document_fingerprint(target_bytes)
+    if model_name != NO_LLM and model_name not in MODELS:
+        raise ValueError(f"unknown model {model_name!r}")
+
     workflow = workflow_repo.get(workflow_slug)
     if workflow is None or workflow.deleted_at is not None:
         raise ValueError(f"workflow {workflow_slug!r} not found")
@@ -958,13 +983,23 @@ def proofread_bytes(
         "source_bytes": source_bytes,
         "target_bytes": target_bytes,
         "table_cell_corrections": None,
+        "model_name": model_name,
     }
-    
+
     for step in steps:
         handler = STEP_HANDLERS.get(step.step_kind)
         if handler is None:
             raise ValueError(f"unknown step_kind {step.step_kind!r}")
-        handler(state, step, prompt_repo, max_iterations, progress_callback)
+        # Every step handler is LLM-driven, so the no-LLM baseline skips them all
+        # and the output reflects only the deterministic passes around them.
+        if model_name == NO_LLM:
+            continue
+        step_log_fields = {
+            "document": document_id, "workflow": workflow_slug,
+            "step": step.step_kind, "prompt": step.prompt_name,
+        }
+        with llm_log_context(**step_log_fields):
+            handler(state, step, prompt_repo, max_iterations, progress_callback)
     
     output_buffer = io.BytesIO()
     warnings = state["warnings"] + apply_corrections(target_bytes, state["paragraphs"], output_buffer)
