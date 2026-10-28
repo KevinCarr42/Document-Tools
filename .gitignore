@@ -19,3 +19,6 @@ docs/translation_lexicon_working_group/
 
 # Content-filter diagnostic dumps
 logs/
+
+# Evaluation runs: frozen DB, run manifest, cases, results, and outputs
+eval/

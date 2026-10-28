@@ -171,15 +171,27 @@ No document text is logged. Content-filter blocks also save the full response to
 2. ~~Add a run-level model setting.~~ **Done.** The proofread and summary CLIs take `--model <MODELS key>`. Per-step results come from the `step` field in the log and the step labels in the changes report. A per-step model column on `workflow_steps` is needed only later, for tiered routing (Section 9, item 4).
 3. ~~Add a no-LLM baseline mode.~~ **Done.** `--model none` skips every LLM step and keeps the deterministic passes.
 4. ~~Write a small case-bank runner.~~ **Done** (`scripts/run_case_bank.py`). It writes one results row per run: case, condition, status, fixed or not, other edits (count and words) against M0, trap violated or not, tokens, latency, and cost. Cost uses the short-context Canada East prices from the cost calculator; Terra's is an estimate until Azure publishes one.
-5. Freeze and record the prompts, glossary tables, and code commit in the run manifest.
-6. Agree on the **pass thresholds** in Section 8 with management *before* any results are seen.
+5. ~~Freeze and record the prompts, glossary tables, and code commit in the run manifest.~~ **Done** (`scripts/freeze_run_manifest.py`, see *Run manifest* below). Freeze again with `--label step3_final` once Step 3 fixes the prompts.
+6. ~~Agree on the **pass thresholds** in Section 8 *before* any results are seen.~~ **Done.** Adopted as proposed on 2026-10-28, without management review.
+
+**Run manifest.** `python -m scripts.freeze_run_manifest --label <name>` copies `data/document_tools.db` to `eval/document_tools_frozen.db` and writes `eval/run_manifest.json`. The manifest records:
+
+- **Code:** the git commit. The script refuses to run on uncommitted changes.
+- **Database:** the frozen database's SHA-256 hash.
+- **Prompts:** the full text and hash of every active prompt, and the prompt version each workflow step runs.
+- **Glossary:** a row count and content hash for each glossary table.
+- **Lexicon sources:** the hash of each lexicon source file.
+- **Settings:** chunking, iteration, and output-cap settings.
+- **Models:** the model registry (deployments, API, and reasoning effort) and the Azure endpoint.
+
+A previous freeze is moved to `eval/archive/<label>_<timestamp>/`, never overwritten. Before any run, the case-bank runner checks that the frozen database's hash and the current commit match the manifest, and that the working tree is clean. It refuses to start otherwise. Step 3 development runs on the live database pass `--allow-unfrozen`.
 
 ### Step 2: Build the materials
 1. The translator builds the 150 test cases, the 15 development cases, and the answer key (Section 4.1).
 2. Select the 3 documents, produce their Azure Translator output, and build the numerics and entities inventory (Section 4.2).
 
 ### Step 3: Prompt adaptation
-Give each model **at most half a day** of prompt adjustment on the **15 development cases only**. Record each final prompt version. No changes are allowed after this step.
+Give each model **at most half a day** of prompt adjustment on the **15 development cases only** (runner flag `--allow-unfrozen`). Record each final prompt version, commit, and re-freeze with `--label step3_final`. No changes are allowed after this step.
 
 ### Step 4: Pilot
 Run 10 test cases under every condition. Use the log to check for truncations and parse failures, and to replace the budget estimate in Section 11 with **measured** cost per case. If the projected total exceeds the cap, cut the repeat set first, then Astra's share of the bank.
@@ -265,9 +277,9 @@ A correction counts as acceptable if it matches an answer-key form. Anything els
 
 ---
 
-## 8. Pass Thresholds (to be agreed before testing)
+## 8. Pass Thresholds
 
-A model must meet **every** criterion to be eligible. These values are proposals for management to confirm or adjust in Step 1.
+A model must meet **every** criterion to be eligible. These values were adopted as proposed in Step 1 (2026-10-28), before any results were seen.
 
 | Criterion | Proposed threshold |
 |---|---|

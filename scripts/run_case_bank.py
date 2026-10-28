@@ -34,6 +34,7 @@ from pathlib import Path
 
 from docx import Document
 
+from scripts.freeze_run_manifest import check_manifest
 from src.helpers import NO_LLM, llm_log_context
 from src.proofreader import DEFAULT_DB_PATH, proofread_bytes, read_docx_paragraphs
 
@@ -236,6 +237,8 @@ def main():
                         help="Frozen copy of document_tools.db.")
     parser.add_argument("--seed", type=int, default=2026, help="Shuffle seed for run order.")
     parser.add_argument("--dry-run", action="store_true", help="Print the run plan and exit.")
+    parser.add_argument("--allow-unfrozen", action="store_true",
+                        help="Skip the run-manifest check (Step 3 prompt development only).")
     args = parser.parse_args()
 
     cases = json.loads(Path(args.cases).read_text(encoding="utf-8"))
@@ -254,6 +257,14 @@ def main():
         for condition, case, repeat in runs:
             print(run_label(condition, case["id"], repeat))
         return
+
+    # Scored runs must be reproducible from the run manifest: the frozen
+    # database and the code commit it recorded.
+    if not args.allow_unfrozen:
+        problems = check_manifest(args.db_path)
+        if problems:
+            raise SystemExit("Run manifest check failed:\n  " + "\n  ".join(problems)
+                             + "\nUse --allow-unfrozen only for Step 3 development runs.")
 
     # The runner needs per-call token counts, so logging is always on here.
     os.environ.setdefault("LLM_USAGE_LOG", "logs/llm_usage.jsonl")

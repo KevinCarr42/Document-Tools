@@ -125,7 +125,7 @@ class TestMain:
         monkeypatch.setattr(sys, "argv", [
             "run_case_bank", "--cases", str(cases_path), "--results", str(results_path),
             "--conditions", "M0", "M1", "--workflow", "target_only", "--db-path", seeded_db,
-            "--out-dir", str(tmp_path / "out"), *extra_args,
+            "--out-dir", str(tmp_path / "out"), "--allow-unfrozen", *extra_args,
         ])
         run_case_bank.main()
         with results_path.open(encoding="utf-8", newline="") as results_file:
@@ -155,3 +155,14 @@ class TestMain:
         assert rows["M1_case001_r1"]["status"] == "ValueError"
         assert rows["M1_case001_r1"]["fixed"] == ""
         assert rows["M0_case001_r1"]["status"] == "ok"
+
+    def test_refuses_to_run_without_a_run_manifest(self, tmp_path, monkeypatch, seeded_db):
+        cases_path = tmp_path / "cases.json"
+        cases_path.write_text(json.dumps([SEEDED_CASE]), encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", [
+            "run_case_bank", "--cases", str(cases_path), "--results", str(tmp_path / "results.csv"),
+            "--conditions", "M0", "--db-path", seeded_db,
+        ])
+        with pytest.raises(SystemExit, match="no run_manifest.json"):
+            run_case_bank.main()
+        assert not (tmp_path / "results.csv").exists()
