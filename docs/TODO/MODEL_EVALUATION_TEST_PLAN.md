@@ -191,10 +191,8 @@ No document text is logged. Content-filter blocks also save the full response to
 A previous freeze is moved to `eval/archive/<label>_<timestamp>/`, never overwritten. Before any run, the case-bank runner checks that the frozen database's hash and the current commit match the manifest, and that the working tree is clean. It refuses to start otherwise. Step 3 development runs on the live database pass `--allow-unfrozen`.
 
 ### Step 2: Build the materials
-1. The translator builds the 150 test cases, the 15 development cases, and the answer key (Section 4.1). **Mostly done:** `eval/cases.json` has 130 test cases (85 seeded, 30 clean, 15 trap) and `eval/dev_cases.json` has 13 development cases. Still to build: the 20 real MT error cases and 2 real MT development cases. These were blocked on the Azure Translator endpoint, which now works.
+1. ~~The translator builds the 150 test cases, the 15 development cases, and the answer key (Section 4.1).~~ **Done** on 2026-10-29. `eval/cases.json` has 150 test cases (85 seeded, 20 real MT, 30 clean, 15 trap; 100 EN→FR and 50 FR→EN) and `eval/dev_cases.json` has 15 development cases (2 of them real MT). The real MT cases (12 EN→FR, 8 FR→EN) are mostly mistranslations (10), then false friends or register (5), agreement or grammar (3), glossary (1), and omission (1). They were picked from Azure Translator output for paragraphs with one dominant error; other errors in the same paragraph are listed in each case's note. Every case was checked under M0: each error span survives the deterministic passes, and M0 fixes no case and violates no trap. The repeat set has 49 cases because each stratum is rounded separately.
 2. ~~Select the 3 documents, produce their Azure Translator output, and build the numerics and entities inventory (Section 4.2).~~ **Done** on 2026-10-29 (Section 4.2).
-
-**Next:** finish the real MT cases, then start Step 3.
 
 ### Step 3: Prompt adaptation
 Give each model **at most half a day** of prompt adjustment on the **15 development cases only** (runner flag `--allow-unfrozen`). Record each final prompt version, commit, and re-freeze with `--label step3_final`. No changes are allowed after this step.
