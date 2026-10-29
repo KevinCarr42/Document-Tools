@@ -83,13 +83,17 @@ Each case is a source passage and its target-language passage, stored with its a
 
 ### 4.2 Whole documents: 3 published CSAS documents
 
-| Document | Direction | Length |
-|---|---|---|
-| Doc 1 | EN→FR | Short (10–20 pp.) |
-| Doc 2 | EN→FR | Medium (20–40 pp.) |
-| Doc 3 | FR→EN | Short to medium |
+| Document | FSAR | Direction | Length |
+|---|---|---|---|
+| Doc 1 | 1432: Northern shrimp (*Pandalus borealis*), North and South assessment regions, 2024 | EN→FR | Short (16 pp., ~4,700 words) |
+| Doc 2 | 1303: West Coast of Vancouver Island natural-origin Chinook salmon | EN→FR | Medium (33 pp., ~9,800 words) |
+| Doc 3 | 1415: Whelk (*Buccinum undatum*), Quebec coastal waters, 2024 | FR→EN | Short (12 pp., ~3,600 words) |
+
+The documents are FSARs from `data/documents/fsar_docs/TRANSLATION_BUREAU`, which follow the standard FSAR template and have Translation Bureau translations with the same paragraph count as the source. FSARs used for case-bank cases (1429, 1458, and 1466) were left out.
 
 Each is run through Azure Translator **once** (the Translate step, without the proofread pass). That file is the input for every condition. A **numerics and entities inventory** lists every number, unit, Latin name, citation, and hyperlink for the integrity checks.
+
+The materials are in `eval/documents/`: `doc{n}_source.docx` (original), `doc{n}_target.docx` (Azure Translator output, the input for every condition), `doc{n}_reference.docx` (Translation Bureau translation, for D4), and `doc{n}_target_inventory.json`. The inventory is built by `python -m scripts.build_document_inventory eval/documents/doc1_target.docx ... --out-dir eval/documents`, and the D1 check runs the same extraction on each output and compares the keys. Latin names are found from italic text, and citations from the plain-text author-year forms the template uses.
 
 ---
 
@@ -187,8 +191,10 @@ No document text is logged. Content-filter blocks also save the full response to
 A previous freeze is moved to `eval/archive/<label>_<timestamp>/`, never overwritten. Before any run, the case-bank runner checks that the frozen database's hash and the current commit match the manifest, and that the working tree is clean. It refuses to start otherwise. Step 3 development runs on the live database pass `--allow-unfrozen`.
 
 ### Step 2: Build the materials
-1. The translator builds the 150 test cases, the 15 development cases, and the answer key (Section 4.1).
-2. Select the 3 documents, produce their Azure Translator output, and build the numerics and entities inventory (Section 4.2).
+1. The translator builds the 150 test cases, the 15 development cases, and the answer key (Section 4.1). **Mostly done:** `eval/cases.json` has 130 test cases (85 seeded, 30 clean, 15 trap) and `eval/dev_cases.json` has 13 development cases. Still to build: the 20 real MT error cases and 2 real MT development cases. These were blocked on the Azure Translator endpoint, which now works.
+2. ~~Select the 3 documents, produce their Azure Translator output, and build the numerics and entities inventory (Section 4.2).~~ **Done** on 2026-10-29 (Section 4.2).
+
+**Next:** finish the real MT cases, then start Step 3.
 
 ### Step 3: Prompt adaptation
 Give each model **at most half a day** of prompt adjustment on the **15 development cases only** (runner flag `--allow-unfrozen`). Record each final prompt version, commit, and re-freeze with `--label step3_final`. No changes are allowed after this step.
