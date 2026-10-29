@@ -13,6 +13,8 @@ from azure.core.credentials import AzureKeyCredential
 from dotenv import load_dotenv
 from openai import APIError, BadRequestError, OpenAI
 
+from src.repositories import ModelAssignmentRepository
+
 load_dotenv(override=True)
 
 logger = logging.getLogger("doc_tools.helpers")
@@ -283,36 +285,53 @@ def _timed_request(call, record):
 
 
 # Registry of named models. Each entry maps a short name to the deployed model
-# id and the API path it must use: codex=True routes through /responses
-# (gpt-4.1 and the codex-tuned models); codex=False routes through
+# id, its tier, and the API path it must use: codex=True routes through
+# /responses; codex=False routes through
 # /chat/completions. Add new models here rather than minting another wrapper.
 #
 # The GPT-6 entries are reasoning models, so they go through /responses (Chat
 # Completions rejects max_tokens for them). Reasoning effort is a per-request
 # parameter, not a deployment setting: one Azure deployment serves every effort
 # level, so each (model, effort) pair under evaluation is its own entry here.
-# Deployment names come from .env so they can match whatever was created in Azure.
-_LUNA = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT6_LUNA") or "gpt-6-luna"
-_TERRA = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT61_TERRA") or "gpt-6.1-terra"
-_SOL = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT61_SOL") or "gpt-6.1-sol"
-_ASTRA = os.getenv("AZURE_OPENAI_DEPLOYMENT_GPT6_ASTRA") or "gpt-6-astra"
+# Each tier is one deployment on the shared resource; its name comes from
+# AZURE_OPENAI_<TIER> in .env so it can match whatever was created in Azure.
+TIERS = ("MINI", "STANDARD", "ADVANCED", "MAX")
+_MINI = os.getenv("AZURE_OPENAI_MINI") or "gpt-6-luna"
+_STANDARD = os.getenv("AZURE_OPENAI_STANDARD") or "gpt-6.1-terra"
+_ADVANCED = os.getenv("AZURE_OPENAI_ADVANCED") or "gpt-6.1-sol"
+_MAX = os.getenv("AZURE_OPENAI_MAX") or "gpt-6-astra"
 
 MODELS = {
-    "gpt-4.1": {"model": "gpt-4.1", "codex": True},
-    "gpt-mini": {"model": "gpt-4.1-mini", "codex": False},
-    "gpt-codex": {"model": "gpt-5.3-codex", "codex": True},
-    "gpt-6-luna-low": {"model": _LUNA, "codex": True, "reasoning_effort": "low"},
-    "gpt-6.1-terra-low": {"model": _TERRA, "codex": True, "reasoning_effort": "low"},
-    "gpt-6.1-sol-low": {"model": _SOL, "codex": True, "reasoning_effort": "low"},
-    "gpt-6.1-sol-medium": {"model": _SOL, "codex": True, "reasoning_effort": "medium"},
-    "gpt-6-astra-medium": {"model": _ASTRA, "codex": True, "reasoning_effort": "medium"},
+    "gpt-6-luna-low": {"model": _MINI, "tier": "MINI", "codex": True, "reasoning_effort": "low"},
+    "gpt-6.1-terra-low": {"model": _STANDARD, "tier": "STANDARD", "codex": True, "reasoning_effort": "low"},
+    "gpt-6.1-sol-low": {"model": _ADVANCED, "tier": "ADVANCED", "codex": True, "reasoning_effort": "low"},
+    "gpt-6.1-sol-medium": {"model": _ADVANCED, "tier": "ADVANCED", "codex": True, "reasoning_effort": "medium"},
+    "gpt-6-astra-medium": {"model": _MAX, "tier": "MAX", "codex": True, "reasoning_effort": "medium"},
 }
 
-# Production default for the proofread and summary steps; the CLIs take --model
-# to run any registry entry instead. NO_LLM selects the proofreader's no-LLM
-# baseline (deterministic passes only) and is deliberately not a registry entry.
-DEFAULT_MODEL = "gpt-4.1"
+# Model used for any task without an assignment in Settings > Models; the CLIs
+# take --model to run one registry entry for every task instead. NO_LLM selects
+# the proofreader's no-LLM baseline (deterministic passes only) and is
+# deliberately not a registry entry.
+DEFAULT_MODEL = "gpt-6-luna-low"
 NO_LLM = "none"
+
+# Every place a model is called, each assignable to its own model. Calls made
+# from the same function share a task (e.g. the summary's first pass and its
+# refinements; the lexical checklist's body and table-cell tracks).
+MODEL_TASKS = (
+    "proofread_translation",
+    "proofread_target_only",
+    "lexical_checklist",
+    "summary",
+)
+
+
+def task_model(task, db_path):
+    assigned = ModelAssignmentRepository(str(db_path)).get(task)
+    if assigned in MODELS:
+        return assigned
+    return DEFAULT_MODEL
 
 
 def chat_with(name, msg, system=None, max_output_tokens=None):

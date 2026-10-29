@@ -413,6 +413,26 @@ class WorkflowRepository:
             )
 
 
+class ModelAssignmentRepository:
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+    
+    def get(self, task):
+        row = self._conn.execute(
+            "SELECT model_name FROM model_assignments WHERE task = ?", (task,),
+        ).fetchone()
+        return row[0] if row else None
+    
+    def set(self, task, model_name):
+        self._conn.execute(
+            "INSERT INTO model_assignments (task, model_name) VALUES (?, ?) "
+            "ON CONFLICT (task) DO UPDATE SET "
+            "model_name = excluded.model_name, updated_at = CURRENT_TIMESTAMP",
+            (task, model_name),
+        )
+        self._conn.commit()
+
+
 def _validate_step(step_kind, prompt_name, order_index):
     if step_kind not in VALID_STEP_KINDS:
         raise ValueError(

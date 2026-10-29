@@ -30,6 +30,7 @@ from src.helpers import (
     document_fingerprint,
     llm_log_context,
     log_llm_event,
+    task_model,
 )
 from src.lexical import (
     eliminate_satisfied,
@@ -697,7 +698,7 @@ def _run_chunked_pass(state, prompt_body, label, max_iterations,
         with llm_log_context(chunk=chunk_idx + 1, chunks=total_chunks):
             updated_chunk, chunk_changes_per_iter, filtered = _proofread_chunk(
                 chunk_paragraphs, source_slice, prompt_body, max_iterations,
-                user_msg_suffix=user_msg_suffix, model_name=state["model_name"],
+                user_msg_suffix=user_msg_suffix, model_name=state["models"]["prompt"],
             )
         for k, new_text in enumerate(updated_chunk):
             state["paragraphs"][global_start + k] = new_text
@@ -773,7 +774,7 @@ def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number
             "chunk": batch_number, "chunks": len(batches),
         }
         with llm_log_context(**batch_log_fields):
-            response = _safe_chat(user_msg, prompt_body, state["model_name"])
+            response = _safe_chat(user_msg, prompt_body, state["models"]["lexical"])
         if response is None:
             first, last = batch[0] + 1, batch[-1] + 1
             state["warnings"].append(
@@ -933,6 +934,19 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     state["checklist_unresolved"] = unresolved
 
 
+def _step_models(model_name, workflow, db_path):
+    # An explicit model_name (CLI --model, case-bank runs) drives every step;
+    # otherwise each step uses its task's model from Settings > Models. Prompt
+    # passes are split by whether the workflow compares against a source.
+    if model_name is not None:
+        return {"prompt": model_name, "lexical": model_name}
+    prompt_task = "proofread_translation" if workflow.requires_source else "proofread_target_only"
+    return {
+        "prompt": task_model(prompt_task, db_path),
+        "lexical": task_model("lexical_checklist", db_path),
+    }
+
+
 STEP_HANDLERS = {
     "prompt": _handle_prompt_step,
     "lexical": _handle_lexical_step,
@@ -947,7 +961,7 @@ def proofread_bytes(
         progress_callback=None,
         db_path=None,
         citation_backup=None,
-        model_name=DEFAULT_MODEL,
+        model_name=None,
 ):
     """Proofread target_bytes through the named workflow.
 
@@ -961,7 +975,7 @@ def proofread_bytes(
     workflow_repo = WorkflowRepository(str(db_path))
     prompt_repo = PromptRepository(str(db_path))
     document_id = document_fingerprint(target_bytes)
-    if model_name != NO_LLM and model_name not in MODELS:
+    if model_name is not None and model_name != NO_LLM and model_name not in MODELS:
         raise ValueError(f"unknown model {model_name!r}")
 
     workflow = workflow_repo.get(workflow_slug)
@@ -1055,7 +1069,7 @@ def proofread_bytes(
         "source_bytes": source_bytes,
         "target_bytes": target_bytes,
         "table_cell_corrections": None,
-        "model_name": model_name,
+        "models": _step_models(model_name, workflow, db_path),
     }
 
     for step in steps:

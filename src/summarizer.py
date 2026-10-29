@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.helpers import DEFAULT_MODEL, chat_with, document_fingerprint, llm_log_context
+from src.helpers import chat_with, document_fingerprint, llm_log_context, task_model
 from src.proofreader import read_docx_paragraphs
 from src.repositories import PromptRepository
 
@@ -54,8 +54,10 @@ def _build_refine_message(draft, section_text):
 
 
 def summarize_bytes(target_bytes, prompt_name, db_path=None, progress_callback=None,
-                    model_name=DEFAULT_MODEL):
+                    model_name=None):
     db_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    if model_name is None:
+        model_name = task_model("summary", db_path)
     prompt_repo = PromptRepository(str(db_path))
     prompt = _resolve_prompt(prompt_repo, prompt_name)
     

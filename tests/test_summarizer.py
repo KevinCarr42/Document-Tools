@@ -89,7 +89,7 @@ class TestSummarizeBytes:
         )
         assert result == "the summary"
         assert len(fake_chat.calls) == 1
-        assert fake_chat.calls[0]["name"] == "gpt-4.1"
+        assert fake_chat.calls[0]["name"] == "gpt-6-luna-low"
         assert fake_chat.calls[0]["system"] == SUMMARY_BODY
         assert events == [(1, 1)]
     
@@ -123,6 +123,13 @@ class TestSummarizeBytes:
             model_name="gpt-6.1-terra-low",
         )
         assert [call["name"] for call in fake_chat.calls] == ["gpt-6.1-terra-low"] * 2
+
+    def test_without_model_name_uses_the_summary_assignment(self, fake_chat, summary_db, make_docx):
+        from src.repositories import ModelAssignmentRepository
+        
+        ModelAssignmentRepository(summary_db).set("summary", "gpt-6.1-sol-low")
+        summarize_bytes(make_docx(["text"]), "summary_plain_language", db_path=summary_db)
+        assert [call["name"] for call in fake_chat.calls] == ["gpt-6.1-sol-low"]
 
     def test_missing_prompt_raises_before_any_call(self, fake_chat, summary_db, make_docx):
         with pytest.raises(ValueError, match="not found"):

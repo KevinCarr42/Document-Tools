@@ -1,7 +1,7 @@
 import streamlit as st
 
 from src.i18n import t, toggle_lang
-from src.views import open_view, settings_glossary, settings_prompts, settings_workflows
+from src.views import open_view, settings_glossary, settings_models, settings_prompts, settings_workflows
 
 
 def _render_summary_prompts():
@@ -13,6 +13,7 @@ VIEWS = {
     "summary_prompts": _render_summary_prompts,
     "workflows": settings_workflows.render,
     "glossary": settings_glossary.render,
+    "models": settings_models.render,
 }
 
 
@@ -32,6 +33,21 @@ def _render_hub():
     st.caption(t("settings.database_caption"))
     
     col_width = [1, 1]
+    
+    col3, col4 = st.columns(col_width, vertical_alignment="center")
+    with col3:
+        if st.button(
+                t("settings.models"),
+                icon=":material/smart_toy:",
+                key="open_models",
+                width="stretch",
+        ):
+            open_view("models")
+    with col4:
+        st.space(size="small")
+        st.markdown(t("settings.models.hub_description"))
+    
+    st.space(size="small")
     
     col3, col4 = st.columns(col_width, vertical_alignment="center")
     with col3:

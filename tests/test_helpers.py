@@ -308,38 +308,44 @@ class TestContentFilterDetail:
 
 class TestChatWith:
     # chat_with is the public entry point for named models; the registry maps
-    # each name to its (model, codex) tuple. Pin gpt-4.1 (used by proofreader)
-    # and one non-codex entry so the registry cannot silently redirect callers.
-    def test_gpt_41_forwards_to_chat_with_codex_true(self, monkeypatch):
+    # each name to its (model, codex) tuple. Pin the default model so the
+    # registry cannot silently redirect callers.
+    def test_default_model_forwards_to_chat_with_codex_true(self, monkeypatch):
         captured = {}
-        
+
         def fake_chat(msg, model, **kwargs):
             captured["msg"] = msg
             captured["model"] = model
             captured.update(kwargs)
             return "ok"
-        
+
         monkeypatch.setattr(helpers, "chat", fake_chat)
-        result = helpers.chat_with("gpt-4.1", "hello", system="sys", max_output_tokens=256)
+        result = helpers.chat_with("gpt-6-luna-low", "hello", system="sys", max_output_tokens=256)
         assert result == "ok"
         assert captured["msg"] == "hello"
-        assert captured["model"] == "gpt-4.1"
+        assert captured["model"] == helpers.MODELS["gpt-6-luna-low"]["model"]
         assert captured["codex"] is True
+        assert captured["reasoning_effort"] == "low"
         assert captured["system"] == "sys"
         assert captured["max_output_tokens"] == 256
+
+    def test_every_tier_maps_to_a_registry_entry(self):
+        tiers = {config["tier"] for config in helpers.MODELS.values()}
+        assert set(helpers.TIERS) <= tiers
+        assert helpers.MODELS[helpers.DEFAULT_MODEL]["tier"] == "MINI"
     
-    def test_gpt_mini_forwards_to_chat_with_codex_false(self, monkeypatch):
-        captured = {}
+    def test_task_model_defaults_until_assigned(self, tmp_path):
+        from src.repositories import ModelAssignmentRepository
         
-        def fake_chat(msg, model, **kwargs):
-            captured["model"] = model
-            captured.update(kwargs)
-            return "ok"
-        
-        monkeypatch.setattr(helpers, "chat", fake_chat)
-        helpers.chat_with("gpt-mini", "hello")
-        assert captured["model"] == "gpt-4.1-mini"
-        assert captured["codex"] is False
+        db_path = str(tmp_path / "models.db")
+        assert helpers.task_model("summary", db_path) == helpers.DEFAULT_MODEL
+        assignments = ModelAssignmentRepository(db_path)
+        assignments.set("summary", "gpt-6.1-terra-low")
+        assignments.set("summary", "gpt-6.1-sol-low")
+        assert helpers.task_model("summary", db_path) == "gpt-6.1-sol-low"
+        # A stored model that has since left the registry falls back to the default.
+        assignments.set("summary", "retired-model")
+        assert helpers.task_model("summary", db_path) == helpers.DEFAULT_MODEL
     
     def test_unknown_name_raises_key_error(self):
         with pytest.raises(KeyError):

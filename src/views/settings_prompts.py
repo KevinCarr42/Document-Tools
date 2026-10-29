@@ -3,8 +3,8 @@ import streamlit as st
 from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import PromptRepository
-from src.views import back_to_settings
 from src.styles import _SETTINGS_VIEWS_CSS
+from src.views import back_to_settings
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
@@ -36,7 +36,7 @@ def _confirm_delete_prompt(name):
 
 def render(category="proofread", title_key="settings.proofreader_prompts"):
     st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
-
+    
     prompt_repo = PromptRepository(DB_PATH)
     
     col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
@@ -50,9 +50,9 @@ def render(category="proofread", title_key="settings.proofreader_prompts"):
             back_to_settings()
     with col2:
         st.markdown(f"## {t(title_key)}")
-
+    
     st.divider()
-
+    
     active_names = prompt_repo.list_active_names(category)
     if not active_names:
         st.info(t("settings.prompts.empty"))

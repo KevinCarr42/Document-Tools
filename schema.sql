@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS workflow_steps (
 
 CREATE INDEX IF NOT EXISTS idx_workflow_steps_workflow ON workflow_steps (workflow_id, order_index);
 
+-- Which MODELS registry entry runs each model task (src/helpers.MODEL_TASKS).
+-- A task with no row uses DEFAULT_MODEL.
+CREATE TABLE IF NOT EXISTS model_assignments (
+    task TEXT PRIMARY KEY,
+    model_name TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Per-category source tables. Each mirrors a sheet from the original CSAS
 -- terms spreadsheet; columns reflect only the fields that category actually
 -- carries, so there are no "this field doesn't apply" nulls.

@@ -30,7 +30,7 @@ Conditions are ordered from lowest to highest capability and cost.
 
 ### 2.1 Deployments and reasoning effort
 
-- **Four Azure deployments, five conditions.** Each model (Luna, Terra, Sol, and Astra) has one Global Standard deployment in the Canada East resource. Deployment names are set in `.env` (`AZURE_OPENAI_DEPLOYMENT_GPT6_LUNA`, `..._GPT61_TERRA`, `..._GPT61_SOL`, and `..._GPT6_ASTRA`).
+- **Four Azure deployments, five conditions.** Each model (Luna, Terra, Sol, and Astra) has one Global Standard deployment in the Canada East resource. Deployment names are set in `.env` by tier (`AZURE_OPENAI_MINI`, `AZURE_OPENAI_STANDARD`, `AZURE_OPENAI_ADVANCED`, and `AZURE_OPENAI_MAX`).
 - **Reasoning effort is a request parameter, not a deployment setting.** It is sent with each API call (`reasoning={"effort": ...}` on the Responses API). M3 and M4 therefore use the **same Sol deployment** and differ only in the parameter. Each condition is a separate entry in the `MODELS` registry, so selecting a condition selects both the deployment and the effort level.
 - **All conditions use the Responses API.**
 - **Version pinning.** Each logged call records the model version string Azure returns (`response_model`). Version strings are checked at the start of testing and **pinned for the whole test**. If Microsoft updates a model mid-test, the log shows exactly which runs are affected, and those runs are redone.

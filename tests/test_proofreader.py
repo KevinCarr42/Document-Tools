@@ -725,6 +725,35 @@ class TestProofreadBytes:
         assert fake.calls
         assert {call["name"] for call in fake.calls} == {"gpt-6.1-sol-medium"}
 
+    def test_without_model_name_uses_the_task_assignment(self, make_docx, monkeypatch, seeded_db):
+        from src.repositories import ModelAssignmentRepository
+        
+        ModelAssignmentRepository(seeded_db).set("proofread_target_only", "gpt-6.1-terra-low")
+        fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        proofread_bytes(
+            make_docx(["Hello world."]), workflow_slug="target_only", max_iterations=1,
+            db_path=seeded_db,
+        )
+        assert {call["name"] for call in fake.calls} == {"gpt-6.1-terra-low"}
+    
+    def test_step_models_split_prompt_task_by_source_requirement(self, seeded_db):
+        from src.repositories import ModelAssignmentRepository, WorkflowRepository
+        
+        assignments = ModelAssignmentRepository(seeded_db)
+        assignments.set("proofread_translation", "gpt-6.1-sol-medium")
+        assignments.set("lexical_checklist", "gpt-6-astra-medium")
+        workflows = WorkflowRepository(seeded_db)
+        assert proofreader._step_models(None, workflows.get("translation"), seeded_db) == {
+            "prompt": "gpt-6.1-sol-medium", "lexical": "gpt-6-astra-medium",
+        }
+        assert proofreader._step_models(None, workflows.get("target_only"), seeded_db) == {
+            "prompt": "gpt-6-luna-low", "lexical": "gpt-6-astra-medium",
+        }
+        assert proofreader._step_models("gpt-6.1-sol-low", workflows.get("translation"), seeded_db) == {
+            "prompt": "gpt-6.1-sol-low", "lexical": "gpt-6.1-sol-low",
+        }
+    
     def test_no_llm_baseline_makes_no_calls_but_runs_deterministic_passes(self, make_docx, monkeypatch, seeded_db):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
@@ -892,7 +921,7 @@ class TestHandleLexicalStep:
             "warnings": [],
             "db_path": db_path,
             "checklist_unresolved": [],
-            "model_name": "gpt-4.1",
+            "models": {"prompt": "gpt-6.1-sol-low", "lexical": "gpt-6.1-sol-low"},
         }
 
     def test_table_cell_survivor_is_sent_and_corrected(self, monkeypatch, seeded_db):

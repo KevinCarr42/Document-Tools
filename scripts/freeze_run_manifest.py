@@ -173,6 +173,7 @@ def model_records():
         "registry": {
             key: {
                 "deployment": config["model"],
+                "tier": config["tier"],
                 "api": "responses" if config["codex"] else "chat.completions",
                 "reasoning_effort": config.get("reasoning_effort"),
             }
