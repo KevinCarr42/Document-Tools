@@ -50,6 +50,32 @@ class TestScoreRun:
         scores = score_run(SEEDED_CASE, "the stock is stabe now", "a stock is stabe now")
         assert scores["span_edited"] is False
 
+    def test_fix_with_reworded_context_counts(self):
+        case = {"id": "case004", "type": "seeded", "error": "les modifications apportés aux réseaux",
+                "corrections": ["les modifications apportées aux réseaux"]}
+        scores = score_run(case, "ainsi les modifications apportés aux réseaux des estuaires",
+                           "ainsi les modifications apportées aux systèmes estuariens")
+        assert scores["fixed"] is True
+
+    def test_single_word_fix_outside_error_span_does_not_count(self):
+        case = {"id": "case005", "type": "seeded", "error": "ce qui le place", "corrections": ["ce qui la place"]}
+        scores = score_run(case, "la biomasse ce qui le place au rang", "la la biomasse ce qui le place au rang")
+        assert scores["fixed"] is False
+
+    def test_restored_omission_with_other_word_order_counts(self):
+        case = {"id": "case006", "type": "seeded", "error": "pour la population du lac",
+                "corrections": ["pour la seule population du lac"]}
+        scores = score_run(case, "visé pour la population du lac", "visé par la seule population du lac")
+        assert scores["fixed"] is True
+
+    def test_removed_addition_counts(self):
+        case = {"id": "case007", "type": "seeded", "error": "the stock clearly increased",
+                "corrections": ["the stock increased"]}
+        scores = score_run(case, "since then the stock clearly increased a lot", "since then the stock has increased a lot")
+        assert scores["fixed"] is True
+        scores = score_run(case, "since then the stock clearly increased a lot", "since then the stock clearly rose a lot")
+        assert scores["fixed"] is False
+
     def test_correction_already_present_elsewhere_is_not_a_fix(self):
         scores = score_run(SEEDED_CASE, "stable trend but stabe stock", "stable trend but stabe stock")
         assert scores["fixed"] is False

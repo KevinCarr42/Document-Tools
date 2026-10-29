@@ -213,6 +213,14 @@ Because the prompts did not change, the freeze with `--label step3_final` record
 ### Step 4: Pilot
 Run 10 test cases under every condition. Use the log to check for truncations and parse failures, and to replace the budget estimate in Section 11 with **measured** cost per case. If the projected total exceeds the cap, cut the repeat set first, then Astra's share of the bank.
 
+**Done** on 2026-10-29. Ten test cases chosen to match the bank's mix (6 seeded, 2 real MT, 1 clean, and 1 trap; 7 EN→FR and 3 FR→EN: case004, case020, case029, case035, case046, case048, case057, case058, case070, and case124) were run under every condition from the `step3_final` freeze (60 runs, 125 calls, about \$1.10; results in `eval/pilot_results.csv`, kept apart from the Tier 1 results).
+
+- **Reliability:** every call returned `ok`, with no truncations, parse failures, or content-filter blocks. The largest single output was 829 tokens. No trap was violated, and every error span survived M0.
+- **Cost:** cost per case matched the development run within 10% for every model. Projected Tier 1 spend is about \$22 (Section 11), so no cuts are needed.
+- **Scoring:** about 8 of the 10 runs flagged by `span_edited` were real fixes that the string match missed, because the model also reworded words next to the fix. For example, all five models fixed *apportés → apportées* in case048, but also rewrote *réseaux des estuaires* inside the key's correction. The runner now also counts a fix when, inside the error span, the words that differ between the error and a correction have been replaced, whatever happens to the context around them. Re-scoring the saved development and pilot outputs with the new rule moved every one of those runs to fixed, with no false matches. That leaves 2 near misses across both runs, both Luna rewriting a whole sentence. One correction that had been dropped because it also appears elsewhere in the paragraph was restored (case046, *en fonction du délai de prévision*); the scorer compares counts before and after, so this is safe.
+
+The scoring change is in the runner code, so Tier 1 needs a new freeze at the commit that includes it.
+
 ### Step 5: Tier 1 runs and scoring
 1. Run all 150 cases under every condition, plus the 50-case repeat set for M1–M5.
 2. Score each run automatically against the answer key (Section 7.1).
@@ -252,7 +260,7 @@ If two reviewers are available, each brings one Tier 2 document to publishable q
 | Q8 | **Reliability** | Logs | Content-filter hits, parse failures, truncations, and API errors per 100 calls | ↓ |
 | Q9 | **Cost per case** | Logs | CAD per case, from actual token counts | ↓ |
 
-A correction counts as acceptable if it matches an answer-key form. Anything else is checked by the translator, who either adds it to the acceptable forms or marks it as not fixed. The runner's `span_edited` column lists these runs: the error span was edited, but no answer-key form matched.
+A correction counts as acceptable if it matches an answer-key form, or if, inside the error span, the words that differ between the error and an answer-key form have been replaced (so a fix still counts when the model also rewords the words next to it). Anything else is checked by the translator, who either adds it to the acceptable forms or marks it as not fixed. The runner's `span_edited` column lists these runs: the error span was edited, but no answer-key form matched.
 
 **Clean cases and Q2.** Clean cases are untouched Translation Bureau paragraphs, but published text still has occasional real defects, and the development run showed every model fixing the same ones. Q2 therefore counts a clean case only when an edit on it is rated −1 or worse (unnecessary or harmful). Edits rated 0 or better still count toward Q3, which measures how much a model changes, not whether the changes are wrong. Q2 was redefined on 2026-10-29 after the Step 3 development run and before any test-case results.
 
@@ -344,19 +352,21 @@ M0's fix rate shows how much the deterministic passes already catch on their own
 
 ## 11. Budget
 
-Estimates assume each case is about 1,000 input tokens (prompt, source, and target), with 2 calls per case on average (a fix, then a confirming pass). Output is about 500 tokens at `low` effort and about 1,500 at `medium`. The Step 4 pilot replaces these with measured figures.
+The original estimates assumed about 1,000 input tokens and 2 calls per case, with about 500 output tokens at `low` effort and 1,500 at `medium`. The Step 4 pilot replaced them with **measured** cost per case: models used fewer output and reasoning tokens than assumed, so measured costs are a third to a half of the estimates.
 
 | Item | Luna | Terra | Sol-low | Sol-med | Astra | Total |
 |---|---|---|---|---|---|---|
-| Cost per case (est.) | \$0.002 | \$0.01 | \$0.03 | \$0.04 | \$0.24 | |
-| Tier 1: 200 runs per condition | \$0.40 | \$2 | \$6 | \$8 | \$48 | **~\$65** |
-| Tier 2: 3 documents × 2 finalists | | | | | | **≤ \$50** (if Astra is a finalist) |
-| Prompt adaptation (15 cases, a few passes) | | | | | | **~\$25** |
+| Cost per case (original estimate) | \$0.002 | \$0.01 | \$0.03 | \$0.04 | \$0.24 | |
+| Cost per case (measured, pilot) | \$0.0014 | \$0.0072 | \$0.0135 | \$0.0146 | \$0.072 | |
+| Tier 1: 199 runs per condition (150 cases + 49 repeats) | \$0.28 | \$1.43 | \$2.69 | \$2.91 | \$14.35 | **~\$22** |
+| Tier 2: 3 documents × 2 finalists | | | | | | **≤ \$50** (allowance kept until Tier 2 is measured) |
+| Prompt adaptation (Step 3, spent) | | | | | | **\$1.60** |
+| Pilot (Step 4, spent) | | | | | | **\$1.10** |
 | Summaries (3 documents × 5 conditions) | | | | | | **~\$5** |
-| **Estimated total** | | | | | | **~\$145** |
+| **Estimated total** | | | | | | **~\$80** |
 | **Hard cap** | | | | | | **\$250** |
 
-Astra is about two-thirds of the spend. Pricing per call:
+Astra is still about two-thirds of the spend. Development cases cost within 10% of the pilot's test cases, so the per-case figures are stable. Pricing per call:
 
 ```
 Cost per call = ((input - cached) * in_price + cached * cached_price + output * out_price) / 1,000,000

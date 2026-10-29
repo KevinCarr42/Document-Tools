@@ -109,13 +109,80 @@ def word_span(text, phrase):
     return start, end
 
 
-def edit_spans(baseline_text, output_text):
+def edit_opcodes(baseline_text, output_text):
     matcher = difflib.SequenceMatcher(None, baseline_text.split(), output_text.split(), autojunk=False)
-    return [opcode[1:] for opcode in matcher.get_opcodes() if opcode[0] != "equal"]
+    return matcher.get_opcodes()
+
+
+# The words that differ between the error and a correction, with the shared
+# context trimmed from both ends: "apportés aux réseaux" -> "apportées aux
+# réseaux" gives (["apportés"], ["apportées"]).
+def changed_words(error, correction):
+    error_words = error.split()
+    correction_words = correction.split()
+    prefix = 0
+    while (prefix < min(len(error_words), len(correction_words))
+           and error_words[prefix] == correction_words[prefix]):
+        prefix += 1
+    suffix = 0
+    while (suffix < min(len(error_words), len(correction_words)) - prefix
+           and error_words[-1 - suffix] == correction_words[-1 - suffix]):
+        suffix += 1
+    return error_words[prefix:len(error_words) - suffix], correction_words[prefix:len(correction_words) - suffix]
+
+
+def count_words(words, phrase):
+    if not phrase:
+        return 0
+    return sum(1 for start in range(len(words) - len(phrase) + 1) if words[start:start + len(phrase)] == phrase)
+
+
+# Where the baseline's error span ended up in the output, widened to cover any
+# edit that overlaps it or inserts at its edge.
+def output_span(opcodes, error_span):
+    start, end = error_span
+    output_start = None
+    output_end = None
+    for tag, baseline_start, baseline_end, edit_start, edit_end in opcodes:
+        if tag == "equal":
+            if output_start is None and baseline_start <= start < baseline_end:
+                output_start = edit_start + start - baseline_start
+            if baseline_start < end <= baseline_end:
+                output_end = max(output_end or 0, edit_start + end - baseline_start)
+            continue
+        overlaps = baseline_start < end and baseline_end > start
+        inserts_inside = baseline_start == baseline_end and start <= baseline_start <= end
+        if overlaps or inserts_inside:
+            if output_start is None or edit_start < output_start:
+                output_start = edit_start
+            output_end = max(output_end or 0, edit_end)
+    return output_start, output_end
+
+
+# A fix counts when, inside the error span, the wrong words are gone and the
+# correction's words are there, even if the model also reworded the context
+# around them.
+def fixed_in_span(error, corrections, baseline_text, output_text, error_span, opcodes):
+    baseline_words = baseline_text.split()
+    output_start, output_end = output_span(opcodes, error_span)
+    if output_start is None or output_end is None:
+        return False
+    span_before = baseline_words[error_span[0]:error_span[1]]
+    span_after = output_text.split()[output_start:output_end]
+    for correction in corrections:
+        wrong, right = changed_words(error, correction)
+        if not wrong and not right:
+            continue
+        wrong_removed = not wrong or count_words(span_after, wrong) < count_words(span_before, wrong)
+        right_added = not right or count_words(span_after, right) > count_words(span_before, right)
+        if wrong_removed and right_added:
+            return True
+    return False
 
 
 def score_run(case, baseline_text, output_text):
-    edits = edit_spans(baseline_text, output_text)
+    opcodes = edit_opcodes(baseline_text, output_text)
+    edits = [opcode[1:] for opcode in opcodes if opcode[0] != "equal"]
     error_span = None
     key_problem = ""
     fixed = ""
@@ -129,6 +196,8 @@ def score_run(case, baseline_text, output_text):
         corrections = [normalize(correction) for correction in case.get("corrections", [])]
         fixed = any(output_text.count(correction) > baseline_text.count(correction)
                     for correction in corrections)
+        if not fixed and error_span is not None:
+            fixed = fixed_in_span(error, corrections, baseline_text, output_text, error_span, opcodes)
 
     protected = normalize(case.get("protected") or "")
     if protected:
