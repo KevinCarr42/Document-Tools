@@ -40,6 +40,16 @@ class TestScoreRun:
         assert scores["other_edits"] == 2
         assert scores["other_edit_words"] == 2
 
+    def test_unmatched_edit_in_error_span_is_flagged(self):
+        scores = score_run(SEEDED_CASE, "the stock is stabe now", "the stock is steady now")
+        assert scores["fixed"] is False
+        assert scores["span_edited"] is True
+        assert scores["other_edits"] == 0
+
+    def test_edit_outside_error_span_does_not_flag_span(self):
+        scores = score_run(SEEDED_CASE, "the stock is stabe now", "a stock is stabe now")
+        assert scores["span_edited"] is False
+
     def test_correction_already_present_elsewhere_is_not_a_fix(self):
         scores = score_run(SEEDED_CASE, "stable trend but stabe stock", "stable trend but stabe stock")
         assert scores["fixed"] is False
@@ -49,6 +59,7 @@ class TestScoreRun:
         case = {"id": "case002", "type": "clean"}
         scores = score_run(case, "the stock is stable", "the stock remains stable")
         assert scores["fixed"] == ""
+        assert scores["span_edited"] == ""
         assert scores["other_edits"] == 1
         assert scores["words"] == 4
 

@@ -174,7 +174,7 @@ No document text is logged. Content-filter blocks also save the full response to
 1. ~~Add per-call usage logging.~~ **Done** (Section 5). Set `LLM_USAGE_LOG` in `.env` to turn logging on.
 2. ~~Add a run-level model setting.~~ **Done.** The proofread and summary CLIs take `--model <MODELS key>`. Per-step results come from the `step` field in the log and the step labels in the changes report. A per-step model column on `workflow_steps` is needed only later, for tiered routing (Section 9, item 4).
 3. ~~Add a no-LLM baseline mode.~~ **Done.** `--model none` skips every LLM step and keeps the deterministic passes.
-4. ~~Write a small case-bank runner.~~ **Done** (`scripts/run_case_bank.py`). It writes one results row per run: case, condition, status, fixed or not, other edits (count and words) against M0, trap violated or not, tokens, latency, and cost. Cost uses the short-context Canada East prices from the cost calculator; Terra's is an estimate until Azure publishes one.
+4. ~~Write a small case-bank runner.~~ **Done** (`scripts/run_case_bank.py`). It writes one results row per run: case, condition, status, fixed or not, whether the error span was edited (`span_edited`), other edits (count and words) against M0, trap violated or not, tokens, latency, and cost. Cost uses the short-context Canada East prices from the cost calculator; Terra's is an estimate until Azure publishes one.
 5. ~~Freeze and record the prompts, glossary tables, and code commit in the run manifest.~~ **Done** (`scripts/freeze_run_manifest.py`, see *Run manifest* below). Freeze again with `--label step3_final` once Step 3 fixes the prompts.
 6. ~~Agree on the **pass thresholds** in Section 8 *before* any results are seen.~~ **Done.** Adopted as proposed on 2026-10-28, without management review.
 
@@ -197,13 +197,26 @@ A previous freeze is moved to `eval/archive/<label>_<timestamp>/`, never overwri
 ### Step 3: Prompt adaptation
 Give each model **at most half a day** of prompt adjustment on the **15 development cases only** (runner flag `--allow-unfrozen`). Record each final prompt version, commit, and re-freeze with `--label step3_final`. No changes are allowed after this step.
 
+**Done** on 2026-10-29, with **no prompt changes**. The 15 development cases were run once under every condition (90 runs, 197 calls, about \$1.60; results in `eval/dev_results.csv`). The prompts were kept because the run showed no mechanical problem and no sign of a prompt that disadvantages one model:
+
+- **Reliability:** every call returned `ok`. There were no parse failures, truncations, or content-filter blocks. The largest output was 956 tokens, far below the 16,000-token cap. Each model reported a single version string.
+- **Behaviour:** Terra, Sol, and Astra made nearly identical edits, often word for word. Luna made about 2.5 times as many collateral edits as the others, some of them garbled; this is a model difference, not a prompt one. No model changed the trap case's protected term.
+- **Measured cost per case (CAD):** Luna 0.0013, Terra 0.0065, Sol-low 0.013, Sol-medium 0.016, Astra 0.070. This is a third to a half of the Section 11 estimates. Step 4 confirms it on test cases, which are slightly longer.
+
+The run did show two scoring problems, both fixed before any test-case run:
+
+- **Answer keys are too narrow.** On one omission case (dev06), four of the five models restored the missing word, but none matched the key's word order (for example *n'ont pas été initialement incluses* against *n'ont pas initialement été incluses*). The runner now flags runs that edited the error span without matching a correction (`span_edited` true, `fixed` false), and the translator judges those runs (Step 5).
+- **Clean cases are not perfectly clean.** Every model edited the same 2 of the 3 clean development cases, mostly with real improvements on the published Translation Bureau text. Under the original definition, these would count as false alarms. Q2 now counts only clean cases with an edit rated −1 or worse (Section 7.1).
+
+Because the prompts did not change, the freeze with `--label step3_final` records the same prompts as the earlier freeze, at the commit that includes these changes.
+
 ### Step 4: Pilot
 Run 10 test cases under every condition. Use the log to check for truncations and parse failures, and to replace the budget estimate in Section 11 with **measured** cost per case. If the projected total exceeds the cap, cut the repeat set first, then Astra's share of the bank.
 
 ### Step 5: Tier 1 runs and scoring
 1. Run all 150 cases under every condition, plus the 50-case repeat set for M1–M5.
 2. Score each run automatically against the answer key (Section 7.1).
-3. A translator rates every **unexpected edit** (an edit outside the answer key) with the change-level rubric (Section 7.3). Model identity is hidden. With one known issue per case, this is a small number of edits.
+3. A translator rates every **unexpected edit** (an edit outside the answer key, including every edit on a clean case) with the change-level rubric (Section 7.3). Model identity is hidden. With one known issue per case, this is a small number of edits. The translator also judges each run with `span_edited` true and `fixed` false: an acceptable correction is added to the case's corrections and the run counts as fixed; otherwise it stays not fixed and the edit is rated.
 4. Pick the **two finalists** with the decision rule in Section 9, items 1–3.
 
 ### Step 6: Tier 2 runs and review
@@ -230,7 +243,7 @@ If two reviewers are available, each brings one Tier 2 document to publishable q
 | # | Metric | Cases | How it's computed | Better |
 |---|---|---|---|---|
 | Q1 | **Fix rate** (overall and by category) | Seeded + real MT | Cases where the error was replaced with an acceptable correction ÷ cases | ↑ |
-| Q2 | **False-alarm rate** | Clean | Clean cases with any LLM edit ÷ clean cases | ↓ |
+| Q2 | **False-alarm rate** | Clean | Clean cases with at least one LLM edit rated −1 or worse (Section 7.3) ÷ clean cases | ↓ |
 | Q3 | **Over-edit rate** | Clean | Words changed per 1,000 words on clean cases | ↓ |
 | Q4 | **Trap violations** | Trap | Trap cases where the protected term was changed | ↓ (target 0) |
 | Q5 | **Collateral edits** | Seeded + real MT | LLM edits outside the error span, per case | ↓ |
@@ -239,7 +252,9 @@ If two reviewers are available, each brings one Tier 2 document to publishable q
 | Q8 | **Reliability** | Logs | Content-filter hits, parse failures, truncations, and API errors per 100 calls | ↓ |
 | Q9 | **Cost per case** | Logs | CAD per case, from actual token counts | ↓ |
 
-A correction counts as acceptable if it matches an answer-key form. Anything else is checked by the translator, who either adds it to the acceptable forms or marks it as not fixed.
+A correction counts as acceptable if it matches an answer-key form. Anything else is checked by the translator, who either adds it to the acceptable forms or marks it as not fixed. The runner's `span_edited` column lists these runs: the error span was edited, but no answer-key form matched.
+
+**Clean cases and Q2.** Clean cases are untouched Translation Bureau paragraphs, but published text still has occasional real defects, and the development run showed every model fixing the same ones. Q2 therefore counts a clean case only when an edit on it is rated −1 or worse (unnecessary or harmful). Edits rated 0 or better still count toward Q3, which measures how much a model changes, not whether the changes are wrong. Q2 was redefined on 2026-10-29 after the Step 3 development run and before any test-case results.
 
 ### 7.2 Tier 2: whole documents (automated)
 
@@ -283,7 +298,7 @@ A correction counts as acceptable if it matches an answer-key form. Anything els
 
 ## 8. Pass Thresholds
 
-A model must meet **every** criterion to be eligible. These values were adopted as proposed in Step 1 (2026-10-28), before any results were seen.
+A model must meet **every** criterion to be eligible. These values were adopted as proposed in Step 1 (2026-10-28), before any results were seen. On 2026-10-29, after the Step 3 development run and before any test-case results, Q2 was redefined to count only clean cases with an edit rated −1 or worse (Section 7.1). Its threshold is unchanged.
 
 | Criterion | Proposed threshold |
 |---|---|

@@ -63,7 +63,7 @@ PRICES = {
 
 RESULT_FIELDS = [
     "run", "condition", "model", "case", "repeat", "case_type", "category", "direction",
-    "status", "fixed", "trap_violated", "edited", "other_edits", "other_edit_words", "words",
+    "status", "fixed", "span_edited", "trap_violated", "edited", "other_edits", "other_edit_words", "words",
     "key_problem", "calls", "failed_calls", "input_tokens", "cached_input_tokens",
     "output_tokens", "reasoning_tokens", "latency_seconds", "cost_cad",
 ]
@@ -139,17 +139,26 @@ def score_run(case, baseline_text, output_text):
     # An edit overlapping the error span (or inserting at its edge) is the
     # expected fix; anything else is collateral.
     other_edits = []
+    span_edited = False
     for baseline_start, baseline_end, output_start, output_end in edits:
         touches_error = False
         if error_span is not None and baseline_start == baseline_end:
             touches_error = error_span[0] <= baseline_start <= error_span[1]
         elif error_span is not None:
             touches_error = baseline_start < error_span[1] and baseline_end > error_span[0]
-        if not touches_error:
+        if touches_error:
+            span_edited = True
+        else:
             other_edits.append(max(baseline_end - baseline_start, output_end - output_start))
+
+    # The answer key cannot list every valid wording, so a run that edited the
+    # error span without matching a correction goes to the translator to judge.
+    if not error:
+        span_edited = ""
 
     return {
         "fixed": fixed,
+        "span_edited": span_edited,
         "trap_violated": trap_violated,
         "edited": bool(edits),
         "other_edits": len(other_edits),
