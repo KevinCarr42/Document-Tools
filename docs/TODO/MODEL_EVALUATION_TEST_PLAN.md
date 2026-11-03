@@ -227,6 +227,14 @@ The scoring change is in the runner code, so Tier 1 needs a new freeze at the co
 3. A translator rates every **unexpected edit** (an edit outside the answer key, including every edit on a clean case) with the change-level rubric (Section 7.3). Model identity is hidden. With one known issue per case, this is a small number of edits. The translator also judges each run with `span_edited` true and `fixed` false: an acceptable correction is added to the case's corrections and the run counts as fixed; otherwise it stays not fixed and the edit is rated.
 4. Pick the **two finalists** with the decision rule in Section 9, items 1–3.
 
+**Runs done** on 2026-11-03 from the `step4_costupdate` freeze (1,145 runs, 2,601 calls, \$20.17 at list prices; results in `eval/results.csv`, outputs in `eval/out/`). The run stopped at 651 runs when the workstation ran low on memory and was resumed. The commit that added `scripts/rescore_case_bank.py` (Tier 1 scoring only) needed a new freeze (`step5_resume`), which matched the earlier one in everything except the commit. Every call returned `ok`, with no truncations, parse failures, or content-filter blocks. Saved runs can be re-scored without model calls by `python -m scripts.rescore_case_bank`.
+
+Three deviations were adopted on 2026-11-03, **after** the automated results were seen:
+
+- **The numbers category is reported separately, not in Q1.** The frozen prompts tell every model "Do NOT change: numbers, values, units…". Terra, Sol, and Astra followed that rule and fixed 0 or 1 of the 10 seeded number errors; Luna fixed 7 by breaking it. These cases measure obedience to the prompt rather than proofreading skill, so Q1 and the decision rule use the other 95 error cases. Changing a number is a reviewer's call, which matches the prompt's intent.
+- **Trap violations are a pipeline finding, not a model disqualifier.** Every model changed 2 or 3 of the 15 protected terms, nearly always the same ones (*ponte requise pour la conservation* → *préservation*, *Fishing Area 1/2* → *Fishery Area*), by applying a pending glossary entry where it should not apply. Under Section 8, this would eliminate every model. Q4 is still reported, and the glossary instructions are to be fixed separately (Section 9).
+- **The translator review is sampled.** Models made 3 to 5 collateral edits per case, not the one or two the plan assumed: 1,630 distinct edits in first runs. The translator reviews **all 61 near misses** and **all distinct clean-case edits** (Q1 and Q2), and every distinct collateral edit in a fixed random sample of 20 error and trap cases (14 seeded, 3 real MT, 3 trap) under every model, for Q6. Identical edits from different models are rated once. The workbook is `eval/translator_review.xlsx`, built by `eval/build_review.py`; model identity is in `eval/review_key.json` only.
+
 ### Step 6: Tier 2 runs and review
 1. Run the 3 documents under M0 and both finalists, and summarize them under every condition.
 2. Run the automated document checks (Section 7.2).
@@ -250,12 +258,12 @@ If two reviewers are available, each brings one Tier 2 document to publishable q
 
 | # | Metric | Cases | How it's computed | Better |
 |---|---|---|---|---|
-| Q1 | **Fix rate** (overall and by category) | Seeded + real MT | Cases where the error was replaced with an acceptable correction ÷ cases | ↑ |
+| Q1 | **Fix rate** (overall and by category) | Seeded + real MT, excluding the numbers category (Step 5) | Cases where the error was replaced with an acceptable correction ÷ cases | ↑ |
 | Q2 | **False-alarm rate** | Clean | Clean cases with at least one LLM edit rated −1 or worse (Section 7.3) ÷ clean cases | ↓ |
 | Q3 | **Over-edit rate** | Clean | Words changed per 1,000 words on clean cases | ↓ |
 | Q4 | **Trap violations** | Trap | Trap cases where the protected term was changed | ↓ (target 0) |
 | Q5 | **Collateral edits** | Seeded + real MT | LLM edits outside the error span, per case | ↓ |
-| Q6 | **Introduced errors** | All | Unexpected edits rated −5 or −25 (Section 7.3), per 100 cases | ↓ |
+| Q6 | **Introduced errors** | All | Unexpected edits rated −5 or −25 (Section 7.3), per 100 cases; collateral edits on error and trap cases are rated in a sample of 20 cases (Step 5) | ↓ |
 | Q7 | **Repeatability** | Repeat set | Share of cases with the same outcome on both runs | ↑ |
 | Q8 | **Reliability** | Logs | Content-filter hits, parse failures, truncations, and API errors per 100 calls | ↓ |
 | Q9 | **Cost per case** | Logs | CAD per case, from actual token counts | ↓ |
@@ -306,13 +314,13 @@ A correction counts as acceptable if it matches an answer-key form, or if, insid
 
 ## 8. Pass Thresholds
 
-A model must meet **every** criterion to be eligible. These values were adopted as proposed in Step 1 (2026-10-28), before any results were seen. On 2026-10-29, after the Step 3 development run and before any test-case results, Q2 was redefined to count only clean cases with an edit rated −1 or worse (Section 7.1). Its threshold is unchanged.
+A model must meet **every** criterion to be eligible. These values were adopted as proposed in Step 1 (2026-10-28), before any results were seen. On 2026-10-29, after the Step 3 development run and before any test-case results, Q2 was redefined to count only clean cases with an edit rated −1 or worse (Section 7.1). Its threshold is unchanged. On 2026-11-03, **after** the Tier 1 results were seen, two more changes were made (Step 5): the Q1 thresholds apply without the numbers category, and the Q4 threshold no longer eliminates a model, because every model failed it on the same glossary-driven cases.
 
 | Criterion | Proposed threshold |
 |---|---|
 | Critical errors introduced (Q6, Tier 2 sample) | **0** across Tier 1, and **0** in the Tier 2 sample |
 | Numerics, entities, and structure (D1, D2) | **100%** |
-| Trap violations (Q4) | **≤ 1 of 15** |
+| Trap violations (Q4) | **≤ 1 of 15** (reported, not applied; see Step 5) |
 | Fix rate (Q1) | **≥ 70%** overall; **≥ 80%** on mistranslation and glossary categories |
 | False-alarm rate (Q2) | **≤ 20%** of clean cases |
 | Glossary compliance (D3) | **≥ 98%** |
@@ -324,7 +332,7 @@ A model must meet **every** criterion to be eligible. These values were adopted 
 1. Drop every condition that fails a Tier 1 threshold.
 2. Rank the rest by **fix rate (Q1)**, then by **false-alarm rate (Q2)**.
 3. **The finalists** are the best-ranked condition and the **cheapest condition whose fix rate is not significantly worse** than the best (paired 95% confidence interval for the difference includes zero, or the difference is under 10 points). If these are the same condition, the second finalist is the next cheapest that passes.
-4. **Choose the cheaper finalist** unless it fails a Tier 2 threshold. Also check the per-step results: a model can fall short on translation critique but still be good enough for the lexical step or summaries. Use the per-step results to set the routing for a tiered option (for example Terra for the lexical step, with Sol for critique).
+4. **Choose the cheaper finalist** unless it fails a Tier 2 threshold. Separately, fix the glossary instructions that caused every model's trap violations (Step 5) and re-check the 15 trap cases before rollout. Also check the per-step results: a model can fall short on translation critique but still be good enough for the lexical step or summaries. Use the per-step results to set the routing for a tiered option (for example Terra for the lexical step, with Sol for critique).
 
 ---
 
@@ -359,11 +367,12 @@ The original estimates assumed about 1,000 input tokens and 2 calls per case, wi
 | Cost per case (original estimate) | \$0.002 | \$0.01 | \$0.03 | \$0.04 | \$0.24 | |
 | Cost per case (measured, pilot) | \$0.0014 | \$0.0072 | \$0.0135 | \$0.0146 | \$0.072 | |
 | Tier 1: 199 runs per condition (150 cases + 49 repeats) | \$0.28 | \$1.43 | \$2.69 | \$2.91 | \$14.35 | **~\$22** |
+| Tier 1 (Step 5, spent) | \$0.24 | \$1.25 | \$2.54 | \$2.81 | \$13.34 | **\$20.17** |
 | Tier 2: 3 documents × 2 finalists | | | | | | **≤ \$50** (allowance kept until Tier 2 is measured) |
 | Prompt adaptation (Step 3, spent) | | | | | | **\$1.60** |
 | Pilot (Step 4, spent) | | | | | | **\$1.10** |
 | Summaries (3 documents × 5 conditions) | | | | | | **~\$5** |
-| **Estimated total** | | | | | | **~\$80** |
+| **Estimated total** | | | | | | **~\$78** |
 | **Hard cap** | | | | | | **\$250** |
 
 Astra is still about two-thirds of the spend. Development cases cost within 10% of the pilot's test cases, so the per-case figures are stable.
