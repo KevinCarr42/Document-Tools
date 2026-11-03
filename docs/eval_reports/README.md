@@ -17,7 +17,7 @@ These reports follow the model evaluation for Document Tools, step by step. The 
 
 ## Key points so far
 
-- **The test is much cheaper than budgeted.** Measured costs are a third to a half of the estimates. The main test (Step 5) should cost about \$22 instead of \$65, and the whole evaluation about \$80, against a \$250 cap.
+- **The test is much cheaper than budgeted.** Measured costs are a third to a half of the estimates. The main test (Step 5) should cost about \$22 at list prices instead of \$65, and the whole evaluation about \$80, against a \$250 cap. The Azure bill confirms the measurements and shows we pay about 23% below list price, so actual spend is lower still: about \$2.10 so far, and about \$17 for the main test.
 - **The models are reliable.** Across 322 API calls in Steps 3 and 4, there were no failures, no cut-off responses, and no content-filter blocks.
 - **Machine translation needs checking.** Azure Translator made errors that change meaning, such as translating "NL" (Newfoundland and Labrador) as *Pays-Bas* (the Netherlands), and "RV survey" (research vessel) as a survey of recreational vehicles.
 - **The models tested mostly agree with each other.** Terra, Sol, and Astra often made the same corrections, word for word. Luna, the cheapest model, made about twice as many unnecessary changes.

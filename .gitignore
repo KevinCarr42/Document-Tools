@@ -16,6 +16,7 @@ scripts/queries.sql
 /data/documents/examples/
 *.pdf
 docs/translation_lexicon_working_group/
+data/usage_reports/
 
 # Content-filter diagnostic dumps
 logs/

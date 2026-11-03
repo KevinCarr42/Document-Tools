@@ -366,7 +366,9 @@ The original estimates assumed about 1,000 input tokens and 2 calls per case, wi
 | **Estimated total** | | | | | | **~\$80** |
 | **Hard cap** | | | | | | **\$250** |
 
-Astra is still about two-thirds of the spend. Development cases cost within 10% of the pilot's test cases, so the per-case figures are stable. Pricing per call:
+Astra is still about two-thirds of the spend. Development cases cost within 10% of the pilot's test cases, so the per-case figures are stable.
+
+**Checked against the Azure bill (2026-11-03).** A Cost Management export of the resource group, grouped by meter (`data/usage_reports/`), billed CAD \$2.26 for all 458 calls logged on 2026-10-29, against \$2.86 from the usage log at list prices. For every model and every token type, the billed amount is **0.766 times** the list-price cost of the logged tokens. The list prices in the runner are therefore correct, including Terra's estimate, and the account pays about 23% below list. The export also shows that cached-prompt writes are billed on their own meter at 1.25 times the input price; the usage log does not separate them, but they are included in the comparison above. The runner keeps list prices, so relative costs between models are unaffected. Actual spend is about 0.77 times every figure in the table: about \$17 for Tier 1, and about \$2.10 for Steps 3 and 4 together. Pricing per call:
 
 ```
 Cost per call = ((input - cached) * in_price + cached * cached_price + output * out_price) / 1,000,000
