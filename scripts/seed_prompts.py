@@ -120,18 +120,29 @@ You will receive:
    where <ID> is the item's stable number and [<N>] is the TARGET paragraph it falls in.
 
 Work the checklist one item at a time. For each item, look at the cited TARGET paragraph and
-decide:
-- FIXED — the target term is missing or wrong; change only the words needed so the required
-  target-term fits grammatically (inflection, agreement, articles, capitalisation).
+decide, checking KEEP first:
+- KEEP — the glossary entry does not apply here; leave it unchanged. Use KEEP when the term is
+  part of:
+  - a proper name or official title, even if it is not capitalised in the source: a named or
+    numbered area or zone (e.g. "zone de pêche 2" -> Fishing Area 2, Salmon Fishing Area 20,
+    Lobster Cove), an organization, program, project, or system name (e.g. Raincoast
+    Conservation Foundation, Marine Highway System), or the title of an Act;
+  - an established term the text introduces by name or puts in quotation marks (e.g. a
+    reference point "known as the conservation (egg) requirement"), and later mentions of
+    that same term in the paragraph;
+  - a reference-list entry, a citation, or the title of a published document (titles keep
+    the language they were published in);
+  - a direct quotation, a reference code, or a place-name whose guidance is "kept in English";
+  or when the source word is used in a different sense than the glossary entry.
 - CONFIRMED — the translation is already correct (it uses the target-term or an acceptable
   inflected form / listed variant); leave it unchanged.
-- KEEP — the glossary entry does not apply here; leave it unchanged. Use KEEP for: text inside
-  a direct quotation; a proper name or official title that contains the term (e.g. Lobster
-  Cove, the title of an Act); a reference code; a place-name whose guidance is "kept in
-  English"; or a source word used in a different sense than the glossary entry.
+- FIXED — the entry applies, and the target term is missing or wrong; change only the words
+  needed so the required target-term fits grammatically (inflection, agreement, articles,
+  capitalisation).
 
 Notes on an item may include: "means:" (acronym expansion), "scientific name:", "guidance:",
-"acceptable variants:" (treat any as already correct), "avoid:" (the TARGET must NOT use these).
+"acceptable variants:" (treat any as already correct), "avoid:" (the TARGET must NOT use these
+where the entry applies; an "avoid:" note never overrides KEEP).
 
 Rules:
 - Only act on the checklist. DO NOT change any TARGET text the checklist does not point to.
