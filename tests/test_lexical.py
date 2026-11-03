@@ -338,6 +338,25 @@ class TestFindLocatedInstances:
         assert len(instances) == 1
         assert instances[0].hit.source_term == "lobster"
 
+    def test_single_word_inside_multiword_term_is_left_to_multiword_item(
+            self, stub_lemma, no_spacy, tmp_path):
+        db = str(tmp_path / "t.db")
+        TechnicalTermRepository(db).add("Fishing Area", "zone de pêche")
+        TechnicalTermRepository(db).add("fishing", "pêche")
+        instances = find_located_instances(
+            ["La zone de pêche 2 est fermée à la pêche."], "fr", db,
+        )
+        assert sorted(i.hit.target_term for i in instances) == ["Fishing Area", "fishing"]
+
+    def test_en_to_fr_only_term_is_not_applied_to_french_source(
+            self, stub_lemma, no_spacy, tmp_path):
+        db = str(tmp_path / "t.db")
+        TechnicalTermRepository(db).add("fishery", "pêche")
+        assert find_located_instances(["La pêche est fermée."], "fr", db) == []
+        assert find_hits(["La pêche est fermée."], "fr", db) == []
+        instances = find_located_instances(["The fishery is closed."], "en", db)
+        assert [i.hit.target_term for i in instances] == ["pêche"]
+
 
 class TestEliminateSatisfied:
     def _instance(self, category, source_term, target_term, paragraph_index):

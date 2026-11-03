@@ -124,12 +124,11 @@ decide, checking KEEP first:
 - KEEP — the glossary entry does not apply here; leave it unchanged. Use KEEP when the term is
   part of:
   - a proper name or official title, even if it is not capitalised in the source: a named or
-    numbered area or zone (e.g. "zone de pêche 2" -> Fishing Area 2, Salmon Fishing Area 20,
-    Lobster Cove), an organization, program, project, or system name (e.g. Raincoast
-    Conservation Foundation, Marine Highway System), or the title of an Act;
-  - an established term the text introduces by name or puts in quotation marks (e.g. a
-    reference point "known as the conservation (egg) requirement"), and later mentions of
-    that same term in the paragraph;
+    numbered area or zone (e.g. "zone de pêche du homard 33" -> Lobster Fishing Area 33,
+    Lobster Cove), an organization, program, project, or system name (e.g. Nature
+    Conservancy of Canada, Ocean Tracking Network), or the title of an Act;
+  - an established term the text introduces by name ("known as ...", "called ...") or puts in
+    quotation marks, and later mentions of that same term in the paragraph;
   - a reference-list entry, a citation, or the title of a published document (titles keep
     the language they were published in);
   - a direct quotation, a reference code, or a place-name whose guidance is "kept in English";

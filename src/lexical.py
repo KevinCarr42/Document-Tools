@@ -13,6 +13,17 @@ Hit = namedtuple("Hit", [
 _NER_PLACE_TYPES = {"GPE", "LOC"}
 _NER_GUARDED_CATEGORIES = {"species", "technical"}
 
+# Technical terms whose French form is broader than the English one, so the
+# entry cannot be reversed for a French source: "pêche" means fishing as often
+# as fishery. Matched on the English term.
+_EN_TO_FR_ONLY_TECHNICAL_TERMS = {"fishery"}
+
+
+def _entry_applies(category, entry, source_lang):
+    if source_lang == "fr" and category == "technical":
+        return (entry.en_term or "").lower() not in _EN_TO_FR_ONLY_TECHNICAL_TERMS
+    return True
+
 # LaTeX greek command names mapped to the unicode glyph Word renders.
 _GREEK_LATEX = {
     "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ",
@@ -121,7 +132,7 @@ def find_hits(source_paragraphs, source_lang, db_path, table_cell_texts=None):
             continue
         for entry in repo_cls(db_path).entries():
             source_term = getattr(entry, src_attr)
-            if not source_term:
+            if not source_term or not _entry_applies(category, entry, source_lang):
                 continue
             if category == "acronym":
                 # Word-character boundary: DFO matches, DFOX does not.
@@ -195,6 +206,9 @@ def find_hits(source_paragraphs, source_lang, db_path, table_cell_texts=None):
 # rest are routed to the LLM, which uses context to fix, confirm, or keep each
 # one. We deliberately over-include candidates (lemma/fuzzy matching, no NER
 # guard): a false positive only costs the LLM a confirmation, a miss is silent.
+# The one exception: a single word inside a matched multi-word term (pêche in
+# "zone de pêche") is left to the multi-word item, because the single-word
+# entry then pushes the model to rewrite the name the multi-word entry covers.
 
 LocatedInstance = namedtuple("LocatedInstance", [
     "item_id", "paragraph_index", "hit", "source_snippet",
@@ -227,7 +241,7 @@ def find_located_instances(source_paragraphs, source_lang, db_path):
             continue
         for entry in repo_cls(db_path).entries():
             source_term = getattr(entry, src_attr)
-            if not source_term:
+            if not source_term or not _entry_applies(category, entry, source_lang):
                 continue
             if category == "acronym":
                 verbatim.append((_located_pattern(source_term, True), source_term, category, entry))
@@ -247,11 +261,15 @@ def find_located_instances(source_paragraphs, source_lang, db_path):
         for pattern, source_term, category, entry in verbatim:
             for m in pattern.finditer(text):
                 raw.append((paragraph_index, category, source_term, entry, _snippet(text, m.start(), m.end())))
+        multi_spans = []
         for pattern, source_term, category, entry in multi:
             for m in pattern.finditer(text):
+                multi_spans.append((m.start(), m.end()))
                 raw.append((paragraph_index, category, source_term, entry, _snippet(text, m.start(), m.end())))
         if use_spacy:
             for token in nlp(text):
+                if any(start <= token.idx < end for start, end in multi_spans):
+                    continue
                 for source_term, category, entry in lemma_index.get(token.lemma_.lower(), ()):
                     raw.append((paragraph_index, category, source_term, entry,
                                 _snippet(text, token.idx, token.idx + len(token.text))))
@@ -259,6 +277,8 @@ def find_located_instances(source_paragraphs, source_lang, db_path):
             # No spaCy: fall back to exact lowercased surface matching of each term.
             for lem, candidates in lemma_index.items():
                 for m in _located_pattern(lem, False).finditer(text):
+                    if any(start <= m.start() < end for start, end in multi_spans):
+                        continue
                     for source_term, category, entry in candidates:
                         raw.append((paragraph_index, category, source_term, entry,
                                     _snippet(text, m.start(), m.end())))
