@@ -355,7 +355,7 @@ The Step 5b bridge comparison should still be read on automated scores on both s
 | Terra (171 changes) | 74 | 79 | 16 | 1 | 1 | 0 |
 | Sol-low (195 changes) | 78 | 95 | 19 | 3 | 0 | 0 |
 
-Both finalists made the one −5 edit. It changed *adult whelks* to *mature whelks* in doc3, through glossary checklist item 85, which applied *mature* → *adulte* in reverse to a French source. This is the same problem as *fishery* → *pêche* (Step 5b), so it is a pipeline finding, not a model one. The two reviewers rated the identical edit differently: −5 for Terra and −1 for Sol-low. The fix is to add *mature* to `_EN_TO_FR_ONLY_TECHNICAL_TERMS` in `src/lexical.py` before rollout.
+Both finalists made the one −5 edit. It changed *adult whelks* to *mature whelks* in doc3, through glossary checklist item 85, which applied *mature* → *adulte* in reverse to a French source. This is the same problem as *fishery* → *pêche* (Step 5b), so it is a pipeline finding, not a model one. The two reviewers rated the identical edit differently: −5 for Terra and −1 for Sol-low. *mature* was added to `_EN_TO_FR_ONLY_TECHNICAL_TERMS` in `src/lexical.py` after the Tier 2 runs (2026-11-04).
 
 **Changes reports.** Sol-low's reports were rated higher on all three documents. They have one change per line, specific reasons, and nearly every sampled edit listed. Terra's reports bundle many edits under generic reasons such as "Reformulation de …", and several sampled edits are missing. Neither model flags its own uncertain choices, so flagging scores 2–3 for both; only the deterministic warnings and glossary lists flag anything.
 
@@ -378,6 +378,14 @@ If two reviewers are available, each brings one Tier 2 document to publishable q
 1. Compute Tier 1 metrics with **95% confidence intervals** from a paired bootstrap over cases. Compare conditions with McNemar's test on the cases where they disagree.
 2. Apply the decision rule (Section 9).
 3. Deliver a short results report: scorecard (Section 10), measured cost per document, and the recommendation.
+
+**Analysis done** on 2026-11-04 (`eval/step8_analysis.py`; results in Section 10). Step 7 was not run, because no reviewers were available. The decision rule gives:
+1. Luna fails Q2 and the critical-error threshold; the other four pass.
+2. Sol-low ranks first on Q1.
+3. The finalists are Sol-low and Terra, the cheapest condition within 10 points.
+4. Terra passes every Tier 2 threshold, so the rule chooses **Terra**.
+
+The results report is `docs/eval_reports/08_final_report.md`.
 
 **Statistical power.** With about 105 error cases, a paired comparison reliably detects a difference of roughly **12–15 percentage points** in fix rate. Smaller differences may go undetected. At this volume, a gap that small is unlikely to justify a several-fold price difference, so the decision rule treats it as a tie and picks the cheaper model.
 
@@ -467,23 +475,39 @@ A model must meet **every** criterion to be eligible. These values were adopted 
 
 ---
 
-## 10. Results Scorecard (template)
+## 10. Results Scorecard
+
+Tier 1 figures are first runs from `eval/results_rescored.csv`, with the AI review and spot-check applied (Step 5b), and 95% confidence intervals from a paired bootstrap over cases (10,000 resamples). `python eval/step8_analysis.py` reproduces them. Q4 is the Tier 1 run on the old glossary pipeline. After the Step 5b fix, Terra and both Sol settings had 0 violations; Astra was not re-run. Costs are list prices; the account pays 0.766 of list.
 
 | Metric | M0 | M1 Luna | M2 Terra | M3 Sol-low | M4 Sol-med | M5 Astra |
 |---|---|---|---|---|---|---|
-| Fix rate (Q1) | | | | | | |
-| False-alarm rate (Q2) | n/a | | | | | |
-| Over-edit /1k words (Q3) | n/a | | | | | |
-| Trap violations (Q4) | n/a | | | | | |
-| Introduced errors /100 cases (Q6) | n/a | | | | | |
-| Repeatability (Q7) | n/a | | | | | |
-| CAD per case (Q9) | \$0 | | | | | |
+| Fix rate (Q1, 95 cases) | 0% | 95.8% [91.6, 98.9] | 93.7% [88.4, 97.9] | **96.8%** [92.6, 100] | 95.8% [91.6, 98.9] | 95.8% [91.6, 98.9] |
+| False-alarm rate (Q2, 30 cases) | n/a | **37%** [20, 53] ✗ | 20% [7, 33] | 17% [3, 30] | 17% [3, 30] | 13% [3, 27] |
+| Over-edit /1k words (Q3) | n/a | 175 | 64 | 60 | 69 | 49 |
+| Trap violations (Q4, of 15) | n/a | 3 | 3 → 0 after fix | 3 → 0 after fix | 2 → 0 after fix | 2 |
+| Collateral edits per error case (Q5) | n/a | 5.5 | 3.3 | 3.5 | 3.4 | 3.1 |
+| Introduced errors /100 cases (Q6, 50 cases) | n/a | 18 [4, 40] | 10 [0, 24] | 4 [0, 12] | 4 [0, 12] | 4 [0, 12] |
+| Critical errors (Q6, −25) | n/a | **1** ✗ | 0 | 0 | 0 | 0 |
+| Repeatability (Q7, 49 cases) | n/a | 96% | 92% | 96% | 92% | 98% |
+| Failed calls /100 (Q8) | 0 | 0 | 0 | 0 | 0 | 0 |
+| CAD per case (Q9) | \$0 | \$0.0012 | \$0.0063 | \$0.0129 | \$0.0140 | \$0.0669 |
 | *Tier 2 (finalists only):* | | | | | | |
-| Integrity (D1, D2) | | | | | | |
-| Glossary compliance (D3) | | | | | | |
-| chrF change from M0 (D4) | 0 | | | | | |
-| CAD per document (D5) | \$0 | | | | | |
-| **Passes all thresholds?** | n/a | | | | | |
+| Integrity (D1, D2) | 100% | | 100% | 100% | | |
+| Glossary compliance (D3) | 95% (raw catch rate) | | 98.4% | 98.4% | | |
+| chrF change from M0 (D4: doc1, doc2, doc3) | 0 | | +3.9, +3.7, +0.8 | +4.9, +5.6, +1.4 | | |
+| Critical errors, 2,281-word sample | | | 0 | 0 | | |
+| CAD per 1,000 words (D5) | \$0 | | \$0.04–0.06 | \$0.09–0.15 | | |
+| Minutes per 10,000 words (D6) | | | 4–6 | 11–21 | | |
+| Summaries: mean rank of 5 (lower is better) | | 4.3 | 4.0 | 2.7 | 2.7 | 1.3 |
+| **Passes all thresholds?** | n/a | **No** (Q2, critical error) | Yes | Yes | Yes (Tier 1) | Yes (Tier 1) |
+
+Q7 is the share of repeat-set cases with the same outcome on both runs: fixed for error cases, trap violated for traps, and edited for clean cases. It is computed on the re-scored file, so it differs slightly from the automated figures reported at Step 5.
+
+**Statistical comparisons.** Sol-low has the highest fix rate, but no difference between conditions is significant:
+- **Sol-low and Terra:** Sol-low is 3.2 points ahead [−1.1, +8.4]. The two disagree on 5 cases (4 to 1), McNemar p = 0.38.
+- **Terra and the other three:** Terra is 2.1 points behind Luna, Sol-med, and Astra [−6.3, +2.1], p = 0.62.
+
+All differences are well under the 10-point tie margin in Section 9. The Q2 and Q6 intervals are wide, because they rest on 30 and 50 cases.
 
 M0's fix rate shows how much the deterministic passes already catch on their own. It should be near zero, because the seeded categories were chosen to need a model.
 

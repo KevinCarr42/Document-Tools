@@ -12,8 +12,8 @@ These reports follow the model evaluation for Document Tools, step by step. The 
 | [4. Pilot](04_pilot.md) | Small trial run to check reliability and measure real cost | Done |
 | [5. Main test](05_main_test.md) | Run all 150 test cases under every model and score them | Done: finalists are Sol (low) and Terra |
 | [6. Full documents](06_full_documents.md) | Confirm the two best models on whole documents | Done: both pass; the rule picks Terra, and Sol (low) is the quality option |
-| 7. Review time (optional) | Rough check of reviewer time saved | Not started |
-| 8. Report | Final recommendation | Not started |
+| 7. Review time (optional) | Rough check of reviewer time saved | Not run (no reviewers available) |
+| [8. Report](08_final_report.md) | Final recommendation | Draft for review: Terra, with Sol (low) as the quality option |
 
 ## Key points so far
 
@@ -30,4 +30,4 @@ These reports follow the model evaluation for Document Tools, step by step. The 
 - **Both finalists passed on full documents.** Neither changed a number, species name, or citation in three complete reports. Sol (low) edits better and writes clearer change reports. Terra costs about 40% as much (about \$0.60 against \$1.50 per long document) and runs about four times faster.
 - **Astra writes the best plain-language summaries.** All five models wrote faithful summaries.
 
-The plan's decision rule picks Terra, the cheaper finalist. The final report (Step 8) will weigh it against Sol (low).
+**Recommendation (draft):** use Terra for proofreading, as the plan's decision rule picks; Sol (low) is the higher-quality option for about \$35 more a year. See the [final report](08_final_report.md).

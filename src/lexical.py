@@ -15,8 +15,9 @@ _NER_GUARDED_CATEGORIES = {"species", "technical"}
 
 # Technical terms whose French form is broader than the English one, so the
 # entry cannot be reversed for a French source: "pêche" means fishing as often
-# as fishery. Matched on the English term.
-_EN_TO_FR_ONLY_TECHNICAL_TERMS = {"fishery"}
+# as fishery, and "adulte" means adult as often as mature. Matched on the
+# English term.
+_EN_TO_FR_ONLY_TECHNICAL_TERMS = {"fishery", "mature"}
 
 
 def _entry_applies(category, entry, source_lang):

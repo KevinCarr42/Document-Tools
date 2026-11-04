@@ -33,7 +33,7 @@ An AI translation reviewer then checked a sample of each finalist's changes (2,2
 - **Both finalists pass every quality limit on full documents.** Neither changed a number, a species name, or a citation, and nearly all of their changes were rated as fixes or improvements.
 - **Sol (low) is better, but slower and costlier.** Its edits bring the text closer to the human translation, and its changes reports are clearer: one change per line, with a specific reason, so a reviewer can accept or reject each at a glance. Terra's reports often group many changes under vague reasons such as "rewording".
 - **Neither model flags its own doubtful choices.** The reports flag only what the tool's own checks find, such as glossary terms to verify.
-- **The only error in the sample came from the glossary, not the model.** Both finalists changed *adult whelks* to *mature whelks* because a glossary entry was applied in the wrong direction on a French source. It needs the same one-line fix as the *fishery* entry in Step 5.
+- **The only error in the sample came from the glossary, not the model.** Both finalists changed *adult whelks* to *mature whelks* because a glossary entry was applied in the wrong direction on a French source. It has since been fixed in the same way as the *fishery* entry in Step 5.
 
 ## Summaries
 
