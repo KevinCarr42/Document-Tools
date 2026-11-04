@@ -302,6 +302,18 @@ The second Q6 row removes the four −5 edits in case074 that change *conservati
 
 The final ratings are in `eval/translator_review_ai.xlsx`, with the second-pass rating alongside where there is one.
 
+**Answer key updated and re-scored (2026-11-04).** The wordings of the 55 accepted near misses were added to the `corrections` of their 23 cases in `eval/cases.json` (the earlier version is kept outside the repo). Five short wordings were lengthened so they match only the fixed sentence, for example *dans la biorégion NL* rather than *NL*. Two cases needed a wording from the rewritten sentence, because the model moved the fix:
+- case046, where the correct phrase already appeared elsewhere in the paragraph;
+- case142, where the clause moved to the end of the sentence.
+
+`python -m scripts.rescore_case_bank` then wrote `eval/results_rescored.csv` and `eval/bridge_results_rescored.csv`; the original results files are unchanged. In Tier 1, 64 runs changed from not fixed to fixed, and no other column changed:
+- the 55 accepted runs;
+- 9 second runs that used an accepted wording but were outside the review, which covered first runs only.
+
+The re-scored Q1 figures match the table above. `eval/results_rescored.csv` is the Tier 1 result of record.
+
+The Step 5b bridge comparison should still be read on automated scores on both sides. After the re-score, the Tier 1 side counts reviewed near misses, but the bridge runs' near misses were never reviewed. Ten of the 12 runs that then appear lost are such unreviewed near misses (`span_edited` true).
+
 **Decision rule.** Luna fails Q2 (≤ 20%) and the zero-critical-errors threshold. The other four pass every Tier 1 threshold; Terra sits exactly on the Q2 limit. Ranked by Q1, Sol-low is best. Terra is the cheapest condition within 10 points, at 3 points behind (89 and 92 of 95). The finalists are **Sol-low (M3) and Terra (M2)**.
 
 ### Step 6: Tier 2 runs and review
