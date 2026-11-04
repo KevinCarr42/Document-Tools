@@ -235,6 +235,75 @@ Three deviations were adopted on 2026-11-03, **after** the automated results wer
 - **Trap violations are a pipeline finding, not a model disqualifier.** Every model changed 2 or 3 of the 15 protected terms, nearly always the same ones (*ponte requise pour la conservation* → *préservation*, *Fishing Area 1/2* → *Fishery Area*), by applying a pending glossary entry where it should not apply. Under Section 8, this would eliminate every model. Q4 is still reported, and the glossary instructions are to be fixed separately (Section 9).
 - **The translator review is sampled.** Models made 3 to 5 collateral edits per case, not the one or two the plan assumed: 1,630 distinct edits in first runs. The translator reviews **all 61 near misses** and **all distinct clean-case edits** (Q1 and Q2), and every distinct collateral edit in a fixed random sample of 20 error and trap cases (14 seeded, 3 real MT, 3 trap) under every model, for Q6. Identical edits from different models are rated once. The workbook is `eval/translator_review.xlsx`, built by `eval/build_review.py`; model identity is in `eval/review_key.json` only.
 
+### Step 5b: Glossary pipeline fix and partial re-run
+
+Added on 2026-11-04 so that Tier 2 runs on the fixed glossary step, without repeating all of Tier 1.
+
+**Diagnosis.** Every Tier 1 trap violation came from the glossary (lexical checklist) step, not the critique step. There were three causes:
+
+- The model ignored the KEEP rules for names and established terms.
+- Two glossary entries were wrong for this use. Technical term 52 (*conservation* → *préservation*, "avoid: conservation") fired on every *conservation*. The *fishery* → *pêche* entry was applied in reverse to French sources, where *pêche* usually means "fishing".
+- A single-word item was created inside a multi-word term that was already matched (*pêche* inside *zone de pêche*).
+
+**Fixes.** These are committed in `2eadf4e`, `d855120`, and `7acf111`:
+
+- `lexical_default` v2: KEEP is decided first and covers names and official titles even when not capitalized, terms introduced by name or in quotation marks, references and published titles, and quotations. An "avoid:" note never overrides KEEP. The prompt's examples were checked against all test materials and appear in none.
+- `src/lexical.py`: *fishery* is applied only from English to French (`_EN_TO_FR_ONLY_TECHNICAL_TERMS`), and a single word inside a matched multi-word term is left to the multi-word item. Two tests cover these rules.
+- Entry 52 was deleted from the glossary. The root `README.md` records why, so a future glossary import doesn't bring it back. The translation committee has been asked about the narrower rule the entry was meant to express.
+
+A v2 prompt test on the 33 trap and glossary cases (\$1.22) cut trap violations from 3, 3, 3, and 2 to 1, 0, 0, and 0 for M1–M4. Glossary fixes held or improved.
+
+**Partial re-run.** The fixed pipeline was frozen as `step5b_pipeline_fix` at `7acf111`. Then 90 cases were re-run under M0–M4, first run only. Astra was left out on cost. The 90 cases are every case whose glossary checklist had items under the old pipeline or the new one: 48 seeded, 17 clean, 15 trap, and 10 real MT. The runs cost \$3.44 at list prices; results are in `eval/bridge_results.csv` and outputs in `eval/bridge_out/`. The calls are in `logs/llm_usage.jsonl` from 2026-11-04T06:21:18 and reuse Tier 1 run labels.
+
+| Affected cases, old → new | M1 Luna | M2 Terra | M3 Sol-low | M4 Sol-med |
+|---|---|---|---|---|
+| Errors fixed, excluding numbers (of 54) | 43 → 42 | 46 → 46 | 48 → 47 | 47 → 49 |
+| Glossary errors fixed (of 18) | 15 → 15 | 14 → 15 | 16 → 16 | 16 → 16 |
+| Trap violations (of 15) | 3 → 2 | 3 → 0 | 3 → 0 | 2 → 0 |
+| Clean cases edited (of 17) | 17 → 16 | 12 → 11 | 13 → 11 | 13 → 12 |
+| Words changed per 1,000, clean cases | 170 → 214 | 65 → 49 | 57 → 55 | 66 → 56 |
+
+Net changes in fix rate are no larger than run-to-run variation: in the Tier 1 repeat set, 1 to 4 of 34 error cases changed result between two runs of the same model. None of the five lost fixes was caused by the glossary step:
+
+- Four came from the critique step, which was not changed: the models worded their edits differently, or left a case untouched.
+- One (`M3_case075`) is the same fix as in Tier 1 in different words, which the scorer doesn't count.
+
+Luna's two remaining violations both come from its critique-step rewrites.
+
+**Decision.** The changes are within noise and the leading models keep their order, so **Tier 1 remains the official result** and the full re-run is not needed. Tier 2 runs from the `step5b_pipeline_fix` freeze. The translator review stays on the Tier 1 outputs.
+
+**AI reviewer (deviation, 2026-11-04).** No translator is available on a usable timeline, so the review in Step 5 (and later in Step 6) is done by an AI subagent acting as a translation expert. To keep it blind and fair:
+
+- It works in an isolated folder that holds only the review rows and the rubric (Section 7.3). It never sees `eval/review_key.json`, results, or model names.
+- It rates in parallel batches and gives a one-line reason for each rating.
+- A second, independent pass re-rates a random 15% of rows, which measures agreement.
+- The project lead spot-checks about 25 rows, weighted toward −5 and −25 ratings and acceptable-fix decisions.
+
+Results are reported as AI-rated. A human review of any finding that decides between the finalists is recommended before rollout.
+
+**First AI round discarded.** The clean-edit and sampled-edit sheets showed each change as an isolated word-level piece, without the paragraph after editing. A reordering or a one-sentence rewrite therefore looked like a deletion in one row and a broken insertion in another. Round 1 rated 29 changes −25. Of the 10 checked against the outputs, 9 were moved or reworded wording that was still there. Most −5 ratings in a sample of 14 had the same cause. All 507 clean and sampled rows were re-rated with the full paragraph after editing and a rubric note that moved wording is not a deletion. The 61 near-miss rows already showed the paragraph after editing and keep their round 1 ratings. Round 2 is the result of record; round 1 is kept for reference. The same problem would affect a human translator using `eval/translator_review.xlsx`: its clean and sampled sheets need a text-after column first.
+
+**AI review results (round 2, with the spot-check applied).** All 568 rows were rated. On the 85-row second pass, the two passes agreed exactly on 67 rows, within one step on 84, on the Q2 cut-off (−1 or worse) on 81, and on the Q6 cut-off (−5 or worse) on 84. The near-miss Yes/No decisions agreed on all 9 sampled rows. Of the 61 near misses, 55 were accepted. The 6 rejections are 5 number-category cases, which leave the wrong number in place, and Luna's case055, rated −25.
+
+| First runs | M1 Luna | M2 Terra | M3 Sol-low | M4 Sol-med | M5 Astra |
+|---|---|---|---|---|---|
+| Q1 fix rate, excluding numbers (of 95): automated → with accepted near misses | 75 → 91 (95.8%) | 79 → 89 (93.7%) | 83 → 92 (96.8%) | 81 → 91 (95.8%) | 82 → 91 (95.8%) |
+| Q2 false alarms (clean cases with an edit rated −1 or worse, of 30) | 11 (37%) | 6 (20%) | 5 (17%) | 5 (17%) | 4 (13%) |
+| Q6 edits rated −5 or −25, per 100 cases (30 clean and 20 sampled cases) | 18 | 10 | 4 | 4 | 4 |
+| Q6 without the deleted *conservation* entry (case074) | 14 | 6 | 0 | 0 | 0 |
+| Critical errors (−25) | 1 | 0 | 0 | 0 | 0 |
+
+The second Q6 row removes the four −5 edits in case074 that change *conservation* to *préservation* (in *ponte requise pour la conservation* and *exigence de conservation en œufs*). There are two shared by M2–M5 and two from Luna. The changes reports show that all four came from the glossary step applying technical term 52, which was deleted in Step 5b. They are the only sampled-case errors for M2–M5. Luna's other case074 errors (*habitat d'élevage*) came from its critique step and still count.
+
+**Spot-check (2026-11-04).** The project lead checked 28 rows in `eval/spot_check.xlsx`: the rejected near misses, every −5 or −25 rating, the one large disagreement between passes, and every clean-case rating that puts Terra, Sol-low, or Sol-med over the Q2 line. The lead agreed with the AI on 23 rows and on all 6 accept or reject decisions. Five ratings changed:
+
+- Four rejected near misses went from 0 to +1. The wrong year remains, but *nouvelle pêche* → *pêche émergente* is a terminology improvement. These ratings don't count toward Q2 or Q6.
+- One Sol-low clean edit (C105, *bounded by* for *circonscrit par*) went from −1 to 0, which moves Sol-low's Q2 from 20% to 17%.
+
+The final ratings are in `eval/translator_review_ai.xlsx`, with the second-pass rating alongside where there is one.
+
+**Decision rule.** Luna fails Q2 (≤ 20%) and the zero-critical-errors threshold. The other four pass every Tier 1 threshold; Terra sits exactly on the Q2 limit. Ranked by Q1, Sol-low is best. Terra is the cheapest condition within 10 points, at 3 points behind (89 and 92 of 95). The finalists are **Sol-low (M3) and Terra (M2)**.
+
 ### Step 6: Tier 2 runs and review
 1. Run the 3 documents under M0 and both finalists, and summarize them under every condition.
 2. Run the automated document checks (Section 7.2).
@@ -332,7 +401,7 @@ A model must meet **every** criterion to be eligible. These values were adopted 
 1. Drop every condition that fails a Tier 1 threshold.
 2. Rank the rest by **fix rate (Q1)**, then by **false-alarm rate (Q2)**.
 3. **The finalists** are the best-ranked condition and the **cheapest condition whose fix rate is not significantly worse** than the best (paired 95% confidence interval for the difference includes zero, or the difference is under 10 points). If these are the same condition, the second finalist is the next cheapest that passes.
-4. **Choose the cheaper finalist** unless it fails a Tier 2 threshold. Separately, fix the glossary instructions that caused every model's trap violations (Step 5) and re-check the 15 trap cases before rollout. Also check the per-step results: a model can fall short on translation critique but still be good enough for the lexical step or summaries. Use the per-step results to set the routing for a tiered option (for example Terra for the lexical step, with Sol for critique).
+4. **Choose the cheaper finalist** unless it fails a Tier 2 threshold. Separately, fix the glossary instructions that caused every model's trap violations (Step 5) and re-check the 15 trap cases before rollout (done in Step 5b: no violations for Terra or Sol). Also check the per-step results: a model can fall short on translation critique but still be good enough for the lexical step or summaries. Use the per-step results to set the routing for a tiered option (for example Terra for the lexical step, with Sol for critique).
 
 ---
 
@@ -368,11 +437,12 @@ The original estimates assumed about 1,000 input tokens and 2 calls per case, wi
 | Cost per case (measured, pilot) | \$0.0014 | \$0.0072 | \$0.0135 | \$0.0146 | \$0.072 | |
 | Tier 1: 199 runs per condition (150 cases + 49 repeats) | \$0.28 | \$1.43 | \$2.69 | \$2.91 | \$14.35 | **~\$22** |
 | Tier 1 (Step 5, spent) | \$0.24 | \$1.25 | \$2.54 | \$2.81 | \$13.34 | **\$20.17** |
+| Glossary fix check and partial re-run (Step 5b, spent; M1–M4 only) | | | | | | **\$4.66** |
 | Tier 2: 3 documents × 2 finalists | | | | | | **≤ \$50** (allowance kept until Tier 2 is measured) |
 | Prompt adaptation (Step 3, spent) | | | | | | **\$1.60** |
 | Pilot (Step 4, spent) | | | | | | **\$1.10** |
 | Summaries (3 documents × 5 conditions) | | | | | | **~\$5** |
-| **Estimated total** | | | | | | **~\$78** |
+| **Estimated total** | | | | | | **~\$83** |
 | **Hard cap** | | | | | | **\$250** |
 
 Astra is still about two-thirds of the spend. Development cases cost within 10% of the pilot's test cases, so the per-case figures are stable.
@@ -392,7 +462,7 @@ Cost per call = ((input - cached) * in_price + cached * cached_price + output * 
 |---|---|---|
 | Project lead (developer) | Runner script, runs, automated scoring, analysis, report | ~6 days |
 | Case-writing translator | Build 165 cases and the answer key (not a rater) | ~3 days |
-| Rater (translator) | Unexpected-edit rating, Tier 2 sample, changes reports, summaries | ~2 days |
+| Rater (translator; an AI reviewer from Step 5b) | Unexpected-edit rating, Tier 2 sample, changes reports, summaries | ~2 days |
 | Reviewers (optional, 2) | Indicative review-time check | ~½ day each |
 | Management | Approve thresholds (Step 1), review results (Step 8) | 2 meetings |
 
@@ -417,6 +487,7 @@ Cost per call = ((input - cached) * in_price + cached * cached_price + output * 
 | A malformed response aborts a whole document (prompt-step parse failures are not skipped, unlike lexical-step ones) | Logged as `parse_failure`; the run is redone and the failure counts toward Q8 |
 | Prompts suit some models better than others | Equal, time-boxed prompt adaptation on development cases only |
 | Rater bias toward a known model | Blind, randomized presentation |
+| The AI reviewer is unreliable or shares the tested models' blind spots | Isolated, blind setup; a second pass on 15% of rows to measure agreement; a spot-check by the project lead (Step 5b) |
 | Model silently updated mid-test | Version pinning; version logged per call; redo affected runs |
 | Run-to-run randomness | Repeat set (Q7); confidence intervals |
 | Small differences go undetected | Accepted by design: ties go to the cheaper model (Section 9) |
