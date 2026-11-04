@@ -11,14 +11,14 @@ These reports follow the model evaluation for Document Tools, step by step. The 
 | [3. Prompt check](03_prompt_check.md) | Make sure the instructions given to the models are fair to every model | Done, no changes needed |
 | [4. Pilot](04_pilot.md) | Small trial run to check reliability and measure real cost | Done |
 | [5. Main test](05_main_test.md) | Run all 150 test cases under every model and score them | Done: finalists are Sol (low) and Terra |
-| 6. Full documents | Confirm the two best models on whole documents | Not started |
+| [6. Full documents](06_full_documents.md) | Confirm the two best models on whole documents | Done: both pass; the rule picks Terra, and Sol (low) is the quality option |
 | 7. Review time (optional) | Rough check of reviewer time saved | Not started |
 | 8. Report | Final recommendation | Not started |
 
 ## Key points so far
 
 - **Terra, Sol, and Astra fix errors equally well.** In the main test they fixed 83% to 87% of known errors, within the margin of error of each other. Astra costs 5 to 10 times more for no measurable gain. Luna changes about three times as much correct text as the others.
-- **The test is much cheaper than budgeted.** The main test cost \$20.17 at list prices, against an original estimate of \$65, and the whole evaluation should cost about \$83, against a \$250 cap. The Azure bill shows we pay about 23% below list price, so actual spend is lower still.
+- **The test is much cheaper than budgeted.** The main test cost \$20.17 at list prices, against an original estimate of \$65, and all testing so far has cost \$31.51, against a \$250 cap. The Azure bill shows we pay about 23% below list price, so actual spend is about \$24.
 - **The models are reliable.** Across about 2,900 API calls in Steps 3 to 5, there were no failures, no cut-off responses, and no content-filter blocks.
 - **The tool's glossary rules have been fixed.** Every model changed protected terms, such as *Fishing Area 2*, by applying a glossary rule where it shouldn't apply. The cause was in the tool. After the fix, Terra and Sol changed no protected terms, and the main test's results still stand.
 - **Machine translation needs checking.** Azure Translator made errors that change meaning, such as translating "NL" (Newfoundland and Labrador) as *Pays-Bas* (the Netherlands), and "RV survey" (research vessel) as a survey of recreational vehicles.
@@ -27,4 +27,7 @@ These reports follow the model evaluation for Document Tools, step by step. The 
 
 - **Two finalists: Sol (low) and Terra.** After an AI translation reviewer checked the changes (no translator was available), every model except Luna met the quality limits. Sol (low) fixed the most errors, and Terra is close behind at half the price. Luna made too many unnecessary changes and one critical error.
 
-No model has been chosen yet. The two finalists now go to the full-document test.
+- **Both finalists passed on full documents.** Neither changed a number, species name, or citation in three complete reports. Sol (low) edits better and writes clearer change reports. Terra costs about 40% as much (about \$0.60 against \$1.50 per long document) and runs about four times faster.
+- **Astra writes the best plain-language summaries.** All five models wrote faithful summaries.
+
+The plan's decision rule picks Terra, the cheaper finalist. The final report (Step 8) will weigh it against Sol (low).

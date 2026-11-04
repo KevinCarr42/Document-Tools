@@ -321,6 +321,56 @@ The Step 5b bridge comparison should still be read on automated scores on both s
 2. Run the automated document checks (Section 7.2).
 3. A translator reviews a blind sample of **≥ 2,000 words per finalist** with the change-level rubric, and rates the changes reports (Section 7.4) and summaries (Section 7.5).
 
+**Runs done** on 2026-11-04 from the `step5_finished` freeze (commit `a029472`). This freeze has the Step 5b glossary fixes. There were 24 runs: M0, Terra (M2), and Sol-low (M3) proofreading the 3 documents, and M1–M5 summarizing each document's source. `eval/run_tier2.py` checks the manifest the same way the case runner does, shuffles the runs, and calls the two CLIs with `LLM_LOG_RUN` set. Outputs are in `eval/tier2_out/`, and the calls are in `logs/llm_usage.jsonl` from the time in `eval/tier2_started.txt`. All 219 calls returned `ok`. The runs cost \$3.98 at list prices: \$1.01 for Terra's proofreading, \$2.39 for Sol-low's, and \$0.58 for the summaries. `eval/tier2_usage.py` reproduces the cost and turnaround figures, and `eval/tier2_checks.py` reproduces D1–D4.
+
+| Tier 2 | Terra (M2) | Sol-low (M3) |
+|---|---|---|
+| D1 numerics and entities | 100% | 100% |
+| D2 structure | 100% | 100% |
+| D3 glossary compliance | 98.4% | 98.4% |
+| D4 chrF change from M0 (doc1, doc2, doc3) | +3.9, +3.7, +0.8 | +4.9, +5.6, +1.4 |
+| D5 CAD per 1,000 words (list) | \$0.04–0.06 | \$0.09–0.15 |
+| D6 minutes per 10,000 words | 4–6 | 11–21 |
+| Changes rated −5 or −25 in the 2,281-word sample | 1 (glossary step; see below) | 0 |
+| Critical errors (−25) in the sample | 0 | 0 |
+| Changes report, mean of 3 documents (accuracy, actionability, flagging) | 3.3, 3.0, 2.7 | 4.3, 4.0, 2.7 |
+
+**How the automated checks were read:**
+- **D1.** Each output's inventory was compared with the M0 output for the same document. Three apparent differences are not losses:
+  - In doc1, 501 and 5667 (an address block) appear in M0's text, but the extractor only finds them once a model rewrites the paragraph.
+  - In doc2, the missing "1" is the models correctly fixing Azure Translator's *Lesrevenus de 1 arge* ("Large returns").
+  - The doc2 title's *ONCORHYNCHUS TSHAWYTSCHA* lost its italics when both finalists reordered the title. The words are kept, but the formatting is lost.
+- **D2.** Paragraph counts match exactly. The `[[C#]]` placeholders left in every output, including M0's, are already in the source documents (4, 21, and 5), so they are an input problem, not a model one.
+- **D3.** The changes reports' glossary catch rate is 119 of 124 terms (96%) for both finalists. Three of the five "missed" terms are correct keeps or a false positive:
+  - *Northern Shrimp Research Foundation* and *Robertson Creek Hatchery* are proper names.
+  - *mature* is the French word in *stade adulte mature*.
+
+  Counting those as correct gives 122 of 124 (98.4%), which passes the ≥ 98% threshold. The two real misses (*kg/tow* and *BMSY*) are in figure captions that the pipeline does not rewrite; they are in M0 too.
+- **Skipped paragraphs.** Each document has paragraphs that the pipeline skipped because they contain a complex field or image; the report suggests a correction for them instead. This is a tool limitation, the same for every condition.
+
+**AI review (2026-11-04).** The review followed the Step 5b setup, with the Tier 1 lesson applied: every row shows the whole paragraph before and after editing. Contiguous body passages of about 700 words were drawn from each document (2,281 words in total, the same passages for both finalists). Each paragraph a finalist changed is one row, with numbered word-level changes. That gave 34 rows and 366 changes, rated by two reviewers. A second pass on 5 rows (66 changes) agreed with the first on 51 changes exactly, on all 66 within one step, and on all 66 at the −5 cut-off. `eval/build_tier2_review.py` builds the inputs (key in `eval/tier2_review_key.json`), and `eval/merge_tier2_review.py` merges the ratings.
+
+| Ratings | 2 | 1 | 0 | −1 | −5 | −25 |
+|---|---|---|---|---|---|---|
+| Terra (171 changes) | 74 | 79 | 16 | 1 | 1 | 0 |
+| Sol-low (195 changes) | 78 | 95 | 19 | 3 | 0 | 0 |
+
+Both finalists made the one −5 edit. It changed *adult whelks* to *mature whelks* in doc3, through glossary checklist item 85, which applied *mature* → *adulte* in reverse to a French source. This is the same problem as *fishery* → *pêche* (Step 5b), so it is a pipeline finding, not a model one. The two reviewers rated the identical edit differently: −5 for Terra and −1 for Sol-low. The fix is to add *mature* to `_EN_TO_FR_ONLY_TECHNICAL_TERMS` in `src/lexical.py` before rollout.
+
+**Changes reports.** Sol-low's reports were rated higher on all three documents. They have one change per line, specific reasons, and nearly every sampled edit listed. Terra's reports bundle many edits under generic reasons such as "Reformulation de …", and several sampled edits are missing. Neither model flags its own uncertain choices, so flagging scores 2–3 for both; only the deterministic warnings and glossary lists flag anything.
+
+**Summaries** (all five models, blind, labelled A–E for each document):
+
+| | Luna | Terra | Sol-low | Sol-med | Astra |
+|---|---|---|---|---|---|
+| Unsupported claims (3 summaries) | 0 | 0 | 0 | 1 | 0 |
+| Key findings covered (of 15) | 12 | 13 | 13 | 13 | 13 |
+| Mean rank (1 = best) | 4.3 | 4.0 | 2.7 | 2.7 | 1.3 |
+
+Every model missed the same two findings: doc1's finding 5 (statuses are not comparable with past reports) and doc3's finding 1 (catch per unit effort below the historical average in every zone). Those findings may be too specific for a one-paragraph summary. Sol-med's one unsupported claim mildly overstates certainty. The summaries cost \$0.001–0.002 (Luna), \$0.01–0.02 (Terra), \$0.02–0.04 (Sol), and \$0.10–0.18 (Astra) per document.
+
+**Decision (Section 9, item 4).** Terra, the cheaper finalist, passes every Tier 2 threshold, so the decision rule chooses **Terra (M2)**. Sol-low is ahead on every quality measure: Tier 1 fix rate (92 against 89 of 95) and false alarms (17% against Terra's 20%, which is exactly at the limit), chrF gain, and changes-report usefulness. It costs about 2.5 times as much and takes about 3 times as long. At about \$1 to \$1.50 per 10,000-word document for Sol-low against about \$0.60 for Terra, the cost difference is small in absolute terms. Step 8 should therefore present Sol-low as the quality option alongside the rule's choice.
+
 ### Step 7 (optional): Indicative review-time check
 If two reviewers are available, each brings one Tier 2 document to publishable quality under M0 (raw MT only) and a different, length-matched document with the winner's output. Record active review time per 1,000 words. With so few documents, this result is **indicative only** and is not a pass/fail criterion.
 
@@ -450,11 +500,11 @@ The original estimates assumed about 1,000 input tokens and 2 calls per case, wi
 | Tier 1: 199 runs per condition (150 cases + 49 repeats) | \$0.28 | \$1.43 | \$2.69 | \$2.91 | \$14.35 | **~\$22** |
 | Tier 1 (Step 5, spent) | \$0.24 | \$1.25 | \$2.54 | \$2.81 | \$13.34 | **\$20.17** |
 | Glossary fix check and partial re-run (Step 5b, spent; M1–M4 only) | | | | | | **\$4.66** |
-| Tier 2: 3 documents × 2 finalists | | | | | | **≤ \$50** (allowance kept until Tier 2 is measured) |
+| Tier 2: 3 documents × 2 finalists (Step 6, spent) | | \$1.01 | \$2.39 | | | **\$3.40** |
 | Prompt adaptation (Step 3, spent) | | | | | | **\$1.60** |
 | Pilot (Step 4, spent) | | | | | | **\$1.10** |
-| Summaries (3 documents × 5 conditions) | | | | | | **~\$5** |
-| **Estimated total** | | | | | | **~\$83** |
+| Summaries (3 documents × 5 conditions, Step 6, spent) | | | | | | **\$0.58** |
+| **Total spent** | | | | | | **\$31.51** |
 | **Hard cap** | | | | | | **\$250** |
 
 Astra is still about two-thirds of the spend. Development cases cost within 10% of the pilot's test cases, so the per-case figures are stable.
