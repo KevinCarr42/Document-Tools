@@ -338,6 +338,14 @@ The schema (`schema.sql`) is created on first connection. Migrations are applied
 
 Both scripts are safe to re-run. `seed_prompts.py` is fully idempotent, and `import_lexical_constraints.py` wipes the per-category tables before reloading from source, so it's the right command whenever the in-repo source data has changed.
 
+**Glossary entries removed after import.** Re-importing restores every row in the source files, including entries deleted from the database afterwards. After any re-import or new lexicon version, check that these are still absent (or have been replaced by the narrower form noted):
+
+| Table | Entry | Why it was removed |
+|---|---|---|
+| `technical_terms` | *conservation* → *préservation* (avoid: *conservation*) | Removed 2026-11-04. As a single-word rule it flags correct text: *conservation* is the established French term in stock assessment (*ponte requise pour la conservation*, *objectifs de conservation*). Its own context limits it to wildlife protection; if that rule is kept, it should come back only as multi-word entries for those phrases. Clarification requested from the translation committee. |
+
+Some entries are kept but applied in one direction only. They are listed in `_EN_TO_FR_ONLY_TECHNICAL_TERMS` in `src/lexical.py` (currently *fishery* → *pêche*, because *pêche* means fishing as often as fishery). A new lexicon version may need that list updated.
+
 Lemmas and part-of-speech tags are **not** persisted. The lexical proofreader step computes them inline at scan time via spaCy (`en_core_web_sm`, `fr_core_news_md`). Both models are declared as URL dependencies in `pyproject.toml` and install automatically with `uv sync` — no separate `python -m spacy download` step is needed, and spaCy upgrades never leave stale data behind.
 
 ## Run the Streamlit app
