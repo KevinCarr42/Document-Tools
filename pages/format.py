@@ -116,7 +116,11 @@ _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("format.caption"))
     
-    reduce_images = st.toggle(t("format.reduce_images"), value=False)
+    page_state = PageState("format")
+    page_state.init()
+    running = page_state.job_running()
+    
+    reduce_images = st.toggle(t("format.reduce_images"), value=False, disabled=running)
     
     # Default matches the number_input's value below — keeps target_mb defined even
     # when the toggle is off, so the run-block read can't NameError if either side
@@ -129,6 +133,7 @@ with col:
             max_value=100,
             value=10,
             step=1,
+            disabled=running,
         )
     
     _templates = available_templates()
@@ -150,6 +155,7 @@ with col:
         t("format.template_label"),
         options=["off", *_templates],
         format_func=_template_label,
+        disabled=running,
     )
     
     _LOCALIZE_LABELS = {
@@ -163,6 +169,7 @@ with col:
         options=["off", "en", "fr"],
         format_func=lambda choice: t(_LOCALIZE_LABELS[choice]),
         horizontal=True,
+        disabled=running,
     )
     
     uploaded = st.file_uploader(
@@ -170,16 +177,19 @@ with col:
         type=["docx"],
         label_visibility="collapsed",
         key="format_uploader",
+        disabled=running,
     )
     
-    page_state = PageState("format")
-    page_state.init()
     page_state.reset_if_new_upload(uploaded, "formatted_file_id")
     
     if uploaded is not None:
         st.write(f"**{uploaded.name}** — {mb(uploaded.size)}")
         
-        if st.session_state.formatted_bytes is None and st.button(t("format.button"), type="primary"):
+        if st.session_state.formatted_bytes is None:
+            if st.button(t("format.button"), type="primary", disabled=running):
+                page_state.start_job()
+        
+        if running:
             cleaned = None
             results = None
             target_bytes = int(target_mb) * 1024 * 1024 if reduce_images else None
@@ -189,7 +199,7 @@ with col:
                     steps = _build_steps(format_template, localize_target)
                     cleaned, results = run_pipeline(document_bytes, steps)
                 except Exception as e:
-                    st.error(t("format.failed", error=str(e)))
+                    page_state.report("error", t("format.failed", error=str(e)))
             
             if cleaned is not None:
                 stem = Path(uploaded.name).stem
@@ -198,7 +208,9 @@ with col:
                 st.session_state.formatted_file_id = uploaded.file_id
                 st.session_state.formatted_pipeline_results = results
                 st.session_state.pop("format_uploader", None)
-                st.rerun()
+            page_state.finish_job()
+    
+    page_state.show_job_messages()
     
     if st.session_state.formatted_bytes is not None:
         st.success(t("format.complete"))
@@ -218,3 +230,5 @@ with col:
                 mime="text/plain",
                 type="tertiary",
             )
+
+page_state.finish_job()

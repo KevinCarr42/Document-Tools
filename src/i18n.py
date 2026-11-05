@@ -217,6 +217,7 @@ TRANSLATIONS = {
         "settings.models.task.summary.help": "Summarizes the first section of the document, then refines that draft over each later section.",
         "lang.toggle_label": "Français",
         "nav.confirm_lose_progress": "Are you sure you want to change tabs? All progress will be lost.",
+        "nav.confirm_cancel_job": "A document is still being processed. Leaving this tab will cancel it. Leave anyway?",
     },
     "fr": {
         "tab.translate": "Traduire",
@@ -435,6 +436,7 @@ TRANSLATIONS = {
         "settings.models.task.summary.help": "Résume la première section du document, puis affine cette ébauche avec chaque section suivante.",
         "lang.toggle_label": "English",
         "nav.confirm_lose_progress": "Êtes-vous sûr de vouloir changer d'onglet ? Toute progression sera perdue.",
+        "nav.confirm_cancel_job": "Un document est encore en cours de traitement. Quitter cet onglet annulera le traitement. Quitter quand même ?",
     },
 }
 

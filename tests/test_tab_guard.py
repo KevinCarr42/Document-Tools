@@ -1,8 +1,24 @@
 from src.tab_guard import (
     _pop_keys,
+    any_job_running,
     clear_stale_results,
     has_finished_downloads,
 )
+
+
+class TestAnyJobRunning:
+    def test_false_when_no_job(self, fake_session_state):
+        fake_session_state["translate_job"] = None
+        assert any_job_running() is False
+    
+    def test_true_while_a_job_runs(self, fake_session_state):
+        fake_session_state["translate_job"] = "proofread"
+        assert any_job_running() is True
+    
+    def test_leaving_the_page_ends_the_job(self, fake_session_state):
+        fake_session_state["translate_job"] = "proofread"
+        clear_stale_results("summary", "translate")
+        assert any_job_running() is False
 
 
 class TestHasFinishedDownloads:

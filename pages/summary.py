@@ -19,6 +19,10 @@ _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("summary.caption"))
     
+    page_state = PageState("summary")
+    page_state.init()
+    running = page_state.job_running()
+    
     prompt_repo = PromptRepository(str(DEFAULT_DB_PATH))
     prompt_names = [name for name, _version in prompt_repo.list_active_names("summary")]
     
@@ -35,6 +39,7 @@ with col:
         options=prompt_names,
         index=prompt_names.index(default_name),
         key="summary_prompt_name",
+        disabled=running,
     )
     
     assignment = task_assignment("summary", DEFAULT_DB_PATH)
@@ -52,16 +57,15 @@ with col:
         horizontal=True,
         help=t("summary.model_mode_help"),
         key="summary_model_mode",
+        disabled=running,
     )
     
     target = st.file_uploader(
         t("summary.uploader"),
         type=["docx"],
         key="summary_uploader",
+        disabled=running,
     )
-    
-    page_state = PageState("summary")
-    page_state.init()
     
     if target is not None:
         current_key = _dedupe_key(selected_name, model_mode, target)
@@ -73,7 +77,11 @@ with col:
         
         st.write(f"**{target.name}** — {mb(target.size)}")
         
-        if result is None and st.button(t("summary.button"), type="primary"):
+        if result is None:
+            if st.button(t("summary.button"), type="primary", disabled=running):
+                page_state.start_job()
+        
+        if running:
             progress = st.progress(0.0, text=t("summary.spinner"))
             
             
@@ -93,12 +101,12 @@ with col:
                 except ValueError as e:
                     msg = str(e)
                     if "too large" in msg.lower():
-                        st.error(t("summary.too_large"))
+                        page_state.report("error", t("summary.too_large"))
                     else:
-                        st.error(t("summary.error", error=msg))
+                        page_state.report("error", t("summary.error", error=msg))
                     summary_text = None
                 except Exception as e:
-                    st.error(t("summary.error", error=str(e)))
+                    page_state.report("error", t("summary.error", error=str(e)))
                     summary_text = None
             progress.empty()
             
@@ -110,7 +118,9 @@ with col:
                     "dedupe_key": current_key,
                 }
                 st.session_state.pop("summary_uploader", None)
-                st.rerun()
+            page_state.finish_job()
+    
+    page_state.show_job_messages()
     
     if st.session_state.summary_result is not None:
         result = st.session_state.summary_result
@@ -127,3 +137,5 @@ with col:
             mime="text/plain",
             type="tertiary",
         )
+
+page_state.finish_job()

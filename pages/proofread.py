@@ -22,6 +22,10 @@ _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("proofread.caption"))
     
+    page_state = PageState("proofread")
+    page_state.init()
+    running = page_state.job_running()
+    
     workflow_repo = WorkflowRepository(str(DEFAULT_DB_PATH))
     workflows = workflow_repo.list_active()
     
@@ -41,6 +45,7 @@ with col:
         index=workflow_slugs.index(default_slug),
         format_func=lambda s: workflow_labels[s],
         key="proofread_workflow_slug",
+        disabled=running,
     )
     selected_workflow = next(wf for wf in workflows if wf.slug == selected_slug)
     if selected_workflow.description:
@@ -50,6 +55,7 @@ with col:
         t("proofread.uploader_target"),
         type=["docx"],
         key="proofread_target_uploader",
+        disabled=running,
     )
     source = None
     if selected_workflow.requires_source:
@@ -57,6 +63,7 @@ with col:
             t("proofread.uploader_source"),
             type=["docx"],
             key="proofread_source_uploader",
+            disabled=running,
         )
     
     prompt_task = prompt_task_for(selected_workflow)
@@ -75,6 +82,7 @@ with col:
         horizontal=True,
         help=t("proofread.model_mode_help"),
         key=f"proofread_model_mode__{prompt_task}",
+        disabled=running,
     )
     
     max_iterations = st.number_input(
@@ -83,10 +91,8 @@ with col:
         max_value=10,
         value=DEFAULT_MAX_ITERATIONS,
         step=1,
+        disabled=running,
     )
-    
-    page_state = PageState("proofread")
-    page_state.init()
     
     if target is not None:
         current_key = _dedupe_key(selected_slug, model_mode, target, source)
@@ -104,7 +110,11 @@ with col:
         if source_missing:
             st.info(t("proofread.source_required"))
         
-        if result is None and not source_missing and st.button(t("proofread.button"), type="primary"):
+        if result is None and not source_missing:
+            if st.button(t("proofread.button"), type="primary", disabled=running):
+                page_state.start_job()
+        
+        if running and not source_missing:
             progress = st.progress(0.0, text=t("proofread.spinner"))
             
             
@@ -126,13 +136,13 @@ with col:
                 except ValueError as e:
                     msg = str(e)
                     if "too large" in msg.lower():
-                        st.error(t("proofread.too_large"))
+                        page_state.report("error", t("proofread.too_large"))
                     else:
-                        st.error(t("proofread.error", error=msg))
+                        page_state.report("error", t("proofread.error", error=msg))
                     docx_bytes = None
                     changes_text = None
                 except Exception as e:
-                    st.error(t("proofread.error", error=str(e)))
+                    page_state.report("error", t("proofread.error", error=str(e)))
                     docx_bytes = None
                     changes_text = None
             progress.empty()
@@ -148,7 +158,9 @@ with col:
                 }
                 st.session_state.pop("proofread_target_uploader", None)
                 st.session_state.pop("proofread_source_uploader", None)
-                st.rerun()
+            page_state.finish_job()
+    
+    page_state.show_job_messages()
     
     if st.session_state.proofread_result is not None:
         result = st.session_state.proofread_result
@@ -172,3 +184,5 @@ with col:
             mime="text/plain",
             type="tertiary",
         )
+
+page_state.finish_job()

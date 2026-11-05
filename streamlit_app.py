@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 from src.i18n import t, widget_text_map
 from src.styles import inject_global_styles, inject_text_replacements
-from src.tab_guard import clear_stale_results, has_finished_downloads, inject_nav_guard
+from src.tab_guard import any_job_running, clear_stale_results, has_finished_downloads, inject_nav_guard
 from src.utils import configure_logging
 from src.views.settings_glossary import any_unsaved_changes as any_unsaved_glossary_changes
 
@@ -29,8 +29,11 @@ active = st.navigation(pages, position="top")
 current_path = active.url_path or "translate"
 previous_path = st.session_state.get("_active_page")
 clear_stale_results(current_path, previous_path)
-inject_nav_guard(
-    has_finished_downloads() or any_unsaved_glossary_changes(),
-    t("nav.confirm_lose_progress"),
-)
+if any_job_running():
+    inject_nav_guard(True, t("nav.confirm_cancel_job"))
+else:
+    inject_nav_guard(
+        has_finished_downloads() or any_unsaved_glossary_changes(),
+        t("nav.confirm_lose_progress"),
+    )
 active.run()

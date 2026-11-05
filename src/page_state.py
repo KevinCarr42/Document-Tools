@@ -14,23 +14,33 @@ PAGE_RESULT_KEYS = {
         "translated_file_id",
         "translate_source_bytes",
         "translate_proofread_result",
+        "translate_job",
+        "translate_job_messages",
     ],
-    "proofread": ["proofread_result"],
+    "proofread": ["proofread_result", "proofread_job", "proofread_job_messages"],
     "shrink": [
         "shrunk_bytes",
         "shrunk_name",
         "shrunk_file_id",
         "shrunk_original_size",
         "shrunk_target_bytes",
+        "shrink_job",
+        "shrink_job_messages",
     ],
     "format": [
         "formatted_bytes",
         "formatted_name",
         "formatted_file_id",
         "formatted_pipeline_results",
+        "format_job",
+        "format_job_messages",
     ],
-    "summary": ["summary_result"],
+    "summary": ["summary_result", "summary_job", "summary_job_messages"],
 }
+
+# The job each page is running, if any (see PageState.start_job). Leaving the
+# page pops these with the rest of its result keys, which ends the job.
+JOB_KEYS = {f"{page}_job" for page in PAGE_RESULT_KEYS}
 
 DOWNLOAD_KEYS = {
     "translated_bytes",
@@ -58,6 +68,8 @@ class PageState:
     def __init__(self, page):
         self.page = page
         self.result_keys = PAGE_RESULT_KEYS[page]
+        self.job_key = f"{page}_job"
+        self.messages_key = f"{page}_job_messages"
     
     def init(self):
         # First render of the page: every result key starts empty.
@@ -75,3 +87,40 @@ class PageState:
             return
         if st.session_state.get(file_id_key) != uploaded.file_id:
             self.reset()
+
+    
+    # A job runs in two passes. start_job() records it and reruns, so the page
+    # draws every control disabled; that rerun then runs the job, and
+    # finish_job() clears it and reruns to enable the controls again. An enabled
+    # control would rerun the page mid-job when clicked, which cancels the job.
+    def job_running(self, job=None):
+        active = st.session_state.get(self.job_key)
+        if job is None:
+            return active is not None
+        return active == job
+    
+    def start_job(self, job="run"):
+        st.session_state[self.job_key] = job
+        st.session_state[self.messages_key] = []
+        st.rerun()
+    
+    def report(self, kind, message):
+        # Anything drawn during the job is wiped by finish_job()'s rerun, so
+        # messages are kept and drawn by show_job_messages() afterwards.
+        st.session_state[self.messages_key].append((kind, message))
+    
+    def show_job_messages(self):
+        if self.job_running():
+            return
+        messages = st.session_state.get(self.messages_key) or []
+        st.session_state[self.messages_key] = None
+        for kind, message in messages:
+            getattr(st, kind)(message)
+    
+    def finish_job(self):
+        # Also called at the end of each page, so a job whose block was skipped
+        # can never leave the controls disabled.
+        if not self.job_running():
+            return
+        st.session_state[self.job_key] = None
+        st.rerun()

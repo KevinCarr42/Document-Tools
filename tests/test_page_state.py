@@ -1,5 +1,8 @@
+import pytest
+
 from src.page_state import (
     DOWNLOAD_KEYS,
+    JOB_KEYS,
     PAGE_RESULT_KEYS,
     PAGE_UPLOADER_KEYS,
     PageState,
@@ -64,5 +67,57 @@ class TestRegistryConsistency:
         declared = {key for keys in PAGE_RESULT_KEYS.values() for key in keys}
         assert DOWNLOAD_KEYS <= declared
     
+    def test_job_keys_are_all_declared_result_keys(self):
+        # Leaving a page pops its result keys; a job key outside them would
+        # leave the page's controls disabled on return.
+        declared = {key for keys in PAGE_RESULT_KEYS.values() for key in keys}
+        assert JOB_KEYS <= declared
+    
     def test_every_uploader_page_has_result_keys(self):
         assert set(PAGE_UPLOADER_KEYS) <= set(PAGE_RESULT_KEYS)
+
+
+class TestJobs:
+    @pytest.fixture
+    def reruns(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr("streamlit.rerun", lambda: calls.append(True))
+        return calls
+    
+    def test_start_records_the_job_and_reruns(self, fake_session_state, reruns):
+        page_state = PageState("translate")
+        page_state.init()
+        assert not page_state.job_running()
+        page_state.start_job("proofread")
+        assert page_state.job_running()
+        assert page_state.job_running("proofread")
+        assert not page_state.job_running("translate")
+        assert reruns == [True]
+    
+    def test_finish_clears_the_job_and_reruns(self, fake_session_state, reruns):
+        page_state = PageState("summary")
+        page_state.init()
+        page_state.start_job()
+        page_state.finish_job()
+        assert not page_state.job_running()
+        assert reruns == [True, True]
+    
+    def test_finish_without_a_job_does_nothing(self, fake_session_state, reruns):
+        page_state = PageState("summary")
+        page_state.init()
+        page_state.finish_job()
+        assert reruns == []
+    
+    def test_messages_wait_for_the_job_to_finish_and_show_once(self, fake_session_state, reruns, monkeypatch):
+        shown = []
+        monkeypatch.setattr("streamlit.error", shown.append)
+        page_state = PageState("proofread")
+        page_state.init()
+        page_state.start_job()
+        page_state.report("error", "failed")
+        page_state.show_job_messages()
+        assert shown == []
+        page_state.finish_job()
+        page_state.show_job_messages()
+        page_state.show_job_messages()
+        assert shown == ["failed"]

@@ -3,12 +3,19 @@ import json
 
 import streamlit as st
 
-from src.page_state import DOWNLOAD_KEYS, PAGE_RESULT_KEYS, PAGE_UPLOADER_KEYS
+from src.page_state import DOWNLOAD_KEYS, JOB_KEYS, PAGE_RESULT_KEYS, PAGE_UPLOADER_KEYS
 from src.subprocess_helpers import release_upload
 
 
 def has_finished_downloads():
     for key in DOWNLOAD_KEYS:
+        if st.session_state.get(key) is not None:
+            return True
+    return False
+
+
+def any_job_running():
+    for key in JOB_KEYS:
         if st.session_state.get(key) is not None:
             return True
     return False
@@ -78,6 +85,11 @@ def inject_nav_guard(has_pending, confirm_message):
                     ev.stopImmediatePropagation();
                   }}
                 }}, true);
+                window.addEventListener('beforeunload', function(ev) {{
+                  if (!window.__pendingDownloads) return;
+                  ev.preventDefault();
+                  ev.returnValue = '';
+                }});
               }})();
             `;
             w.document.head.appendChild(installer);
@@ -86,3 +98,4 @@ def inject_nav_guard(has_pending, confirm_message):
         """,
         height=1,
     )
+

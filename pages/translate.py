@@ -21,12 +21,17 @@ _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("translate.caption"))
     
+    page_state = PageState("translate")
+    page_state.init()
+    running = page_state.job_running()
+    
     source_language = st.radio(
         "Translation Language",
         options=["en", "fr"],
         format_func=lambda code: t(f"translate.direction_{code}"),
         horizontal=True,
         label_visibility="collapsed",
+        disabled=running,
     )
     
     uploaded = st.file_uploader(
@@ -34,10 +39,9 @@ with col:
         type=["docx"],
         label_visibility="collapsed",
         key="translate_uploader",
+        disabled=running,
     )
     
-    page_state = PageState("translate")
-    page_state.init()
     page_state.reset_if_new_upload(uploaded, "translated_file_id")
     
     if uploaded is not None:
@@ -48,14 +52,18 @@ with col:
             t("translate.max_reduction"),
             value=False,
             help=t("translate.max_reduction_help"),
-            disabled=st.session_state.translated_bytes is not None,
+            disabled=running or st.session_state.translated_bytes is not None,
         )
         
         needs_shrink = original_size > MAX_BYTES
         if needs_shrink:
             st.info(t("translate.shrink_info"))
         
-        if st.session_state.translated_bytes is None and st.button(t("translate.button"), type="primary"):
+        if st.session_state.translated_bytes is None:
+            if st.button(t("translate.button"), type="primary", disabled=running):
+                page_state.start_job("translate")
+        
+        if page_state.job_running("translate"):
             ready_bytes = None
             ready = True
             
@@ -67,15 +75,15 @@ with col:
                         else:
                             shrunk = run_shrink(uploaded, uploaded.name, target_bytes=MAX_BYTES, maintain_image_quality=False)
                     except Exception as e:
-                        st.error(t("translate.shrinker_failed", error=str(e)))
+                        page_state.report("error", t("translate.shrinker_failed", error=str(e)))
                         ready = False
                         shrunk = None
                 
                 if shrunk is not None:
                     new_size = len(shrunk)
-                    st.info(t("translate.shrink_done", before=mb(original_size), after=mb(new_size)))
+                    page_state.report("info", t("translate.shrink_done", before=mb(original_size), after=mb(new_size)))
                     if new_size > MAX_BYTES:
-                        st.error(t("translate.too_big", size=mb(new_size)))
+                        page_state.report("error", t("translate.too_big", size=mb(new_size)))
                         ready = False
                     else:
                         ready_bytes = shrunk
@@ -91,13 +99,13 @@ with col:
                             filename=uploaded.name,
                         )
                     except NotImplementedError as e:
-                        st.error(str(e))
+                        page_state.report("error", str(e))
                         translated = None
                     except ValueError as e:
-                        st.error(str(e))
+                        page_state.report("error", str(e))
                         translated = None
                     except HttpResponseError as e:
-                        st.error(t("translate.azure_error", error=e.message))
+                        page_state.report("error", t("translate.azure_error", error=e.message))
                         translated = None
                 
                 if translated is not None:
@@ -108,7 +116,7 @@ with col:
                     st.session_state.translate_source_bytes = ready_bytes
                     st.session_state.translate_proofread_result = None
                     st.session_state.pop("translate_uploader", None)
-                    st.rerun()
+            page_state.finish_job()
     
     if st.session_state.translated_bytes is not None:
         st.success(t("translate.complete"))
@@ -118,6 +126,8 @@ with col:
             file_name=st.session_state.translated_name,
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             type="tertiary",
+            # A rerun would stop a proofread started below, so downloading must not trigger one.
+            on_click="ignore",
         )
         
         proofread_result = st.session_state.translate_proofread_result
@@ -138,6 +148,7 @@ with col:
                 horizontal=True,
                 help=t("proofread.model_mode_help"),
                 key="translate_proofread_model_mode",
+                disabled=running,
             )
             proofread_iterations = st.number_input(
                 t("proofread.max_iterations_label"),
@@ -146,8 +157,12 @@ with col:
                 value=DEFAULT_MAX_ITERATIONS,
                 step=1,
                 key="translate_proofread_iterations",
+                disabled=running,
             )
-            if st.button(t("proofread.button"), type="secondary", key="translate_proofread_btn"):
+            if st.button(t("proofread.button"), type="secondary", key="translate_proofread_btn", disabled=running):
+                page_state.start_job("proofread")
+            
+            if page_state.job_running("proofread"):
                 progress = st.progress(0.0, text=t("proofread.spinner"))
                 
                 
@@ -169,13 +184,13 @@ with col:
                     except ValueError as e:
                         msg = str(e)
                         if "too large" in msg.lower():
-                            st.error(t("proofread.too_large"))
+                            page_state.report("error", t("proofread.too_large"))
                         else:
-                            st.error(t("proofread.error", error=msg))
+                            page_state.report("error", t("proofread.error", error=msg))
                         proofread_docx = None
                         proofread_changes = None
                     except Exception as e:
-                        st.error(t("proofread.error", error=str(e)))
+                        page_state.report("error", t("proofread.error", error=str(e)))
                         proofread_docx = None
                         proofread_changes = None
                 progress.empty()
@@ -188,7 +203,7 @@ with col:
                         "docx_name": f"{stem}_proofread.docx",
                         "changes_name": f"{stem}_changes.txt",
                     }
-                    st.rerun()
+                page_state.finish_job()
         else:
             st.success(t("proofread.complete"))
             if "Warnings" in proofread_result["changes_text"]:
@@ -203,6 +218,7 @@ with col:
                 mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 type="tertiary",
                 key="translate_proofread_download_docx",
+                on_click="ignore",
             )
             st.download_button(
                 label=t("proofread.download_changes", filename=proofread_result["changes_name"]),
@@ -211,4 +227,11 @@ with col:
                 mime="text/plain",
                 type="tertiary",
                 key="translate_proofread_download_changes",
+                on_click="ignore",
             )
+    
+    # Translation errors land under the translate button and proofreading errors
+    # under the proofread button: whichever section is last on the page.
+    page_state.show_job_messages()
+
+page_state.finish_job()
