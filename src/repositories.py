@@ -155,6 +155,27 @@ def _migrate(conn):
         cursor.execute("DROP TABLE glossary_lemmas")
         conn.commit()
 
+    # v4 -> v5: model_assignments held one model per task; it now holds a fast
+    # and a high-quality model plus which is the default. The old model fills
+    # both slots so existing assignments keep running the same model.
+    if "model_name" in _table_columns(conn, "model_assignments"):
+        cursor.executescript("""
+             CREATE TABLE model_assignments_new (
+                 task TEXT PRIMARY KEY,
+                 fast_model TEXT NOT NULL,
+                 high_model TEXT NOT NULL,
+                 default_mode TEXT NOT NULL DEFAULT 'fast' CHECK (default_mode IN ('fast', 'high')),
+                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             INSERT INTO
+                 model_assignments_new (task, fast_model, high_model, default_mode, updated_at)
+             SELECT task, model_name, model_name, 'fast', updated_at
+             FROM model_assignments;
+             DROP TABLE model_assignments;
+             ALTER TABLE model_assignments_new RENAME TO model_assignments;
+        """)
+        conn.commit()
+
 
 # ---- Prompts / Workflows (unchanged below) ----
 
@@ -419,16 +440,21 @@ class ModelAssignmentRepository:
     
     def get(self, task):
         row = self._conn.execute(
-            "SELECT model_name FROM model_assignments WHERE task = ?", (task,),
+            "SELECT fast_model, high_model, default_mode FROM model_assignments WHERE task = ?",
+            (task,),
         ).fetchone()
-        return row[0] if row else None
-    
-    def set(self, task, model_name):
+        if row is None:
+            return None
+        return {"fast_model": row[0], "high_model": row[1], "default_mode": row[2]}
+
+    def set(self, task, fast_model, high_model, default_mode="fast"):
         self._conn.execute(
-            "INSERT INTO model_assignments (task, model_name) VALUES (?, ?) "
+            "INSERT INTO model_assignments (task, fast_model, high_model, default_mode) "
+            "VALUES (?, ?, ?, ?) "
             "ON CONFLICT (task) DO UPDATE SET "
-            "model_name = excluded.model_name, updated_at = CURRENT_TIMESTAMP",
-            (task, model_name),
+            "fast_model = excluded.fast_model, high_model = excluded.high_model, "
+            "default_mode = excluded.default_mode, updated_at = CURRENT_TIMESTAMP",
+            (task, fast_model, high_model, default_mode),
         )
         self._conn.commit()
 

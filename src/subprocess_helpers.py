@@ -118,7 +118,7 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
         return out
 
 
-def run_summarize(target_source, prompt_name, target_filename="document.docx", progress_callback=None):
+def run_summarize(target_source, prompt_name, target_filename="document.docx", progress_callback=None, model_mode=None):
     with tempfile.TemporaryDirectory(prefix="summary_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / target_filename
@@ -133,6 +133,8 @@ def run_summarize(target_source, prompt_name, target_filename="document.docx", p
             "--prompt-name", prompt_name,
             "--summary-out", str(summary_out),
         ]
+        if model_mode is not None:
+            cmd.extend(["--model-mode", model_mode])
         
         err_path = tmp / "stderr.txt"
         with open(err_path, "w", encoding="utf-8") as errf:
@@ -152,7 +154,7 @@ def run_summarize(target_source, prompt_name, target_filename="document.docx", p
         return out_text
 
 
-def run_proofread(target_source, workflow_slug, source_source=None, target_filename="document.docx", max_iterations=3, progress_callback=None):
+def run_proofread(target_source, workflow_slug, source_source=None, target_filename="document.docx", max_iterations=3, progress_callback=None, model_mode=None):
     with tempfile.TemporaryDirectory(prefix="proofread_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / target_filename
@@ -177,6 +179,8 @@ def run_proofread(target_source, workflow_slug, source_source=None, target_filen
         ]
         if src_path is not None:
             cmd.extend(["--source", str(src_path)])
+        if model_mode is not None:
+            cmd.extend(["--model-mode", model_mode])
         
         err_path = tmp / "stderr.txt"
         with open(err_path, "w", encoding="utf-8") as errf:

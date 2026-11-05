@@ -2,16 +2,17 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.helpers import MODEL_MODES, task_assignment
 from src.i18n import t
 from src.page_state import PageState
-from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS
+from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS, prompt_task_for
 from src.repositories import WorkflowRepository
 from src.subprocess_helpers import run_proofread
 from src.utils import mb
 
 
-def _dedupe_key(workflow_slug, target, source):
-    parts = [workflow_slug, target.file_id]
+def _dedupe_key(workflow_slug, model_mode, target, source):
+    parts = [workflow_slug, model_mode, target.file_id]
     if source is not None:
         parts.append(source.file_id)
     return "|".join(parts)
@@ -58,6 +59,24 @@ with col:
             key="proofread_source_uploader",
         )
     
+    prompt_task = prompt_task_for(selected_workflow)
+    assignment = task_assignment(prompt_task, DEFAULT_DB_PATH)
+    
+    
+    def _mode_label(mode):
+        return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
+    
+    
+    model_mode = st.radio(
+        t("proofread.model_mode_label"),
+        options=MODEL_MODES,
+        index=MODEL_MODES.index(assignment["default_mode"]),
+        format_func=_mode_label,
+        horizontal=True,
+        help=t("proofread.model_mode_help"),
+        key=f"proofread_model_mode__{prompt_task}",
+    )
+    
     max_iterations = st.number_input(
         t("proofread.max_iterations_label"),
         min_value=1,
@@ -70,7 +89,7 @@ with col:
     page_state.init()
     
     if target is not None:
-        current_key = _dedupe_key(selected_slug, target, source)
+        current_key = _dedupe_key(selected_slug, model_mode, target, source)
         
         result = st.session_state.proofread_result
         if result is not None and result.get("dedupe_key") != current_key:
@@ -102,6 +121,7 @@ with col:
                         target_filename=target.name,
                         max_iterations=int(max_iterations),
                         progress_callback=_on_chunk,
+                        model_mode=model_mode,
                     )
                 except ValueError as e:
                     msg = str(e)

@@ -35,11 +35,14 @@ CREATE TABLE IF NOT EXISTS workflow_steps (
 
 CREATE INDEX IF NOT EXISTS idx_workflow_steps_workflow ON workflow_steps (workflow_id, order_index);
 
--- Which MODELS registry entry runs each model task (src/helpers.MODEL_TASKS).
--- A task with no row uses DEFAULT_MODEL.
+-- Which MODELS registry entries run each model task (src/helpers.MODEL_TASKS):
+-- a fast and a high-quality model, and which of the two is the default.
+-- A task with no row uses src/helpers.TASK_DEFAULTS.
 CREATE TABLE IF NOT EXISTS model_assignments (
     task TEXT PRIMARY KEY,
-    model_name TEXT NOT NULL,
+    fast_model TEXT NOT NULL,
+    high_model TEXT NOT NULL,
+    default_mode TEXT NOT NULL DEFAULT 'fast' CHECK (default_mode IN ('fast', 'high')),
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

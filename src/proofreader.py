@@ -934,17 +934,23 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     state["checklist_unresolved"] = unresolved
 
 
-def _step_models(model_name, workflow, db_path):
+def _step_models(model_name, workflow, db_path, model_mode=None):
     # An explicit model_name (CLI --model, case-bank runs) drives every step;
-    # otherwise each step uses its task's model from Settings > Models. Prompt
+    # otherwise each step uses its task's model from Settings > Models, in
+    # model_mode ("fast" or "high") or each task's default mode. Prompt
     # passes are split by whether the workflow compares against a source.
     if model_name is not None:
         return {"prompt": model_name, "lexical": model_name}
-    prompt_task = "proofread_translation" if workflow.requires_source else "proofread_target_only"
     return {
-        "prompt": task_model(prompt_task, db_path),
-        "lexical": task_model("lexical_checklist", db_path),
+        "prompt": task_model(prompt_task_for(workflow), db_path, model_mode),
+        "lexical": task_model("lexical_checklist", db_path, model_mode),
     }
+
+
+def prompt_task_for(workflow):
+    if workflow.requires_source:
+        return "proofread_translation"
+    return "proofread_target_only"
 
 
 STEP_HANDLERS = {
@@ -962,6 +968,7 @@ def proofread_bytes(
         db_path=None,
         citation_backup=None,
         model_name=None,
+        model_mode=None,
 ):
     """Proofread target_bytes through the named workflow.
 
@@ -1069,7 +1076,7 @@ def proofread_bytes(
         "source_bytes": source_bytes,
         "target_bytes": target_bytes,
         "table_cell_corrections": None,
-        "models": _step_models(model_name, workflow, db_path),
+        "models": _step_models(model_name, workflow, db_path, model_mode),
     }
 
     for step in steps:

@@ -10,7 +10,8 @@ def test_main_writes_summary_and_emits_progress(tmp_path, monkeypatch, capsys):
     
     captured = {}
     
-    def fake_summarize(target_bytes, prompt_name, db_path=None, progress_callback=None, model_name=None):
+    def fake_summarize(target_bytes, prompt_name, db_path=None, progress_callback=None, model_name=None,
+                       model_mode=None):
         captured["target_bytes"] = target_bytes
         captured["prompt_name"] = prompt_name
         progress_callback(1, 1)

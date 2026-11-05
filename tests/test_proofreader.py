@@ -728,7 +728,7 @@ class TestProofreadBytes:
     def test_without_model_name_uses_the_task_assignment(self, make_docx, monkeypatch, seeded_db):
         from src.repositories import ModelAssignmentRepository
         
-        ModelAssignmentRepository(seeded_db).set("proofread_target_only", "gpt-6.1-terra-low")
+        ModelAssignmentRepository(seeded_db).set("proofread_target_only", "gpt-6.1-terra-low", "gpt-6.1-sol-low")
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")
         monkeypatch.setattr(proofreader, "chat_with", fake)
         proofread_bytes(
@@ -737,18 +737,32 @@ class TestProofreadBytes:
         )
         assert {call["name"] for call in fake.calls} == {"gpt-6.1-terra-low"}
     
+    def test_model_mode_picks_each_task_model(self, seeded_db):
+        from src.repositories import ModelAssignmentRepository, WorkflowRepository
+        
+        assignments = ModelAssignmentRepository(seeded_db)
+        assignments.set("proofread_translation", "gpt-6.1-terra-low", "gpt-6.1-sol-medium")
+        assignments.set("lexical_checklist", "gpt-6-luna-low", "gpt-6.1-sol-low")
+        workflow = WorkflowRepository(seeded_db).get("translation")
+        assert proofreader._step_models(None, workflow, seeded_db) == {
+            "prompt": "gpt-6.1-terra-low", "lexical": "gpt-6-luna-low",
+        }
+        assert proofreader._step_models(None, workflow, seeded_db, "high") == {
+            "prompt": "gpt-6.1-sol-medium", "lexical": "gpt-6.1-sol-low",
+        }
+    
     def test_step_models_split_prompt_task_by_source_requirement(self, seeded_db):
         from src.repositories import ModelAssignmentRepository, WorkflowRepository
         
         assignments = ModelAssignmentRepository(seeded_db)
-        assignments.set("proofread_translation", "gpt-6.1-sol-medium")
-        assignments.set("lexical_checklist", "gpt-6-astra-medium")
+        assignments.set("proofread_translation", "gpt-6.1-terra-low", "gpt-6.1-sol-medium", "high")
+        assignments.set("lexical_checklist", "gpt-6-astra-medium", "gpt-6.1-sol-low")
         workflows = WorkflowRepository(seeded_db)
         assert proofreader._step_models(None, workflows.get("translation"), seeded_db) == {
             "prompt": "gpt-6.1-sol-medium", "lexical": "gpt-6-astra-medium",
         }
         assert proofreader._step_models(None, workflows.get("target_only"), seeded_db) == {
-            "prompt": "gpt-6-luna-low", "lexical": "gpt-6-astra-medium",
+            "prompt": "gpt-6.1-terra-low", "lexical": "gpt-6-astra-medium",
         }
         assert proofreader._step_models("gpt-6.1-sol-low", workflows.get("translation"), seeded_db) == {
             "prompt": "gpt-6.1-sol-low", "lexical": "gpt-6.1-sol-low",

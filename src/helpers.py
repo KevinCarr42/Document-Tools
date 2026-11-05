@@ -309,10 +309,10 @@ MODELS = {
     "gpt-6-astra-medium": {"model": _MAX, "tier": "MAX", "codex": True, "reasoning_effort": "medium"},
 }
 
-# Model used for any task without an assignment in Settings > Models; the CLIs
-# take --model to run one registry entry for every task instead. NO_LLM selects
-# the proofreader's no-LLM baseline (deterministic passes only) and is
-# deliberately not a registry entry.
+# Fallback for direct chat calls that name no model; tasks fall back to
+# TASK_DEFAULTS instead. The CLIs take --model to run one registry entry for
+# every task. NO_LLM selects the proofreader's no-LLM baseline (deterministic
+# passes only) and is deliberately not a registry entry.
 DEFAULT_MODEL = "gpt-6-luna-low"
 NO_LLM = "none"
 
@@ -326,12 +326,37 @@ MODEL_TASKS = (
     "summary",
 )
 
+# Each task has a fast and a high-quality model, one of which is its default.
+MODEL_MODES = ("fast", "high")
 
-def task_model(task, db_path):
-    assigned = ModelAssignmentRepository(str(db_path)).get(task)
-    if assigned in MODELS:
-        return assigned
-    return DEFAULT_MODEL
+# Used until a task is saved in Settings > Models. Picked by the model
+# evaluation (docs/eval_reports/07_final_report.md): Terra proofreads by
+# default with Sol (low) as the high-quality option; Astra summarizes by
+# default with Sol (low) as the lower-cost option.
+_PROOFREAD_DEFAULTS = {"fast_model": "gpt-6.1-terra-low", "high_model": "gpt-6.1-sol-low", "default_mode": "fast"}
+TASK_DEFAULTS = {
+    "proofread_translation": _PROOFREAD_DEFAULTS,
+    "proofread_target_only": _PROOFREAD_DEFAULTS,
+    "lexical_checklist": _PROOFREAD_DEFAULTS,
+    "summary": {"fast_model": "gpt-6.1-sol-low", "high_model": "gpt-6-astra-medium", "default_mode": "high"},
+}
+
+
+def task_assignment(task, db_path):
+    assignment = ModelAssignmentRepository(str(db_path)).get(task)
+    if assignment is None:
+        return dict(TASK_DEFAULTS[task])
+    return assignment
+
+
+def task_model(task, db_path, mode=None):
+    assignment = task_assignment(task, db_path)
+    if mode is None:
+        mode = assignment["default_mode"]
+    model_name = assignment[f"{mode}_model"]
+    if model_name in MODELS:
+        return model_name
+    return TASK_DEFAULTS[task][f"{mode}_model"]
 
 
 def chat_with(name, msg, system=None, max_output_tokens=None):

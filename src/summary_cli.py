@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.helpers import MODELS
+from src.helpers import MODEL_MODES, MODELS
 from src.summarizer import summarize_bytes
 from src.utils import configure_logging
 
@@ -16,6 +16,8 @@ def main():
     parser.add_argument("--db-path", default=None)
     parser.add_argument("--model", default=None, choices=list(MODELS),
                         help="MODELS registry key; omit to use the summary model from Settings > Models")
+    parser.add_argument("--model-mode", default=None, choices=MODEL_MODES,
+                        help="which of the summary's Settings > Models entries to use; omit for its default")
     args = parser.parse_args()
     
     target_bytes = Path(args.target).read_bytes()
@@ -29,6 +31,7 @@ def main():
         db_path=args.db_path,
         progress_callback=on_progress,
         model_name=args.model,
+        model_mode=args.model_mode,
     )
     
     Path(args.summary_out).write_text(summary_text, encoding="utf-8")

@@ -334,18 +334,45 @@ class TestChatWith:
         assert set(helpers.TIERS) <= tiers
         assert helpers.MODELS[helpers.DEFAULT_MODEL]["tier"] == "MINI"
     
+    def test_task_defaults_are_registry_entries(self):
+        for task in helpers.MODEL_TASKS:
+            defaults = helpers.TASK_DEFAULTS[task]
+            assert defaults["fast_model"] in helpers.MODELS
+            assert defaults["high_model"] in helpers.MODELS
+            assert defaults["default_mode"] in helpers.MODEL_MODES
+    
     def test_task_model_defaults_until_assigned(self, tmp_path):
         from src.repositories import ModelAssignmentRepository
         
         db_path = str(tmp_path / "models.db")
-        assert helpers.task_model("summary", db_path) == helpers.DEFAULT_MODEL
+        assert helpers.task_model("summary", db_path) == "gpt-6-astra-medium"
+        assert helpers.task_model("summary", db_path, mode="fast") == "gpt-6.1-sol-low"
         assignments = ModelAssignmentRepository(db_path)
-        assignments.set("summary", "gpt-6.1-terra-low")
-        assignments.set("summary", "gpt-6.1-sol-low")
+        assignments.set("summary", "gpt-6.1-terra-low", "gpt-6.1-sol-medium")
+        assignments.set("summary", "gpt-6.1-sol-low", "gpt-6-astra-medium", "high")
+        assert helpers.task_model("summary", db_path) == "gpt-6-astra-medium"
+        assert helpers.task_model("summary", db_path, mode="fast") == "gpt-6.1-sol-low"
+        # A stored model that has since left the registry falls back to the task default.
+        assignments.set("summary", "retired-model", "gpt-6-astra-medium", "fast")
         assert helpers.task_model("summary", db_path) == "gpt-6.1-sol-low"
-        # A stored model that has since left the registry falls back to the default.
-        assignments.set("summary", "retired-model")
-        assert helpers.task_model("summary", db_path) == helpers.DEFAULT_MODEL
+    
+    def test_single_model_assignments_migrate_to_both_modes(self, tmp_path):
+        import sqlite3
+        
+        from src.repositories import ModelAssignmentRepository
+        
+        db_path = str(tmp_path / "old.db")
+        conn = sqlite3.connect(db_path)
+        conn.execute(
+            "CREATE TABLE model_assignments (task TEXT PRIMARY KEY, model_name TEXT NOT NULL, "
+            "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+        )
+        conn.execute("INSERT INTO model_assignments (task, model_name) VALUES ('summary', 'gpt-6.1-terra-low')")
+        conn.commit()
+        conn.close()
+        assert ModelAssignmentRepository(db_path).get("summary") == {
+            "fast_model": "gpt-6.1-terra-low", "high_model": "gpt-6.1-terra-low", "default_mode": "fast",
+        }
     
     def test_unknown_name_raises_key_error(self):
         with pytest.raises(KeyError):

@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.helpers import MODELS, NO_LLM
+from src.helpers import MODEL_MODES, MODELS, NO_LLM
 from src.proofreader import proofread_bytes
 from src.utils import configure_logging
 
@@ -22,6 +22,8 @@ def main():
     parser.add_argument("--model", default=None, choices=[*MODELS, NO_LLM],
                         help=f"MODELS registry key for every step, or {NO_LLM!r} for the deterministic-only "
                              "baseline; omit to use the per-task models from Settings > Models")
+    parser.add_argument("--model-mode", default=None, choices=MODEL_MODES,
+                        help="which of each task's Settings > Models entries to use; omit for each task's default")
     args = parser.parse_args()
     
     target_bytes = Path(args.target).read_bytes()
@@ -44,6 +46,7 @@ def main():
         db_path=args.db_path,
         citation_backup=citation_backup,
         model_name=args.model,
+        model_mode=args.model_mode,
     )
     
     Path(args.docx_out).write_bytes(docx_bytes)

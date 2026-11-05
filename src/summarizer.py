@@ -54,10 +54,10 @@ def _build_refine_message(draft, section_text):
 
 
 def summarize_bytes(target_bytes, prompt_name, db_path=None, progress_callback=None,
-                    model_name=None):
+                    model_name=None, model_mode=None):
     db_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
     if model_name is None:
-        model_name = task_model("summary", db_path)
+        model_name = task_model("summary", db_path, model_mode)
     prompt_repo = PromptRepository(str(db_path))
     prompt = _resolve_prompt(prompt_repo, prompt_name)
     

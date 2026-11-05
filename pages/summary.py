@@ -2,6 +2,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.helpers import MODEL_MODES, task_assignment
 from src.i18n import t
 from src.page_state import PageState
 from src.repositories import PromptRepository
@@ -10,8 +11,8 @@ from src.subprocess_helpers import run_summarize
 from src.utils import mb
 
 
-def _dedupe_key(prompt_name, target):
-    return f"{prompt_name}|{target.file_id}"
+def _dedupe_key(prompt_name, model_mode, target):
+    return f"{prompt_name}|{model_mode}|{target.file_id}"
 
 
 _, col, _ = st.columns([1, 8, 1])
@@ -36,6 +37,23 @@ with col:
         key="summary_prompt_name",
     )
     
+    assignment = task_assignment("summary", DEFAULT_DB_PATH)
+    
+    
+    def _mode_label(mode):
+        return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
+    
+    
+    model_mode = st.radio(
+        t("summary.model_mode_label"),
+        options=MODEL_MODES,
+        index=MODEL_MODES.index(assignment["default_mode"]),
+        format_func=_mode_label,
+        horizontal=True,
+        help=t("summary.model_mode_help"),
+        key="summary_model_mode",
+    )
+    
     target = st.file_uploader(
         t("summary.uploader"),
         type=["docx"],
@@ -46,7 +64,7 @@ with col:
     page_state.init()
     
     if target is not None:
-        current_key = _dedupe_key(selected_name, target)
+        current_key = _dedupe_key(selected_name, model_mode, target)
         
         result = st.session_state.summary_result
         if result is not None and result.get("dedupe_key") != current_key:
@@ -70,6 +88,7 @@ with col:
                         prompt_name=selected_name,
                         target_filename=target.name,
                         progress_callback=_on_chunk,
+                        model_mode=model_mode,
                     )
                 except ValueError as e:
                     msg = str(e)

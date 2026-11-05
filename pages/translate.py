@@ -4,12 +4,14 @@ import streamlit as st
 from azure.core.exceptions import HttpResponseError
 
 from src.helpers import (
+    MODEL_MODES,
     SYNC_DOCUMENT_TRANSLATION_MAX_BYTES,
+    task_assignment,
     translate_document_bytes,
 )
 from src.i18n import t
 from src.page_state import PageState
-from src.proofreader import DEFAULT_MAX_ITERATIONS
+from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
 
@@ -121,6 +123,22 @@ with col:
         proofread_result = st.session_state.translate_proofread_result
         if proofread_result is None:
             st.markdown(f"**{t('translate.proofread_prompt')}**")
+            assignment = task_assignment("proofread_translation", DEFAULT_DB_PATH)
+            
+            
+            def _mode_label(mode):
+                return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
+            
+            
+            proofread_mode = st.radio(
+                t("proofread.model_mode_label"),
+                options=MODEL_MODES,
+                index=MODEL_MODES.index(assignment["default_mode"]),
+                format_func=_mode_label,
+                horizontal=True,
+                help=t("proofread.model_mode_help"),
+                key="translate_proofread_model_mode",
+            )
             proofread_iterations = st.number_input(
                 t("proofread.max_iterations_label"),
                 min_value=1,
@@ -146,6 +164,7 @@ with col:
                             target_filename=st.session_state.translated_name,
                             max_iterations=int(proofread_iterations),
                             progress_callback=_on_chunk,
+                            model_mode=proofread_mode,
                         )
                     except ValueError as e:
                         msg = str(e)

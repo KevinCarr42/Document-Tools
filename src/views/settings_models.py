@@ -1,6 +1,6 @@
 import streamlit as st
 
-from src.helpers import MODEL_TASKS, MODELS, task_model
+from src.helpers import MODEL_MODES, MODEL_TASKS, MODELS, task_assignment
 from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import ModelAssignmentRepository
@@ -40,19 +40,36 @@ def render():
     with st.form("model_assignments_form", border=False):
         selections = {}
         for task in MODEL_TASKS:
-            current = task_model(task, DB_PATH)
+            current = task_assignment(task, DB_PATH)
             st.markdown(f"##### {t(f'settings.models.task.{task}')}")
             st.caption(t(f"settings.models.task.{task}.help"))
-            selections[task] = st.selectbox(
-                t("settings.models.model"),
-                options=model_names,
-                index=model_names.index(current),
-                format_func=_model_label,
-                key=f"model_assignment__{task}",
+            selection = {}
+            model_columns = st.columns(len(MODEL_MODES))
+            for mode, column in zip(MODEL_MODES, model_columns):
+                current_model = current[f"{mode}_model"]
+                index = model_names.index(current_model) if current_model in model_names else 0
+                with column:
+                    selection[f"{mode}_model"] = st.selectbox(
+                        t(f"settings.models.{mode}_model"),
+                        options=model_names,
+                        index=index,
+                        format_func=_model_label,
+                        key=f"model_assignment__{task}__{mode}",
+                    )
+            selection["default_mode"] = st.radio(
+                t("settings.models.default"),
+                options=MODEL_MODES,
+                index=MODEL_MODES.index(current["default_mode"]),
+                format_func=lambda mode: t(f"settings.models.mode.{mode}"),
+                horizontal=True,
+                key=f"model_assignment__{task}__default",
             )
+            selections[task] = selection
             st.space(size="small")
         
         if st.form_submit_button(t("settings.models.save"), type="primary"):
-            for task, model_name in selections.items():
-                assignment_repo.set(task, model_name)
+            for task, selection in selections.items():
+                assignment_repo.set(
+                    task, selection["fast_model"], selection["high_model"], selection["default_mode"],
+                )
             st.success(t("settings.models.saved"))
