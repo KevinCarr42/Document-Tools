@@ -55,4 +55,4 @@ An AI translation reviewer then checked a sample of each finalist's changes (2,2
 
 ## Decision
 
-The plan's rule picks the cheaper finalist unless it fails a limit, so it picks **Terra**. Sol (low) is ahead on every quality measure, and at about \$1.50 per long document the extra cost is small. The final report (Step 8) will present both options.
+The plan's rule picks the cheaper finalist unless it fails a limit, so it picks **Terra**. Sol (low) is ahead on every quality measure, and at about \$1.50 per long document the extra cost is small. The final report (Step 7) therefore recommends Terra as the default, with Sol (low) as an optional higher-quality setting.

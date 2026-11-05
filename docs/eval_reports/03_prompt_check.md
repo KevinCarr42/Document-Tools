@@ -30,7 +30,7 @@ All 15 practice cases were run once under every setting: 90 runs and 197 model c
 
 The practice run also showed two ways the scoring was unfair to every model. Both were fixed before any real test results were collected.
 
-1. **The answer key was too strict.** On one case, four of the five models correctly restored a missing word (*initialement*, "initially"), but put it in a different, equally correct position from the answer key. They were scored as failing. The scoring now flags these near misses for a translator to judge, and Step 4 made it more forgiving still.
-2. **"Clean" text is not perfectly clean.** Every model edited the same two of the three supposedly clean paragraphs, mostly with real improvements to the published Translation Bureau text. Counting any change to clean text as a false alarm would have penalized good corrections. A false alarm now means a change that a translator rates as unnecessary or harmful.
+1. **The answer key was too strict.** On one case, four of the five models correctly restored a missing word (*initialement*, "initially"), but put it in a different, equally correct position from the answer key. They were scored as failing. The scoring now flags these near misses for review, and Step 4 made it more forgiving still.
+2. **"Clean" text is not perfectly clean.** Every model edited the same two of the three supposedly clean paragraphs, mostly with real improvements to the published Translation Bureau text. Counting any change to clean text as a false alarm would have penalized good corrections. A false alarm now means a change that the reviewer rates as unnecessary or harmful.
 
 The second change redefines one of the pass criteria set in Step 1. It was made and recorded before any test-case results existed, and the threshold itself is unchanged.

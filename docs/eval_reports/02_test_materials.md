@@ -45,7 +45,7 @@ Three Science Advisory Reports were chosen for the whole-document check. Science
 | Doc 2 | West Coast Vancouver Island Chinook salmon | English to French | 33 pages |
 | Doc 3 | Whelk, Quebec coastal waters, 2024 | French to English | 12 pages |
 
-Each was translated once by Azure Translator, and every model will proofread that same translation. An inventory of every number, unit, Latin name, citation, and link in each document lets the test check automatically that no model changes or drops any of them.
+Each was translated once by Azure Translator, and both finalists proofread that same translation. An inventory of every number, unit, Latin name, citation, and link in each document lets the test check automatically that no model changes or drops any of them.
 
 ## Found along the way
 

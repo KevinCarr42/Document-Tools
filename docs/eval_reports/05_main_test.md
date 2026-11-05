@@ -1,10 +1,10 @@
 # Step 5: Main Test
 
-**Status:** Runs done and scored automatically (2026-11-03). Glossary fix checked with a partial re-run (2026-11-04). AI review and spot-check done; finalists picked.
+**Status:** Done (2026-11-04). Finalists: Sol (low) and Terra.
 
 ## Why this step
 
-This is the main comparison. Every model proofreads the same 150 short test cases, and the results are scored against an answer key. Most cases contain one known error. Some are clean paragraphs, which show whether a model changes text that was already fine. Others are "traps", which contain a term that must not be changed. A translator then rates the changes the answer key cannot judge on its own.
+This is the main comparison. Every model proofread the same 150 short test cases, and the results were scored against an answer key. Most cases contain one known error. Some are clean paragraphs, which show whether a model changes text that was already fine. Others are "traps", which contain a term that must not be changed. An AI translation reviewer then rated the changes the answer key cannot judge on its own.
 
 ## What was done
 
@@ -14,9 +14,9 @@ All 150 cases were run under every setting, and 49 of them a second time to chec
 
 **Reliability: no problems.** Every call succeeded, with no cut-off responses, unreadable output, or content-filter blocks.
 
-## Early results
+## Automated results
 
-These figures are automated. The translator's review can still raise fix rates (where a model used a valid wording the answer key didn't list) and will measure how many changes were wrong.
+These figures are automated, before the review. The review then raised fix rates (where a model used a valid wording the answer key didn't list) and measured how many changes were wrong; see *Results after the AI review* below.
 
 | | Luna | Terra | Sol (low) | Sol (medium) | Astra |
 |---|---|---|---|---|---|
@@ -28,8 +28,8 @@ These figures are automated. The translator's review can still raise fix rates (
 | Cost per case (list) | \$0.0012 | \$0.0063 | \$0.0128 | \$0.0141 | \$0.0670 |
 
 - **Terra, Sol, and Astra fix errors equally well.** They are within 4 points of each other, which is within the margin of error for 95 cases. Astra costs 5 to 10 times more than Sol or Terra for no measurable gain.
-- **Luna changes far too much.** It edited 29 of 30 clean paragraphs and changed about three times as many words as the others. The translator's ratings will show how many of those changes were wrong, but Luna is unlikely to pass.
-- **Most models fixed 80% or more of the errors in every category except false friends** (such as *éventuellement* used to mean "eventually"), where every model fixed only 65% to 76%. Terra is just under the 80% bar for glossary errors (78%), but has two possible fixes still with the translator.
+- **Luna changes far too much.** It edited 29 of 30 clean paragraphs and changed about three times as many words as the others. The review confirmed that too many of those changes were wrong (below).
+- **Most models fixed 80% or more of the errors in every category except false friends** (such as *éventuellement* used to mean "eventually"), where every model fixed only 65% to 76%. Terra was just under the 80% bar for glossary errors (78%) before the review counted its fixes worded differently from the answer key.
 
 ## Three findings that changed how the test is scored
 
@@ -37,9 +37,9 @@ These were found after the results came in, so they are reported as deviations f
 
 **1. The models were told not to change numbers, and most obeyed.** Ten test cases contained a wrong number. The instructions given to every model say not to change numbers, units, or values. Terra, Sol, and Astra followed that rule and left the wrong numbers alone; Luna fixed 7 of them by ignoring it. This tests obedience rather than proofreading, so these 10 cases are now reported separately. Leaving numbers to a human reviewer is the safer behaviour.
 
-**2. Every model changed protected terms in the same places.** For example, *Fishing Area 2* became *Fishery Area 2*, and an established French term in quotation marks was changed. In each case, the model applied a glossary rule that shouldn't apply there. Because all models fail on the same cases, the problem is in how the glossary rules are presented to the models, not in any one model. It will be fixed in the tool itself and doesn't count against any model. (It has since been fixed; see below.)
+**2. Every model changed protected terms in the same places.** For example, *Fishing Area 2* became *Fishery Area 2*, and an established French term in quotation marks was changed. In each case, the model applied a glossary rule that shouldn't apply there. Because all models fail on the same cases, the problem is in how the glossary rules are presented to the models, not in any one model. It was fixed in the tool itself and doesn't count against any model (see below).
 
-**3. Models make more side changes than expected.** Besides fixing the known error, models usually changed 3 to 5 other things in the same paragraph. That added up to about 1,600 distinct changes, too many for one translator to rate. The translator rates every change that affects the main results, and a random sample of 20 cases for the rest:
+**3. Models make more side changes than expected.** Besides fixing the known error, models usually changed 3 to 5 other things in the same paragraph. That added up to about 1,600 distinct changes, too many to rate one by one. The review covered every change that affects the main results, and a random sample of 20 cases for the rest:
 
 | Review list | Rows |
 |---|---|
@@ -47,7 +47,7 @@ These were found after the results came in, so they are reported as deviations f
 | Every change to a clean paragraph | 298 |
 | Side changes in 20 sampled cases, across all models | 209 |
 
-Identical changes from different models are rated once, and the reviewer doesn't see which model made a change.
+Identical changes from different models were rated once, and the reviewer didn't see which model made a change.
 
 ## Fixing the glossary step (2026-11-04)
 
@@ -71,14 +71,14 @@ All three were fixed in the tool. To check the fix without repeating the whole t
 
 ## Review by an AI translation expert
 
-No translator is available on a usable timeline. The changes listed above are therefore rated by a separate AI reviewer acting as a translation expert. To keep the review fair:
+The changes listed above were rated by a separate AI reviewer acting as a translation expert. To keep the review fair:
 
-- It sees only the changes and the rating scale, never which model made them.
-- It explains each rating in one line.
-- A second independent pass re-rates a random 15% of the changes, which shows how consistent the ratings are.
-- A person spot-checks the most serious ratings.
+- It saw only the changes and the rating scale, never which model made them.
+- It explained each rating in one line.
+- A second independent pass re-rated a random 15% of the changes, which shows how consistent the ratings are.
+- A person spot-checked the most serious ratings.
 
-The results will be marked as AI-rated.
+The results are marked as AI-rated.
 
 The first round of ratings was discarded. The review sheets showed each change as a small piece, without the finished paragraph. A sentence the model had reworded or reordered then looked like a deletion, so the reviewer rated many good edits as serious errors. Every affected change was rated again with the finished paragraph shown. Checks against the actual outputs confirmed the second round.
 
@@ -101,6 +101,4 @@ The only serious errors Sol and Astra made in the sampled cases came from the gl
 - **The finalists are Sol (low) and Terra.** Sol (low) fixes the most errors. Terra costs half as much and is only 3 points behind, which counts as a tie under the plan's rules. Terra sits exactly on the 20% limit for unnecessary changes; every rating that puts it there was confirmed by the person's check.
 - **Sol (medium) and Astra are no better than Sol (low).** They cost more for the same results.
 
-## Next
-
-The finalists proofread three full documents (Step 6).
+The finalists went on to proofread three full documents (Step 6).

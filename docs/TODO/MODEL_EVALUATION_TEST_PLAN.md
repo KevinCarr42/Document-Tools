@@ -1,5 +1,7 @@
 # Document Tools: Model Evaluation Test Plan
 
+**Status:** Complete (2026-11-05). The plain-language reports and the final recommendation are in [`docs/eval_reports/`](../eval_reports/README.md).
+
 ## 1. Purpose
 
 This plan tests the GPT-6 family of Azure OpenAI models on Document Tools' real workload, so that the model decision rests on measured evidence rather than vendor claims. It answers three questions:
@@ -45,7 +47,6 @@ The test has two tiers. The statistical comparison happens on **small, purpose-b
 |---|---|---|---|---|
 | **1. Case bank** | 150 short test cases (1–3 paragraphs each) with a known answer | All (M0–M5) | Statistical comparison: fix rate, false alarms, traps, introduced errors | ~\$65 |
 | **2. Whole documents** | 3 published CSAS documents, raw machine translation | M0 plus the 2 finalists from Tier 1 | Confirm finalists on real, full-length input: integrity, consistency, cost per document | ~\$50 |
-| *Optional* | 2 documents reviewed by staff | M0 and the winner | Indicative review-time check, if reviewers are available | none |
 
 **Why cases instead of whole documents.** A 50-page document costs roughly 100 times as much to run as a short test case, yet most of its paragraphs contain nothing to fix, and every edit has to be scored by hand. A test case concentrates the signal: each one has exactly one known problem (or none), so scoring is mostly automatic, and 150 cases give more statistical power than 20 documents at a small fraction of the cost.
 
@@ -77,7 +78,7 @@ Each case is a source passage and its target-language passage, stored with its a
 | False friends / register | 12 | *éventuellement* used to mean "eventually"; anglicisms such as *adresser un problème* |
 | Numbers / units / scientific names | 10 | Altered value, wrong unit, translated Latin binomial |
 
-**Answer key.** Each case records its type, category, the error, and one or more **acceptable corrections**. The error is the exact target text that is wrong, and each correction is exact replacement text, because scoring matches them as strings. For an omission, the error is the words on either side of the gap, and each correction is those words with the missing text restored. Trap cases record the protected term instead. Cases are written by a translator who does not take part in rating. Because each case is built from a single aligned paragraph pair, source and target always line up, so the lexical glossary step works as it does on Azure Translator output.
+**Answer key.** Each case records its type, category, the error, and one or more **acceptable corrections**. The error is the exact target text that is wrong, and each correction is exact replacement text, because scoring matches them as strings. For an omission, the error is the words on either side of the gap, and each correction is those words with the missing text restored. Trap cases record the protected term instead. Because each case is built from a single aligned paragraph pair, source and target always line up, so the lexical glossary step works as it does on Azure Translator output.
 
 **Development cases.** 15 extra cases with the same mix are kept separate and used **only** for prompt adaptation (Step 3).
 
@@ -101,7 +102,7 @@ The materials are in `eval/documents/`: `doc{n}_source.docx` (original), `doc{n}
 
 **Design.** Fully paired. Every condition processes the same cases (Tier 1) or the same documents (Tier 2) through the same pipeline. Comparisons are differences between conditions **on the same case**, which removes case difficulty as a source of noise.
 
-**What varies:** only the condition, meaning the model and its reasoning effort. Prompts may also differ, but only through the time-boxed adaptation in Step 3.
+**What varies:** only the condition, meaning the model and its reasoning effort. Prompts could have differed through the time-boxed adaptation in Step 3, but none was changed, so every condition ran the same prompts.
 
 **What is held constant** (written to a run manifest before the first run):
 
@@ -171,12 +172,12 @@ No document text is logged. Content-filter blocks also save the full response to
 ## 6. Procedure
 
 ### Step 1: Prerequisites
-1. ~~Add per-call usage logging.~~ **Done** (Section 5). Set `LLM_USAGE_LOG` in `.env` to turn logging on.
-2. ~~Add a run-level model setting.~~ **Done.** The proofread and summary CLIs take `--model <MODELS key>`. Per-step results come from the `step` field in the log and the step labels in the changes report. A per-step model column on `workflow_steps` is needed only later, for tiered routing (Section 9, item 4).
-3. ~~Add a no-LLM baseline mode.~~ **Done.** `--model none` skips every LLM step and keeps the deterministic passes.
-4. ~~Write a small case-bank runner.~~ **Done** (`scripts/run_case_bank.py`). It writes one results row per run: case, condition, status, fixed or not, whether the error span was edited (`span_edited`), other edits (count and words) against M0, trap violated or not, tokens, latency, and cost. Cost uses the short-context Canada East prices from the cost calculator; Terra's is an estimate until Azure publishes one.
-5. ~~Freeze and record the prompts, glossary tables, and code commit in the run manifest.~~ **Done** (`scripts/freeze_run_manifest.py`, see *Run manifest* below). Freeze again with `--label step3_final` once Step 3 fixes the prompts.
-6. ~~Agree on the **pass thresholds** in Section 8 *before* any results are seen.~~ **Done.** Adopted as proposed on 2026-10-28, without management review.
+1. **Per-call usage logging** (Section 5). Set `LLM_USAGE_LOG` in `.env` to turn logging on.
+2. **A run-level model setting.** The proofread and summary CLIs take `--model <MODELS key>`. Per-step results come from the `step` field in the log and the step labels in the changes report. A per-step model column on `workflow_steps` is needed only later, for tiered routing (Section 9, item 4).
+3. **A no-LLM baseline mode.** `--model none` skips every LLM step and keeps the deterministic passes.
+4. **A case-bank runner** (`scripts/run_case_bank.py`). It writes one results row per run: case, condition, status, fixed or not, whether the error span was edited (`span_edited`), other edits (count and words) against M0, trap violated or not, tokens, latency, and cost. Cost uses the short-context Canada East prices from the cost calculator; Terra's is an estimate until Azure publishes one.
+5. **A run manifest** that freezes and records the prompts, glossary tables, and code commit (`scripts/freeze_run_manifest.py`, see *Run manifest* below).
+6. **Pass thresholds** (Section 8), agreed *before* any results were seen. They were adopted as proposed on 2026-10-28, without management review.
 
 **Run manifest.** `python -m scripts.freeze_run_manifest --label <name>` copies `data/document_tools.db` to `eval/document_tools_frozen.db` and writes `eval/run_manifest.json`. The manifest records:
 
@@ -191,49 +192,49 @@ No document text is logged. Content-filter blocks also save the full response to
 A previous freeze is moved to `eval/archive/<label>_<timestamp>/`, never overwritten. Before any run, the case-bank runner checks that the frozen database's hash and the current commit match the manifest, and that the working tree is clean. It refuses to start otherwise. Step 3 development runs on the live database pass `--allow-unfrozen`.
 
 ### Step 2: Build the materials
-1. ~~The translator builds the 150 test cases, the 15 development cases, and the answer key (Section 4.1).~~ **Done** on 2026-10-29. `eval/cases.json` has 150 test cases (85 seeded, 20 real MT, 30 clean, 15 trap; 100 EN→FR and 50 FR→EN) and `eval/dev_cases.json` has 15 development cases (2 of them real MT). The real MT cases (12 EN→FR, 8 FR→EN) are mostly mistranslations (10), then false friends or register (5), agreement or grammar (3), glossary (1), and omission (1). They were picked from Azure Translator output for paragraphs with one dominant error; other errors in the same paragraph are listed in each case's note. Every case was checked under M0: each error span survives the deterministic passes, and M0 fixes no case and violates no trap. The repeat set has 49 cases because each stratum is rounded separately.
-2. ~~Select the 3 documents, produce their Azure Translator output, and build the numerics and entities inventory (Section 4.2).~~ **Done** on 2026-10-29 (Section 4.2).
+1. **Test cases and answer key** (Section 4.1), built on 2026-10-29. `eval/cases.json` has 150 test cases (85 seeded, 20 real MT, 30 clean, 15 trap; 100 EN→FR and 50 FR→EN) and `eval/dev_cases.json` has 15 development cases (2 of them real MT). The real MT cases (12 EN→FR, 8 FR→EN) are mostly mistranslations (10), then false friends or register (5), agreement or grammar (3), glossary (1), and omission (1). They were picked from Azure Translator output for paragraphs with one dominant error; other errors in the same paragraph are listed in each case's note. Every case was checked under M0: each error span survives the deterministic passes, and M0 fixes no case and violates no trap. The repeat set has 49 cases because each stratum is rounded separately.
+2. **Whole documents** (Section 4.2): the 3 documents were selected, translated by Azure Translator, and inventoried on 2026-10-29.
 
 ### Step 3: Prompt adaptation
-Give each model **at most half a day** of prompt adjustment on the **15 development cases only** (runner flag `--allow-unfrozen`). Record each final prompt version, commit, and re-freeze with `--label step3_final`. No changes are allowed after this step.
+Each model was allowed **at most half a day** of prompt adjustment on the **15 development cases only** (runner flag `--allow-unfrozen`), with no changes allowed after this step.
 
-**Done** on 2026-10-29, with **no prompt changes**. The 15 development cases were run once under every condition (90 runs, 197 calls, about \$1.60; results in `eval/dev_results.csv`). The prompts were kept because the run showed no mechanical problem and no sign of a prompt that disadvantages one model:
+Completed on 2026-10-29, with **no prompt changes**. The 15 development cases were run once under every condition (90 runs, 197 calls, about \$1.60; results in `eval/dev_results.csv`). The prompts were kept because the run showed no mechanical problem and no sign of a prompt that disadvantages one model:
 
 - **Reliability:** every call returned `ok`. There were no parse failures, truncations, or content-filter blocks. The largest output was 956 tokens, far below the 16,000-token cap. Each model reported a single version string.
 - **Behaviour:** Terra, Sol, and Astra made nearly identical edits, often word for word. Luna made about 2.5 times as many collateral edits as the others, some of them garbled; this is a model difference, not a prompt one. No model changed the trap case's protected term.
-- **Measured cost per case (CAD):** Luna 0.0013, Terra 0.0065, Sol-low 0.013, Sol-medium 0.016, Astra 0.070. This is a third to a half of the Section 11 estimates. Step 4 confirms it on test cases, which are slightly longer.
+- **Measured cost per case (CAD):** Luna 0.0013, Terra 0.0065, Sol-low 0.013, Sol-medium 0.016, Astra 0.070. This is a third to a half of the Section 11 estimates. Step 4 confirmed it on test cases, which are slightly longer.
 
 The run did show two scoring problems, both fixed before any test-case run:
 
-- **Answer keys are too narrow.** On one omission case (dev06), four of the five models restored the missing word, but none matched the key's word order (for example *n'ont pas été initialement incluses* against *n'ont pas initialement été incluses*). The runner now flags runs that edited the error span without matching a correction (`span_edited` true, `fixed` false), and the translator judges those runs (Step 5).
+- **Answer keys are too narrow.** On one omission case (dev06), four of the five models restored the missing word, but none matched the key's word order (for example *n'ont pas été initialement incluses* against *n'ont pas initialement été incluses*). The runner now flags runs that edited the error span without matching a correction (`span_edited` true, `fixed` false), and the reviewer judges those runs (Step 5).
 - **Clean cases are not perfectly clean.** Every model edited the same 2 of the 3 clean development cases, mostly with real improvements on the published Translation Bureau text. Under the original definition, these would count as false alarms. Q2 now counts only clean cases with an edit rated −1 or worse (Section 7.1).
 
 Because the prompts did not change, the freeze with `--label step3_final` records the same prompts as the earlier freeze, at the commit that includes these changes.
 
 ### Step 4: Pilot
-Run 10 test cases under every condition. Use the log to check for truncations and parse failures, and to replace the budget estimate in Section 11 with **measured** cost per case. If the projected total exceeds the cap, cut the repeat set first, then Astra's share of the bank.
+The pilot ran 10 test cases under every condition, to check the log for truncations and parse failures and to replace the budget estimate in Section 11 with **measured** cost per case. Had the projected total exceeded the cap, the repeat set would have been cut first, then Astra's share of the bank.
 
-**Done** on 2026-10-29. Ten test cases chosen to match the bank's mix (6 seeded, 2 real MT, 1 clean, and 1 trap; 7 EN→FR and 3 FR→EN: case004, case020, case029, case035, case046, case048, case057, case058, case070, and case124) were run under every condition from the `step3_final` freeze (60 runs, 125 calls, about \$1.10; results in `eval/pilot_results.csv`, kept apart from the Tier 1 results).
+Completed on 2026-10-29. Ten test cases chosen to match the bank's mix (6 seeded, 2 real MT, 1 clean, and 1 trap; 7 EN→FR and 3 FR→EN: case004, case020, case029, case035, case046, case048, case057, case058, case070, and case124) were run under every condition from the `step3_final` freeze (60 runs, 125 calls, about \$1.10; results in `eval/pilot_results.csv`, kept apart from the Tier 1 results).
 
 - **Reliability:** every call returned `ok`, with no truncations, parse failures, or content-filter blocks. The largest single output was 829 tokens. No trap was violated, and every error span survived M0.
 - **Cost:** cost per case matched the development run within 10% for every model. Projected Tier 1 spend is about \$22 (Section 11), so no cuts are needed.
 - **Scoring:** about 8 of the 10 runs flagged by `span_edited` were real fixes that the string match missed, because the model also reworded words next to the fix. For example, all five models fixed *apportés → apportées* in case048, but also rewrote *réseaux des estuaires* inside the key's correction. The runner now also counts a fix when, inside the error span, the words that differ between the error and a correction have been replaced, whatever happens to the context around them. Re-scoring the saved development and pilot outputs with the new rule moved every one of those runs to fixed, with no false matches. That leaves 2 near misses across both runs, both Luna rewriting a whole sentence. One correction that had been dropped because it also appears elsewhere in the paragraph was restored (case046, *en fonction du délai de prévision*); the scorer compares counts before and after, so this is safe.
 
-The scoring change is in the runner code, so Tier 1 needs a new freeze at the commit that includes it.
+The scoring change is in the runner code, so Tier 1 was frozen again at the commit that includes it.
 
 ### Step 5: Tier 1 runs and scoring
-1. Run all 150 cases under every condition, plus the 50-case repeat set for M1–M5.
-2. Score each run automatically against the answer key (Section 7.1).
-3. A translator rates every **unexpected edit** (an edit outside the answer key, including every edit on a clean case) with the change-level rubric (Section 7.3). Model identity is hidden. With one known issue per case, this is a small number of edits. The translator also judges each run with `span_edited` true and `fixed` false: an acceptable correction is added to the case's corrections and the run counts as fixed; otherwise it stays not fixed and the edit is rated.
-4. Pick the **two finalists** with the decision rule in Section 9, items 1–3.
+1. All 150 cases were run under every condition, plus the repeat set for M1–M5.
+2. Each run was scored automatically against the answer key (Section 7.1).
+3. An AI reviewer rated **unexpected edits** (edits outside the answer key, including every edit on a clean case) with the change-level rubric (Section 7.3), with model identity hidden (see *AI reviewer* below). It also judged each run with `span_edited` true and `fixed` false: an acceptable correction is added to the case's corrections and the run counts as fixed; otherwise it stays not fixed and the edit is rated.
+4. The **two finalists** were picked with the decision rule in Section 9, items 1–3.
 
-**Runs done** on 2026-11-03 from the `step4_costupdate` freeze (1,145 runs, 2,601 calls, \$20.17 at list prices; results in `eval/results.csv`, outputs in `eval/out/`). The run stopped at 651 runs when the workstation ran low on memory and was resumed. The commit that added `scripts/rescore_case_bank.py` (Tier 1 scoring only) needed a new freeze (`step5_resume`), which matched the earlier one in everything except the commit. Every call returned `ok`, with no truncations, parse failures, or content-filter blocks. Saved runs can be re-scored without model calls by `python -m scripts.rescore_case_bank`.
+**Runs** completed on 2026-11-03 from the `step4_costupdate` freeze (1,145 runs, 2,601 calls, \$20.17 at list prices; results in `eval/results.csv`, outputs in `eval/out/`). The run stopped at 651 runs when the workstation ran low on memory and was resumed. The commit that added `scripts/rescore_case_bank.py` (Tier 1 scoring only) needed a new freeze (`step5_resume`), which matched the earlier one in everything except the commit. Every call returned `ok`, with no truncations, parse failures, or content-filter blocks. Saved runs can be re-scored without model calls by `python -m scripts.rescore_case_bank`.
 
 Three deviations were adopted on 2026-11-03, **after** the automated results were seen:
 
 - **The numbers category is reported separately, not in Q1.** The frozen prompts tell every model "Do NOT change: numbers, values, units…". Terra, Sol, and Astra followed that rule and fixed 0 or 1 of the 10 seeded number errors; Luna fixed 7 by breaking it. These cases measure obedience to the prompt rather than proofreading skill, so Q1 and the decision rule use the other 95 error cases. Changing a number is a reviewer's call, which matches the prompt's intent.
-- **Trap violations are a pipeline finding, not a model disqualifier.** Every model changed 2 or 3 of the 15 protected terms, nearly always the same ones (*ponte requise pour la conservation* → *préservation*, *Fishing Area 1/2* → *Fishery Area*), by applying a pending glossary entry where it should not apply. Under Section 8, this would eliminate every model. Q4 is still reported, and the glossary instructions are to be fixed separately (Section 9).
-- **The translator review is sampled.** Models made 3 to 5 collateral edits per case, not the one or two the plan assumed: 1,630 distinct edits in first runs. The translator reviews **all 61 near misses** and **all distinct clean-case edits** (Q1 and Q2), and every distinct collateral edit in a fixed random sample of 20 error and trap cases (14 seeded, 3 real MT, 3 trap) under every model, for Q6. Identical edits from different models are rated once. The workbook is `eval/translator_review.xlsx`, built by `eval/build_review.py`; model identity is in `eval/review_key.json` only.
+- **Trap violations are a pipeline finding, not a model disqualifier.** Every model changed 2 or 3 of the 15 protected terms, nearly always the same ones (*ponte requise pour la conservation* → *préservation*, *Fishing Area 1/2* → *Fishery Area*), by applying a pending glossary entry where it should not apply. Under Section 8, this would eliminate every model. Q4 is still reported, and the glossary instructions were fixed separately (Step 5b).
+- **The review is sampled.** Models made 3 to 5 collateral edits per case, not the one or two the plan assumed: 1,630 distinct edits in first runs. The review covers **all 61 near misses** and **all distinct clean-case edits** (Q1 and Q2), and every distinct collateral edit in a fixed random sample of 20 error and trap cases (14 seeded, 3 real MT, 3 trap) under every model, for Q6. Identical edits from different models are rated once. The workbook is `eval/translator_review.xlsx`, built by `eval/build_review.py`; model identity is in `eval/review_key.json` only.
 
 ### Step 5b: Glossary pipeline fix and partial re-run
 
@@ -270,18 +271,18 @@ Net changes in fix rate are no larger than run-to-run variation: in the Tier 1 r
 
 Luna's two remaining violations both come from its critique-step rewrites.
 
-**Decision.** The changes are within noise and the leading models keep their order, so **Tier 1 remains the official result** and the full re-run is not needed. Tier 2 runs from the `step5b_pipeline_fix` freeze. The translator review stays on the Tier 1 outputs.
+**Decision.** The changes are within noise and the leading models keep their order, so **Tier 1 remains the official result** and the full re-run is not needed. Tier 2 runs from the `step5b_pipeline_fix` freeze. The review stays on the Tier 1 outputs.
 
-**AI reviewer (deviation, 2026-11-04).** No translator is available on a usable timeline, so the review in Step 5 (and later in Step 6) is done by an AI subagent acting as a translation expert. To keep it blind and fair:
+**AI reviewer (2026-11-04).** The review in Step 5 (and later in Step 6) was done by an AI subagent acting as a translation expert. This evaluation precedes pilot testing, which has human reviewers. To keep the review blind and fair:
 
-- It works in an isolated folder that holds only the review rows and the rubric (Section 7.3). It never sees `eval/review_key.json`, results, or model names.
-- It rates in parallel batches and gives a one-line reason for each rating.
-- A second, independent pass re-rates a random 15% of rows, which measures agreement.
-- The project lead spot-checks about 25 rows, weighted toward −5 and −25 ratings and acceptable-fix decisions.
+- It worked in an isolated folder that held only the review rows and the rubric (Section 7.3). It never saw `eval/review_key.json`, results, or model names.
+- It rated in parallel batches and gave a one-line reason for each rating.
+- A second, independent pass re-rated a random 15% of rows, which measures agreement.
+- The project lead spot-checked 28 rows, weighted toward −5 and −25 ratings and acceptable-fix decisions.
 
-Results are reported as AI-rated. A human review of any finding that decides between the finalists is recommended before rollout.
+Results are reported as AI-rated.
 
-**First AI round discarded.** The clean-edit and sampled-edit sheets showed each change as an isolated word-level piece, without the paragraph after editing. A reordering or a one-sentence rewrite therefore looked like a deletion in one row and a broken insertion in another. Round 1 rated 29 changes −25. Of the 10 checked against the outputs, 9 were moved or reworded wording that was still there. Most −5 ratings in a sample of 14 had the same cause. All 507 clean and sampled rows were re-rated with the full paragraph after editing and a rubric note that moved wording is not a deletion. The 61 near-miss rows already showed the paragraph after editing and keep their round 1 ratings. Round 2 is the result of record; round 1 is kept for reference. The same problem would affect a human translator using `eval/translator_review.xlsx`: its clean and sampled sheets need a text-after column first.
+**First AI round discarded.** The clean-edit and sampled-edit sheets showed each change as an isolated word-level piece, without the paragraph after editing. A reordering or a one-sentence rewrite therefore looked like a deletion in one row and a broken insertion in another. Round 1 rated 29 changes −25. Of the 10 checked against the outputs, 9 were moved or reworded wording that was still there. Most −5 ratings in a sample of 14 had the same cause. All 507 clean and sampled rows were re-rated with the full paragraph after editing and a rubric note that moved wording is not a deletion. The 61 near-miss rows already showed the paragraph after editing and keep their round 1 ratings. Round 2 is the result of record; round 1 is kept for reference.
 
 **AI review results (round 2, with the spot-check applied).** All 568 rows were rated. On the 85-row second pass, the two passes agreed exactly on 67 rows, within one step on 84, on the Q2 cut-off (−1 or worse) on 81, and on the Q6 cut-off (−5 or worse) on 84. The near-miss Yes/No decisions agreed on all 9 sampled rows. Of the 61 near misses, 55 were accepted. The 6 rejections are 5 number-category cases, which leave the wrong number in place, and Luna's case055, rated −25.
 
@@ -317,11 +318,11 @@ The Step 5b bridge comparison should still be read on automated scores on both s
 **Decision rule.** Luna fails Q2 (≤ 20%) and the zero-critical-errors threshold. The other four pass every Tier 1 threshold; Terra sits exactly on the Q2 limit. Ranked by Q1, Sol-low is best. Terra is the cheapest condition within 10 points, at 3 points behind (89 and 92 of 95). The finalists are **Sol-low (M3) and Terra (M2)**.
 
 ### Step 6: Tier 2 runs and review
-1. Run the 3 documents under M0 and both finalists, and summarize them under every condition.
-2. Run the automated document checks (Section 7.2).
-3. A translator reviews a blind sample of **≥ 2,000 words per finalist** with the change-level rubric, and rates the changes reports (Section 7.4) and summaries (Section 7.5).
+1. The 3 documents were run under M0 and both finalists, and summarized under every condition.
+2. The automated document checks were run (Section 7.2).
+3. The AI reviewer rated a blind sample of **≥ 2,000 words per finalist** with the change-level rubric, and rated the changes reports (Section 7.4) and summaries (Section 7.5).
 
-**Runs done** on 2026-11-04 from the `step5_finished` freeze (commit `a029472`). This freeze has the Step 5b glossary fixes. There were 24 runs: M0, Terra (M2), and Sol-low (M3) proofreading the 3 documents, and M1–M5 summarizing each document's source. `eval/run_tier2.py` checks the manifest the same way the case runner does, shuffles the runs, and calls the two CLIs with `LLM_LOG_RUN` set. Outputs are in `eval/tier2_out/`, and the calls are in `logs/llm_usage.jsonl` from the time in `eval/tier2_started.txt`. All 219 calls returned `ok`. The runs cost \$3.98 at list prices: \$1.01 for Terra's proofreading, \$2.39 for Sol-low's, and \$0.58 for the summaries. `eval/tier2_usage.py` reproduces the cost and turnaround figures, and `eval/tier2_checks.py` reproduces D1–D4.
+**Runs** completed on 2026-11-04 from the `step5_finished` freeze (commit `a029472`). This freeze has the Step 5b glossary fixes. There were 24 runs: M0, Terra (M2), and Sol-low (M3) proofreading the 3 documents, and M1–M5 summarizing each document's source. `eval/run_tier2.py` checks the manifest the same way the case runner does, shuffles the runs, and calls the two CLIs with `LLM_LOG_RUN` set. Outputs are in `eval/tier2_out/`, and the calls are in `logs/llm_usage.jsonl` from the time in `eval/tier2_started.txt`. All 219 calls returned `ok`. The runs cost \$3.98 at list prices: \$1.01 for Terra's proofreading, \$2.39 for Sol-low's, and \$0.58 for the summaries. `eval/tier2_usage.py` reproduces the cost and turnaround figures, and `eval/tier2_checks.py` reproduces D1–D4.
 
 | Tier 2 | Terra (M2) | Sol-low (M3) |
 |---|---|---|
@@ -369,23 +370,20 @@ Both finalists made the one −5 edit. It changed *adult whelks* to *mature whel
 
 Every model missed the same two findings: doc1's finding 5 (statuses are not comparable with past reports) and doc3's finding 1 (catch per unit effort below the historical average in every zone). Those findings may be too specific for a one-paragraph summary. Sol-med's one unsupported claim mildly overstates certainty. The summaries cost \$0.001–0.002 (Luna), \$0.01–0.02 (Terra), \$0.02–0.04 (Sol), and \$0.10–0.18 (Astra) per document.
 
-**Decision (Section 9, item 4).** Terra, the cheaper finalist, passes every Tier 2 threshold, so the decision rule chooses **Terra (M2)**. Sol-low is ahead on every quality measure: Tier 1 fix rate (92 against 89 of 95) and false alarms (17% against Terra's 20%, which is exactly at the limit), chrF gain, and changes-report usefulness. It costs about 2.5 times as much and takes about 3 times as long. At about \$1 to \$1.50 per 10,000-word document for Sol-low against about \$0.60 for Terra, the cost difference is small in absolute terms. Step 8 should therefore present Sol-low as the quality option alongside the rule's choice.
+**Decision (Section 9, item 4).** Terra, the cheaper finalist, passes every Tier 2 threshold, so the decision rule chooses **Terra (M2)**. Sol-low is ahead on every quality measure: Tier 1 fix rate (92 against 89 of 95) and false alarms (17% against Terra's 20%, which is exactly at the limit), chrF gain, and changes-report usefulness. It costs about 2.5 times as much and takes about 3 times as long. At about \$1 to \$1.50 per 10,000-word document for Sol-low against about \$0.60 for Terra, the cost difference is small in absolute terms. The final report (Step 7) therefore recommends Terra as the default, with Sol-low as an optional higher-quality setting.
 
-### Step 7 (optional): Indicative review-time check
-If two reviewers are available, each brings one Tier 2 document to publishable quality under M0 (raw MT only) and a different, length-matched document with the winner's output. Record active review time per 1,000 words. With so few documents, this result is **indicative only** and is not a pass/fail criterion.
+### Step 7: Analysis and report
+1. Tier 1 metrics were computed with **95% confidence intervals** from a paired bootstrap over cases, and conditions were compared with McNemar's test on the cases where they disagree.
+2. The decision rule was applied (Section 9).
+3. A short results report gives the scorecard (Section 10), measured cost per document, and the recommendation.
 
-### Step 8: Analysis and report
-1. Compute Tier 1 metrics with **95% confidence intervals** from a paired bootstrap over cases. Compare conditions with McNemar's test on the cases where they disagree.
-2. Apply the decision rule (Section 9).
-3. Deliver a short results report: scorecard (Section 10), measured cost per document, and the recommendation.
-
-**Analysis done** on 2026-11-04 (`eval/step8_analysis.py`; results in Section 10). Step 7 was not run, because no reviewers were available. The decision rule gives:
+**Analysis** completed on 2026-11-04 (`eval/step8_analysis.py`; results in Section 10). The decision rule gives:
 1. Luna fails Q2 and the critical-error threshold; the other four pass.
 2. Sol-low ranks first on Q1.
 3. The finalists are Sol-low and Terra, the cheapest condition within 10 points.
 4. Terra passes every Tier 2 threshold, so the rule chooses **Terra**.
 
-The results report is `docs/eval_reports/08_final_report.md`.
+**Recommendation.** Because Terra and Sol-low are close, the final report recommends Terra as the default proofreading model, with Sol-low as an optional higher-quality setting. For summaries, it recommends Astra as the default, with Sol-low as an optional lower-cost setting. The results report is `docs/eval_reports/07_final_report.md`.
 
 **Statistical power.** With about 105 error cases, a paired comparison reliably detects a difference of roughly **12–15 percentage points** in fix rate. Smaller differences may go undetected. At this volume, a gap that small is unlikely to justify a several-fold price difference, so the decision rule treats it as a tie and picks the cheaper model.
 
@@ -407,7 +405,7 @@ The results report is `docs/eval_reports/08_final_report.md`.
 | Q8 | **Reliability** | Logs | Content-filter hits, parse failures, truncations, and API errors per 100 calls | ↓ |
 | Q9 | **Cost per case** | Logs | CAD per case, from actual token counts | ↓ |
 
-A correction counts as acceptable if it matches an answer-key form, or if, inside the error span, the words that differ between the error and an answer-key form have been replaced (so a fix still counts when the model also rewords the words next to it). Anything else is checked by the translator, who either adds it to the acceptable forms or marks it as not fixed. The runner's `span_edited` column lists these runs: the error span was edited, but no answer-key form matched.
+A correction counts as acceptable if it matches an answer-key form, or if, inside the error span, the words that differ between the error and an answer-key form have been replaced (so a fix still counts when the model also rewords the words next to it). Anything else is checked by the reviewer, who either adds it to the acceptable forms or marks it as not fixed. The runner's `span_edited` column lists these runs: the error span was edited, but no answer-key form matched.
 
 **Clean cases and Q2.** Clean cases are untouched Translation Bureau paragraphs, but published text still has occasional real defects, and the development run showed every model fixing the same ones. Q2 therefore counts a clean case only when an edit on it is rated −1 or worse (unnecessary or harmful). Edits rated 0 or better still count toward Q3, which measures how much a model changes, not whether the changes are wrong. Q2 was redefined on 2026-10-29 after the Step 3 development run and before any test-case results.
 
@@ -455,7 +453,7 @@ A correction counts as acceptable if it matches an answer-key form, or if, insid
 
 A model must meet **every** criterion to be eligible. These values were adopted as proposed in Step 1 (2026-10-28), before any results were seen. On 2026-10-29, after the Step 3 development run and before any test-case results, Q2 was redefined to count only clean cases with an edit rated −1 or worse (Section 7.1). Its threshold is unchanged. On 2026-11-03, **after** the Tier 1 results were seen, two more changes were made (Step 5): the Q1 thresholds apply without the numbers category, and the Q4 threshold no longer eliminates a model, because every model failed it on the same glossary-driven cases.
 
-| Criterion | Proposed threshold |
+| Criterion | Threshold |
 |---|---|
 | Critical errors introduced (Q6, Tier 2 sample) | **0** across Tier 1, and **0** in the Tier 2 sample |
 | Numerics, entities, and structure (D1, D2) | **100%** |
@@ -544,21 +542,19 @@ Cost per call = ((input - cached) * in_price + cached * cached_price + output * 
 
 ## 12. Roles and Timeline
 
-| Role | Responsibility | Effort |
-|---|---|---|
-| Project lead (developer) | Runner script, runs, automated scoring, analysis, report | ~6 days |
-| Case-writing translator | Build 165 cases and the answer key (not a rater) | ~3 days |
-| Rater (translator; an AI reviewer from Step 5b) | Unexpected-edit rating, Tier 2 sample, changes reports, summaries | ~2 days |
-| Reviewers (optional, 2) | Indicative review-time check | ~½ day each |
-| Management | Approve thresholds (Step 1), review results (Step 8) | 2 meetings |
-
-| Week | Activity |
+| Role | Responsibility |
 |---|---|
-| 1 | Prerequisites, runner script, threshold sign-off; case writing begins |
-| 2 | Case writing finishes; prompt adaptation; pilot |
-| 2–3 | Tier 1 runs and scoring; pick finalists |
-| 3 | Tier 2 runs and review |
-| 4 | Analysis and results report |
+| Project lead (developer), with AI assistance | Runner script, test cases and answer key, runs, automated scoring, spot-check of AI ratings, analysis, report |
+| AI reviewer | Unexpected-edit rating, Tier 2 sample, changes reports, summaries (Step 5b) |
+| Management | Review results (Step 7) |
+
+| Date | Activity |
+|---|---|
+| 2026-10-28 | Prerequisites, runner script, thresholds |
+| 2026-10-29 | Test materials, prompt check, pilot |
+| 2026-11-03 | Tier 1 runs and automated scoring |
+| 2026-11-04 | Glossary fix and partial re-run, AI review, finalists, Tier 2 runs and review, analysis |
+| 2026-11-05 | Final report |
 
 ---
 

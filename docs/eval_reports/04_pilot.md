@@ -22,7 +22,7 @@ Ten test cases, chosen to match the mix of the full set, were run under every se
 | Original estimate | \$0.002 | \$0.01 | \$0.03 | \$0.04 | \$0.24 | |
 | Projected main test (Step 5) | \$0.28 | \$1.43 | \$2.69 | \$2.91 | \$14.35 | **about \$22** |
 
-The original estimate for the main test was \$65. With a generous allowance for the full-document step, the whole evaluation should now cost about \$80, against a \$250 cap. Astra is still about two-thirds of the spend. The main test will take about 3.5 hours to run.
+The original estimate for the main test was \$65. With a generous allowance for the full-document step, the whole evaluation was then projected to cost about \$80, against a \$250 cap (it came in at \$31.51). Astra was about two-thirds of the main test's spend. The main test was projected to take about 3.5 hours to run.
 
 **Checked against the Azure bill.** The figures above use published list prices. The Azure cost report for the test day billed \$2.26 for calls that cost \$2.86 at list prices. The gap is the same 23% for every model and every kind of token, which points to a discount on our Azure agreement rather than a pricing error. Actual spend is therefore about three-quarters of the figures above: about \$17 for the main test, and about \$2.10 so far for Steps 3 and 4. The comparison between models is unaffected, because the discount applies equally to all of them.
 
@@ -33,10 +33,8 @@ The original estimate for the main test was \$65. With a generous allowance for 
 | Fixed, original scoring | 4 | 6 | 7 | 7 | 7 |
 | Fixed, improved scoring | 7 | 8 | 8 | 8 | 8 |
 
-Every run that changed was checked by hand; none was a false match. Across Steps 3 and 4, only two runs are left for a translator to judge, both where Luna rewrote a whole sentence.
+Every run that changed was checked by hand; none was a false match. Across Steps 3 and 4, only two runs were left for review, both where Luna rewrote a whole sentence.
 
 *As in Step 3, eight cases are too few to rank the models. The main test uses 150.*
 
-## Next
-
-The improved scoring is a code change, so the test setup is locked again at the new version before the main test (Step 5) runs all 150 cases under every model.
+The improved scoring is a code change, so the test setup was locked again at the new version before the main test (Step 5).

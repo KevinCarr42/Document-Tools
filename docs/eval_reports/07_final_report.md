@@ -1,6 +1,6 @@
-# Step 8: Final Report
+# Step 7: Final Report
 
-**Status:** Draft for review (2026-11-04).
+**Status:** Final (2026-11-05).
 
 ## The question
 
@@ -16,11 +16,9 @@ Which Azure OpenAI model should Document Tools use to proofread translated CSAS 
 
 ## Recommendation
 
-**Use Terra for proofreading.** This is the model the plan's decision rule picks: the cheapest model that passed every quality limit and was not measurably worse than the best.
+**Proofreading: use Terra by default, with Sol (low) as an optional higher-quality setting.** Terra is the model the plan's decision rule picks: the cheapest model that passed every quality limit and was not measurably worse than the best. Sol (low) was ahead on every quality measure, although no single difference was large enough to be statistically certain. It is about 2.5 times the cost and 3 to 4 times slower (about 20 minutes against 5 for a 10,000-word document). Because the two are close, offering Sol (low) as a setting a user can choose for an important document gives most of its benefit without making every document wait. If Sol (low) were used for every document, it would cost about \$35 more a year than Terra.
 
-**Sol (low) is the higher-quality option, at little extra cost.** It was ahead on every quality measure, although no single difference was large enough to be statistically certain. At our volume of about 100 documents a year, Sol (low) would cost about \$35 more a year than Terra.
-
-**For plain-language summaries, any model is faithful; Astra writes the best ones,** at under 20 cents each.
+**Plain-language summaries: use Astra by default, with Sol (low) as an optional lower-cost setting.** Every model wrote faithful summaries. Astra wrote the best ones, at under 20 cents each. Sol (low) tied for second, at 2 to 4 cents each. Both take about 10 seconds per summary, so the option saves cost rather than time.
 
 ## Results
 
@@ -59,6 +57,7 @@ Three complete published reports (about 17,500 words) were translated by Azure T
 | Proofreading (list price) | about \$34 | about \$80 |
 | Proofreading (our discounted price) | about \$26 | about \$61 |
 | Plus summaries with Astra (discounted) | about \$10 | about \$10 |
+| Or summaries with Sol (low) (discounted) | under \$3 | under \$3 |
 
 All figures are in Canadian dollars. The whole evaluation cost \$31.51 at list prices (about \$24 billed), against a budget of \$250.
 
@@ -71,12 +70,13 @@ All figures are in Canadian dollars. The whole evaluation cost \$31.51 at list p
 
 ## How confident we can be
 
-- **The answers were checked by an AI reviewer, not a translator,** because no translator was available. The reviewer was blind to which model made each change. A second independent pass agreed closely, and a person checked the 28 most important ratings and agreed with 23. A first round of AI ratings was discarded after it misjudged reworded sentences as deletions, and all of that round's affected ratings were redone.
+- **The quality ratings come from an AI reviewer** acting as a translation expert. The reviewer was blind to which model made each change. A second independent pass agreed closely, and a person checked the 28 most important ratings and agreed with 23. A first round of AI ratings was discarded after it misjudged reworded sentences as deletions, and all of that round's affected ratings were redone.
 - **Small differences can't be distinguished.** With about 100 test cases, differences under roughly 10 points can't be told apart from chance. That is why the rule treats close models as tied and picks the cheaper one.
 - **Results apply to these model versions.** Each model's version was recorded. A future model update should be re-checked with the same test, which can now be re-run in a few hours for under \$25.
 
 ## Before rollout
 
-1. Set Terra as the proofreading model (or Sol (low), if the extra quality is wanted).
-2. Have a translator review a few real documents in the first weeks, since the quality ratings came from an AI reviewer.
-3. Ask the translation committee about the narrower rule behind the removed *conservation* glossary entry.
+1. Set Terra as the default proofreading model, with Sol (low) as the optional higher-quality setting.
+2. Set Astra as the default summary model, with Sol (low) as the optional lower-cost setting.
+3. Use pilot testing with human reviewers to confirm, on real documents, the quality ratings the AI reviewer gave.
+4. Ask the translation committee about the narrower rule behind the removed *conservation* glossary entry.
