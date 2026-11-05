@@ -10,9 +10,7 @@ This plan tests the GPT-6 family of Azure OpenAI models on Document Tools' real 
 2. **Money:** What does each model actually cost per document?
 3. **Fitness:** Does the cheapest acceptable model hold up on whole documents, not just isolated passages?
 
-**Guiding principles:**
-- A model passes only if it improves the translation **without introducing errors**. A cheaper model that damages meaning is a failure.
-- **The test must cost less than the decision is worth.** At about 100 documents a year, the difference between the cheapest and most expensive model is approximately \$600, based on estimated yearly costs of \$3 and \$600 per year, for Luna and Astra, respectively. The test budget is therefore capped at **\$250 CAD** in API spend (Section 11), and staff time is kept to a few days.
+A model passes only if it improves the translation **without introducing errors**. A cheaper model that damages meaning is a failure.
 
 ---
 
@@ -527,7 +525,6 @@ The original estimates assumed about 1,000 input tokens and 2 calls per case, wi
 | Pilot (Step 4, spent) | | | | | | **\$1.10** |
 | Summaries (3 documents × 5 conditions, Step 6, spent) | | | | | | **\$0.58** |
 | **Total spent** | | | | | | **\$31.51** |
-| **Hard cap** | | | | | | **\$250** |
 
 Astra is still about two-thirds of the spend. Development cases cost within 10% of the pilot's test cases, so the per-case figures are stable.
 
