@@ -2,8 +2,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.helpers import MODEL_MODES, MODELS, NO_LLM
-from src.proofreader import proofread_bytes
+from src.helpers import MODEL_MODES, MODELS, NO_LLM, track_run
+from src.proofreader import DEFAULT_DB_PATH, proofread_bytes
 from src.utils import configure_logging
 
 
@@ -24,6 +24,7 @@ def main():
                              "baseline; omit to use the per-task models from Settings > Models")
     parser.add_argument("--model-mode", default=None, choices=MODEL_MODES,
                         help="which of each task's Settings > Models entries to use; omit for each task's default")
+    parser.add_argument("--usage-id", default=None, help="anonymous usage ID recorded with the run")
     args = parser.parse_args()
     
     target_bytes = Path(args.target).read_bytes()
@@ -37,17 +38,18 @@ def main():
     def on_progress(done, total):
         print(f"PROGRESS {done}/{total}", flush=True)
     
-    docx_bytes, changes_text = proofread_bytes(
-        target_bytes=target_bytes,
-        workflow_slug=args.workflow_slug,
-        source_bytes=source_bytes,
-        max_iterations=args.max_iterations,
-        progress_callback=on_progress,
-        db_path=args.db_path,
-        citation_backup=citation_backup,
-        model_name=args.model,
-        model_mode=args.model_mode,
-    )
+    with track_run("proofread", args.db_path or DEFAULT_DB_PATH, args.model_mode, args.usage_id):
+        docx_bytes, changes_text = proofread_bytes(
+            target_bytes=target_bytes,
+            workflow_slug=args.workflow_slug,
+            source_bytes=source_bytes,
+            max_iterations=args.max_iterations,
+            progress_callback=on_progress,
+            db_path=args.db_path,
+            citation_backup=citation_backup,
+            model_name=args.model,
+            model_mode=args.model_mode,
+        )
     
     Path(args.docx_out).write_bytes(docx_bytes)
     Path(args.changes_out).write_text(changes_text, encoding="utf-8")

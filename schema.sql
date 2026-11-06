@@ -110,3 +110,24 @@ CREATE TABLE IF NOT EXISTS usage_ids (
     first_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- One row per proofread or summary run that made LLM calls: tokens summed over
+-- every call, and the cost at our billed price (src/helpers.call_cost). models
+-- lists every MODELS key the run used, comma-separated. usage_id is the
+-- anonymous ID above, when the run came from the app.
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL,
+    model_mode TEXT,
+    models TEXT NOT NULL,
+    status TEXT NOT NULL,
+    calls INTEGER NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    cached_input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    cost_cad REAL NOT NULL,
+    usage_id TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_runs_created ON runs (created_at);

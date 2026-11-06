@@ -2,6 +2,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.cost_display import show_cost_estimate
 from src.helpers import MODEL_MODES, task_assignment
 from src.i18n import t
 from src.page_state import PageState
@@ -106,6 +107,9 @@ with col:
         if source is not None:
             st.write(f"**{source.name}** — {mb(source.size)}")
         
+        if result is None:
+            show_cost_estimate("proofread", assignment, model_mode, target, int(max_iterations))
+        
         source_missing = selected_workflow.requires_source and source is None
         if source_missing:
             st.info(t("proofread.source_required"))
@@ -132,6 +136,7 @@ with col:
                         max_iterations=int(max_iterations),
                         progress_callback=_on_chunk,
                         model_mode=model_mode,
+                        usage_id=st.session_state.get("usage_id"),
                     )
                 except ValueError as e:
                     msg = str(e)

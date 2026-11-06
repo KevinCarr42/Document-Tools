@@ -68,6 +68,8 @@ TableVariable = namedtuple("TableVariable", [
     "id", "en_term", "fr_term", "count", "comments", "created_at",
 ])
 
+Spend = namedtuple("Spend", ["label", "runs", "users", "cost_cad"])
+
 
 def _connect(db_path):
     conn = sqlite3.connect(db_path)
@@ -474,6 +476,43 @@ class UsageRepository:
 
     def count(self):
         return self._conn.execute("SELECT COUNT(*) FROM usage_ids").fetchone()[0]
+
+
+class RunRepository:
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+
+    def record(self, task, model_mode, usage_id, status, totals):
+        self._conn.execute(
+            "INSERT INTO runs (task, model_mode, models, status, calls, input_tokens, "
+            "cached_input_tokens, output_tokens, cost_cad, usage_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                task, model_mode, ",".join(totals["models"]), status, totals["calls"],
+                totals["input_tokens"], totals["cached_input_tokens"], totals["output_tokens"],
+                totals["cost_cad"], usage_id,
+            ),
+        )
+        self._conn.commit()
+
+    def spend_by_month(self):
+        return self._spend_by("strftime('%Y-%m', created_at)", "label DESC")
+
+    def spend_by_task(self):
+        return self._spend_by("task", "cost_cad DESC")
+
+    def total(self):
+        row = self._conn.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT usage_id), COALESCE(SUM(cost_cad), 0) FROM runs"
+        ).fetchone()
+        return Spend("all", *row)
+
+    def _spend_by(self, label_sql, order_sql):
+        rows = self._conn.execute(
+            f"SELECT {label_sql} AS label, COUNT(*), COUNT(DISTINCT usage_id), SUM(cost_cad) AS cost_cad "
+            f"FROM runs GROUP BY label ORDER BY {order_sql}"
+        ).fetchall()
+        return [Spend(*row) for row in rows]
 
 
 def _validate_step(step_kind, prompt_name, order_index):

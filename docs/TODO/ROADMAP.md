@@ -16,8 +16,11 @@ including what we should *not* build.
 
 Every running-cost figure below is built from the measured numbers in
 `docs/eval_reports/07_final_report.md` (CAD, our discounted Azure price,
-about 100 documents a year, a full document is about 10,000 words). Costs scale
-linearly with volume: at 300 documents a year, triple them.
+about 100 documents a year). A "document" is the average of the three Tier 2
+test reports, about 6,000 words of body text. Costs scale linearly with both
+volume and length: at 300 documents a year, triple them; a 10,000-word
+document costs about 1.7 times the per-document figures (about \$0.44 with
+Terra, about \$1.05 with Sol (low)).
 
 | Unit | Measured / derived cost |
 |---|---|

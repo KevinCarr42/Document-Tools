@@ -2,7 +2,7 @@ import pytest
 
 from src.repositories import (
     AcronymRepository, OrderCollisionError, PlaceNameRepository,
-    PromptRepository, SpeciesNameRepository, TableVariableRepository,
+    PromptRepository, RunRepository, SpeciesNameRepository, TableVariableRepository,
     TechnicalTermRepository, WorkflowRepository,
 )
 
@@ -401,3 +401,42 @@ class TestPerCategoryRepoFieldRoundTrip:
         assert e.fr_term == r"\textit{pGÉF}_{\text{local}}"
         assert e.count == 90
         assert e.comments is None
+
+
+def _run_totals(cost_cad, models=("gpt-6.1-terra-low",)):
+    return {"calls": 3, "models": list(models), "input_tokens": 100, "cached_input_tokens": 0,
+            "output_tokens": 50, "cost_cad": cost_cad}
+
+
+class TestRunRepository:
+    def test_total_is_zero_when_empty(self):
+        total = RunRepository(":memory:").total()
+        assert (total.runs, total.users, total.cost_cad) == (0, 0, 0)
+
+    def test_spend_by_task_groups_and_counts_distinct_users(self, tmp_path):
+        repo = RunRepository(str(tmp_path / "t.db"))
+        repo.record("proofread", "fast", "user-a", "ok", _run_totals(0.25))
+        repo.record("proofread", "high", "user-b", "ok", _run_totals(0.50))
+        repo.record("summary", "high", "user-a", "ok", _run_totals(0.10))
+        by_task = {row.label: row for row in repo.spend_by_task()}
+        assert by_task["proofread"].runs == 2
+        assert by_task["proofread"].users == 2
+        assert by_task["proofread"].cost_cad == pytest.approx(0.75)
+        assert by_task["summary"].cost_cad == pytest.approx(0.10)
+        assert repo.total().users == 2
+
+    def test_spend_by_month_uses_created_month(self, tmp_path):
+        repo = RunRepository(str(tmp_path / "t.db"))
+        repo.record("summary", None, None, "ok", _run_totals(0.10))
+        repo._conn.execute("UPDATE runs SET created_at = '2026-10-15 12:00:00'")
+        repo.record("summary", None, None, "ok", _run_totals(0.20))
+        months = repo.spend_by_month()
+        assert months[-1].label == "2026-10"
+        assert months[-1].cost_cad == pytest.approx(0.10)
+        assert len(months) == 2
+
+    def test_models_are_stored_comma_separated(self, tmp_path):
+        repo = RunRepository(str(tmp_path / "t.db"))
+        repo.record("proofread", None, None, "ok", _run_totals(0.1, models=("a", "b")))
+        [models] = repo._conn.execute("SELECT models FROM runs").fetchone()
+        assert models == "a,b"

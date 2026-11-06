@@ -478,3 +478,117 @@ class TestUsageLog:
         [entry] = _read_log(log_path)
         assert entry["status"] == "parse_failure"
         assert entry["iteration"] == 2
+
+
+class TestCost:
+    def test_call_cost_prices_uncached_cached_and_output_at_billed_rate(self):
+        counts = {"input_tokens": 1_000_000, "cached_input_tokens": 400_000, "output_tokens": 100_000}
+        expected = (600_000 * 1.42 + 400_000 * 0.07 + 100_000 * 7.08) / 1_000_000 * helpers.BILLED_PRICE_FACTOR
+        assert helpers.call_cost("gpt-6.1-terra-low", counts) == pytest.approx(expected)
+
+    def test_call_cost_is_zero_for_unknown_model(self):
+        counts = {"input_tokens": 1000, "cached_input_tokens": 0, "output_tokens": 1000}
+        assert helpers.call_cost(None, counts) == 0.0
+
+    def test_every_model_has_prices(self):
+        for config in helpers.MODELS.values():
+            assert len(config["prices"]) == 3
+
+    def test_estimate_scales_with_words(self):
+        small = helpers.estimate_cost("proofread", "gpt-6.1-terra-low", 1000)
+        large = helpers.estimate_cost("proofread", "gpt-6.1-terra-low", 10_000)
+        assert large == pytest.approx(10 * small)
+
+    def test_estimate_matches_measured_terra_rate(self):
+        # Tier 2 measured Terra at about $0.05 per 1,000 counted words at list price.
+        list_cost = helpers.estimate_cost("proofread", "gpt-6.1-terra-low", 1000) / helpers.BILLED_PRICE_FACTOR
+        assert 0.04 <= list_cost <= 0.07
+
+
+class TestCountDocxWords:
+    def _docx(self, tmp_path, body_xml):
+        import zipfile
+        path = tmp_path / "doc.docx"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("word/document.xml", body_xml)
+        return path
+
+    def test_joins_runs_within_a_paragraph_and_splits_paragraphs(self, tmp_path):
+        body = ("<w:document><w:body>"
+                "<w:p><w:r><w:t>Hel</w:t></w:r><w:r><w:t>lo world</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>again</w:t></w:r></w:p>"
+                "</w:body></w:document>")
+        assert helpers.count_docx_words(self._docx(tmp_path, body)) == 3
+
+    def test_non_docx_returns_none(self, tmp_path):
+        path = tmp_path / "doc.docx"
+        path.write_bytes(b"not a zip")
+        assert helpers.count_docx_words(path) is None
+
+
+class TestTrackRun:
+    def _respond_with_usage(self, fake_openai):
+        response = FakeResponse("answer")
+        response.usage = FakeUsage()
+        fake_openai.responses.next_response = response
+
+    def test_sums_calls_into_one_run_row(self, fake_openai, tmp_path, monkeypatch):
+        from src.repositories import RunRepository
+        monkeypatch.delenv("LLM_USAGE_LOG", raising=False)
+        self._respond_with_usage(fake_openai)
+        db_path = tmp_path / "runs.db"
+
+        with helpers.track_run("summary", db_path, model_mode="high", usage_id="abc") as totals:
+            helpers.chat_with("gpt-6.1-terra-low", "hi")
+            helpers.chat_with("gpt-6.1-sol-low", "hi")
+
+        assert totals["calls"] == 2
+        assert totals["input_tokens"] == 2400
+        assert totals["models"] == ["gpt-6.1-terra-low", "gpt-6.1-sol-low"]
+        total = RunRepository(str(db_path)).total()
+        assert total.runs == 1
+        assert total.users == 1
+        assert total.cost_cad == pytest.approx(totals["cost_cad"])
+
+    def test_failed_run_is_recorded_as_failed(self, fake_openai, tmp_path, monkeypatch):
+        import sqlite3
+        monkeypatch.delenv("LLM_USAGE_LOG", raising=False)
+        self._respond_with_usage(fake_openai)
+        db_path = tmp_path / "runs.db"
+
+        with pytest.raises(RuntimeError):
+            with helpers.track_run("proofread", db_path):
+                helpers.chat_with("gpt-6.1-terra-low", "hi")
+                raise RuntimeError("boom")
+
+        [status] = sqlite3.connect(db_path).execute("SELECT status FROM runs").fetchone()
+        assert status == "failed"
+
+    def test_run_without_llm_calls_is_not_recorded(self, tmp_path):
+        from src.repositories import RunRepository
+        db_path = tmp_path / "runs.db"
+        with helpers.track_run("proofread", db_path):
+            pass
+        assert RunRepository(str(db_path)).total().runs == 0
+
+    def test_calls_outside_a_run_are_not_totalled(self, fake_openai, monkeypatch):
+        monkeypatch.delenv("LLM_USAGE_LOG", raising=False)
+        self._respond_with_usage(fake_openai)
+        helpers.chat_with("gpt-6.1-terra-low", "hi")
+        assert helpers._RUN_TOTALS.get() is None
+
+
+class TestPassCostFactor:
+    def test_measured_passes_use_measured_shares(self):
+        assert helpers.pass_cost_factor(3) == 1.0
+        assert helpers.pass_cost_factor(1) == helpers.PASS_COST_FACTORS[0]
+
+    def test_more_passes_always_cost_more_but_less_each_time(self):
+        factors = [helpers.pass_cost_factor(passes) for passes in range(1, 11)]
+        increments = [later - earlier for earlier, later in zip(factors, factors[1:])]
+        assert all(increment > 0 for increment in increments)
+        assert all(later < earlier for earlier, later in zip(increments, increments[1:]))
+
+    def test_estimate_without_passes_is_the_three_pass_cost(self):
+        assert helpers.estimate_cost("proofread", "gpt-6.1-terra-low", 5000) == pytest.approx(
+            helpers.estimate_cost("proofread", "gpt-6.1-terra-low", 5000, passes=3))

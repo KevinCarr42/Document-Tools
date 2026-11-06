@@ -5,7 +5,9 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
+import zipfile
 from pathlib import Path
 
 from azure.ai.translation.document import SingleDocumentTranslationClient
@@ -13,7 +15,7 @@ from azure.core.credentials import AzureKeyCredential
 from dotenv import load_dotenv
 from openai import APIError, BadRequestError, OpenAI
 
-from src.repositories import ModelAssignmentRepository
+from src.repositories import ModelAssignmentRepository, RunRepository
 
 load_dotenv(override=True)
 
@@ -29,6 +31,10 @@ _DUMP_DIR = Path(__file__).resolve().parent.parent / "logs"
 # the repo root). LLM_LOG_RUN tags every line with a free-text run label, and
 # llm_log_context() adds document/step/chunk/iteration fields from the caller.
 _LOG_CONTEXT = contextvars.ContextVar("llm_log_context", default={})
+
+# Token and cost totals for the run in progress (see track_run), summed over
+# every LLM call it makes so the whole run is written to the runs table as one row.
+_RUN_TOTALS = contextvars.ContextVar("llm_run_totals", default=None)
 
 
 @contextlib.contextmanager
@@ -70,7 +76,41 @@ def _usage_counts(response):
     }
 
 
+@contextlib.contextmanager
+def track_run(task, db_path, model_mode=None, usage_id=None):
+    totals = {"calls": 0, "models": [], "input_tokens": 0, "cached_input_tokens": 0,
+              "output_tokens": 0, "cost_cad": 0.0}
+    token = _RUN_TOTALS.set(totals)
+    status = "failed"
+    try:
+        yield totals
+        status = "ok"
+    finally:
+        _RUN_TOTALS.reset(token)
+        if totals["calls"]:
+            RunRepository(str(db_path)).record(task, model_mode, usage_id, status, totals)
+
+
+def _add_to_run_totals(response):
+    totals = _RUN_TOTALS.get()
+    if totals is None:
+        return
+    counts = _usage_counts(response)
+    if not counts:
+        return
+    model_key = _LOG_CONTEXT.get().get("model_key")
+    totals["calls"] += 1
+    totals["input_tokens"] += counts["input_tokens"]
+    totals["cached_input_tokens"] += counts["cached_input_tokens"]
+    totals["output_tokens"] += counts["output_tokens"]
+    totals["cost_cad"] += call_cost(model_key, counts)
+    if model_key is not None and model_key not in totals["models"]:
+        totals["models"].append(model_key)
+
+
 def _log_llm_call(record, status, response=None):
+    if response is not None:
+        _add_to_run_totals(response)
     log_setting = os.getenv("LLM_USAGE_LOG")
     if not log_setting:
         return
@@ -301,12 +341,22 @@ _STANDARD = os.getenv("AZURE_OPENAI_STANDARD") or "gpt-6.1-terra"
 _ADVANCED = os.getenv("AZURE_OPENAI_ADVANCED") or "gpt-6.1-sol"
 _MAX = os.getenv("AZURE_OPENAI_MAX") or "gpt-6-astra"
 
+#
+# "prices" are CAD list prices per 1M tokens (input, cached input, output),
+# Canada East Global Standard, short context, from AzureCostCalculator/prices.js
+# (retrieved 2026-10-26; Terra is converted from OpenAI's USD list price). They
+# must be updated by hand when Azure changes them.
 MODELS = {
-    "gpt-6-luna-low": {"model": _MINI, "tier": "MINI", "codex": True, "reasoning_effort": "low"},
-    "gpt-6.1-terra-low": {"model": _STANDARD, "tier": "STANDARD", "codex": True, "reasoning_effort": "low"},
-    "gpt-6.1-sol-low": {"model": _ADVANCED, "tier": "ADVANCED", "codex": True, "reasoning_effort": "low"},
-    "gpt-6.1-sol-medium": {"model": _ADVANCED, "tier": "ADVANCED", "codex": True, "reasoning_effort": "medium"},
-    "gpt-6-astra-medium": {"model": _MAX, "tier": "MAX", "codex": True, "reasoning_effort": "medium"},
+    "gpt-6-luna-low": {"model": _MINI, "tier": "MINI", "codex": True, "reasoning_effort": "low",
+                       "prices": (0.142, 0.015, 0.709)},
+    "gpt-6.1-terra-low": {"model": _STANDARD, "tier": "STANDARD", "codex": True, "reasoning_effort": "low",
+                          "prices": (1.42, 0.07, 7.08)},
+    "gpt-6.1-sol-low": {"model": _ADVANCED, "tier": "ADVANCED", "codex": True, "reasoning_effort": "low",
+                        "prices": (2.84, 0.15, 14.17)},
+    "gpt-6.1-sol-medium": {"model": _ADVANCED, "tier": "ADVANCED", "codex": True, "reasoning_effort": "medium",
+                           "prices": (2.84, 0.15, 14.17)},
+    "gpt-6-astra-medium": {"model": _MAX, "tier": "MAX", "codex": True, "reasoning_effort": "medium",
+                           "prices": (14.17, 1.42, 70.83)},
 }
 
 # Fallback for direct chat calls that name no model; tasks fall back to
@@ -357,6 +407,86 @@ def task_model(task, db_path, mode=None):
     if model_name in MODELS:
         return model_name
     return TASK_DEFAULTS[task][f"{mode}_model"]
+
+
+# Cost
+
+# The account pays this fraction of list price: every meter on the Azure bill
+# of 2026-11-03 was 0.766 times the list-price cost of the logged tokens
+# (docs/eval_reports/MODEL_EVALUATION_TEST_PLAN.md).
+BILLED_PRICE_FACTOR = 0.766
+
+# Whole-run tokens per word of the uploaded document (input, output), measured
+# on the Tier 2 full-document runs of 2026-11-04 (logs/llm_usage.jsonl) with
+# words counted by count_docx_words: the default translation workflow for
+# proofreading (between Terra and Sol (low)) at the default 3 passes, and the
+# summary. Output varies with how much each model rewrites, so an estimate is
+# only approximate.
+TOKENS_PER_WORD = {
+    "proofread": (14.3, 4.4),
+    "summary": (1.3, 0.035),
+}
+
+# Share of the 3-pass proofreading cost spent with 1, 2, and 3 passes, from the
+# same runs. Later passes cost less but not much less: each pass re-sends the
+# whole chunk, and most chunks were still making edits at pass 3. Beyond pass 3
+# nothing was measured, so each further pass is guessed at LATER_PASS_DECAY
+# times the one before (pass 3 cost about 0.7 times pass 2).
+PASS_COST_FACTORS = (0.65, 0.86, 1.0)
+LATER_PASS_DECAY = 0.7
+
+# Above this estimated cost (CAD) a page warns before running.
+COST_WARNING_THRESHOLD = float(os.getenv("COST_WARNING_THRESHOLD") or 1.0)
+
+
+def call_cost(model_key, counts):
+    config = MODELS.get(model_key)
+    if config is None:
+        return 0.0
+    input_price, cached_price, output_price = config["prices"]
+    uncached_tokens = counts["input_tokens"] - counts["cached_input_tokens"]
+    list_cost = (uncached_tokens * input_price
+                 + counts["cached_input_tokens"] * cached_price
+                 + counts["output_tokens"] * output_price) / 1_000_000
+    return list_cost * BILLED_PRICE_FACTOR
+
+
+def pass_cost_factor(passes):
+    if passes <= len(PASS_COST_FACTORS):
+        return PASS_COST_FACTORS[passes - 1]
+    pass_share = PASS_COST_FACTORS[-1] - PASS_COST_FACTORS[-2]
+    factor = PASS_COST_FACTORS[-1]
+    for _ in range(passes - len(PASS_COST_FACTORS)):
+        pass_share *= LATER_PASS_DECAY
+        factor += pass_share
+    return factor
+
+
+def estimate_cost(run_task, model_key, words, passes=None):
+    input_per_word, output_per_word = TOKENS_PER_WORD[run_task]
+    counts = {
+        "input_tokens": words * input_per_word,
+        "cached_input_tokens": 0,
+        "output_tokens": words * output_per_word,
+    }
+    cost = call_cost(model_key, counts)
+    if passes is not None:
+        cost *= pass_cost_factor(passes)
+    return cost
+
+
+def count_docx_words(source):
+    # Reads only the body XML, so it stays cheap for uploads full of images.
+    # Tags inside a paragraph are dropped without a space because Word splits
+    # one word across several runs.
+    if not zipfile.is_zipfile(source):
+        return None
+    with zipfile.ZipFile(source) as archive:
+        if "word/document.xml" not in archive.namelist():
+            return None
+        body = archive.read("word/document.xml").decode("utf-8")
+    text = re.sub(r"<[^>]+>", "", body.replace("</w:p>", " "))
+    return len(text.split())
 
 
 def chat_with(name, msg, system=None, max_output_tokens=None):

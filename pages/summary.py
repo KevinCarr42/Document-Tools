@@ -2,6 +2,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.cost_display import show_cost_estimate
 from src.helpers import MODEL_MODES, task_assignment
 from src.i18n import t
 from src.page_state import PageState
@@ -78,6 +79,7 @@ with col:
         st.write(f"**{target.name}** — {mb(target.size)}")
         
         if result is None:
+            show_cost_estimate("summary", assignment, model_mode, target)
             if st.button(t("summary.button"), type="primary", disabled=running):
                 page_state.start_job()
         
@@ -97,6 +99,7 @@ with col:
                         target_filename=target.name,
                         progress_callback=_on_chunk,
                         model_mode=model_mode,
+                        usage_id=st.session_state.get("usage_id"),
                     )
                 except ValueError as e:
                     msg = str(e)
