@@ -459,6 +459,23 @@ class ModelAssignmentRepository:
         self._conn.commit()
 
 
+class UsageRepository:
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+
+    def record_session(self, usage_id):
+        self._conn.execute(
+            "INSERT INTO usage_ids (usage_id) VALUES (?) "
+            "ON CONFLICT (usage_id) DO UPDATE SET "
+            "sessions = sessions + 1, last_seen = CURRENT_TIMESTAMP",
+            (usage_id,),
+        )
+        self._conn.commit()
+
+    def count(self):
+        return self._conn.execute("SELECT COUNT(*) FROM usage_ids").fetchone()[0]
+
+
 def _validate_step(step_kind, prompt_name, order_index):
     if step_kind not in VALID_STEP_KINDS:
         raise ValueError(

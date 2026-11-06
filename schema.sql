@@ -101,3 +101,12 @@ CREATE TABLE IF NOT EXISTS table_variables (
     comments TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Anonymous usage IDs: a random ID stored in a browser cookie (src/access.py).
+-- Counts distinct users without storing names, emails, or IP addresses.
+CREATE TABLE IF NOT EXISTS usage_ids (
+    usage_id TEXT PRIMARY KEY,
+    sessions INTEGER NOT NULL DEFAULT 1,
+    first_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

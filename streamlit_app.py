@@ -1,6 +1,7 @@
 import streamlit as st
 from dotenv import load_dotenv
 
+from src.access import is_admin, track_usage
 from src.i18n import t, widget_text_map
 from src.styles import inject_global_styles, inject_text_replacements
 from src.tab_guard import any_job_running, clear_stale_results, has_finished_downloads, inject_nav_guard
@@ -16,6 +17,8 @@ inject_text_replacements(widget_text_map())
 
 if "lang" not in st.session_state:
     st.session_state.lang = "en"
+is_admin()
+track_usage()
 
 pages = [
     st.Page("pages/translate.py", title=t("tab.translate"), default=True, url_path="translate"),

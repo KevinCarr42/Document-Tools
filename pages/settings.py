@@ -1,5 +1,6 @@
 import streamlit as st
 
+from src.access import is_admin, listen_for_admin_code
 from src.i18n import t, toggle_lang
 from src.views import open_view, settings_glossary, settings_models, settings_prompts, settings_workflows
 
@@ -16,6 +17,8 @@ VIEWS = {
     "models": settings_models.render,
 }
 
+ADMIN_VIEWS = ("models", "workflows")
+
 
 def _render_hub():
     col1, col2 = st.columns([1, 4], vertical_alignment="bottom")
@@ -30,24 +33,28 @@ def _render_hub():
     
     st.write("")
     st.markdown(f"### {t('settings.database_section')}")
-    st.caption(t("settings.database_caption"))
+    if is_admin():
+        st.caption(t("settings.database_caption"))
+    else:
+        st.caption(t("settings.database_caption_user"))
     
     col_width = [1, 1]
     
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.models"),
-                icon=":material/smart_toy:",
-                key="open_models",
-                width="stretch",
-        ):
-            open_view("models")
-    with col4:
-        st.space(size="small")
-        st.markdown(t("settings.models.hub_description"))
+    if is_admin():
+        col3, col4 = st.columns(col_width, vertical_alignment="center")
+        with col3:
+            if st.button(
+                    t("settings.models"),
+                    icon=":material/smart_toy:",
+                    key="open_models",
+                    width="stretch",
+            ):
+                open_view("models")
+        with col4:
+            st.space(size="small")
+            st.markdown(t("settings.models.hub_description"))
     
-    st.space(size="small")
+        st.space(size="small")
     
     col3, col4 = st.columns(col_width, vertical_alignment="center")
     with col3:
@@ -92,27 +99,31 @@ def _render_hub():
         st.space(size="small")
         st.markdown(t("settings.summary_prompts.hub_description"))
     
-    st.space(size="small")
-    
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.workflows"),
-                icon=":material/playlist_add_check:",
-                key="open_workflows",
-                width="stretch",
-        ):
-            open_view("workflows")
-    with col4:
+    if is_admin():
         st.space(size="small")
-        st.markdown(t("settings.workflows.hub_description"))
+        
+        col3, col4 = st.columns(col_width, vertical_alignment="center")
+        with col3:
+            if st.button(
+                    t("settings.workflows"),
+                    icon=":material/playlist_add_check:",
+                    key="open_workflows",
+                    width="stretch",
+            ):
+                open_view("workflows")
+        with col4:
+            st.space(size="small")
+            st.markdown(t("settings.workflows.hub_description"))
 
 
 _, col, _ = st.columns([1, 8, 1])
 view = st.query_params.get("view", "home")
 render_view = VIEWS.get(view)
+if view in ADMIN_VIEWS and not is_admin():
+    render_view = None
 if render_view is None:
     with col:
         _render_hub()
 else:
     render_view()
+listen_for_admin_code()
