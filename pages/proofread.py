@@ -2,14 +2,31 @@ from pathlib import Path
 
 import streamlit as st
 
-from src.cost_display import show_cost_estimate
-from src.helpers import MODEL_MODES, task_assignment
+from src.cost_display import show_cost_estimate, show_words_cost_estimate
+from src.helpers import MODEL_MODES, REFINE_ESCALATION_MODEL, task_assignment
 from src.i18n import t
+from src.nlp import detect_language
 from src.page_state import PageState
-from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS, prompt_task_for
-from src.repositories import WorkflowRepository
-from src.subprocess_helpers import run_proofread
+from src.proofreader import (
+    DEFAULT_DB_PATH,
+    DEFAULT_MAX_ITERATIONS,
+    REFINE_MAX_ITERATIONS,
+    format_paragraph_numbers,
+    instruction_terms,
+    parse_paragraph_numbers,
+    prompt_task_for,
+    read_docx_paragraphs,
+    select_refinement_paragraphs,
+)
+from src.repositories import TERM_REPOS, WorkflowRepository
+from src.subprocess_helpers import run_proofread, run_refine
 from src.utils import mb
+
+# "max" is the explicit escalation to REFINE_ESCALATION_MODEL; high is the default.
+REFINE_MODES = ("high", "fast", "max")
+
+# Table variables hold LaTeX, so a term pair from an instruction never belongs there.
+GLOSSARY_CATEGORIES = ("technical", "acronym", "place", "species")
 
 
 def _dedupe_key(workflow_slug, model_mode, target, source):
@@ -17,6 +34,82 @@ def _dedupe_key(workflow_slug, model_mode, target, source):
     if source is not None:
         parts.append(source.file_id)
     return "|".join(parts)
+
+
+def _load_result_paragraphs(result):
+    # Read once per document version; a refinement clears "paragraphs".
+    if result["paragraphs"] is None:
+        result["paragraphs"] = read_docx_paragraphs(result["docx_bytes"])
+    if result["source_bytes"] is not None and result["source_paragraphs"] is None:
+        result["source_paragraphs"] = read_docx_paragraphs(result["source_bytes"])
+
+
+def _refine_model(mode, assignment):
+    if mode == "max":
+        return REFINE_ESCALATION_MODEL
+    return assignment[f"{mode}_model"]
+
+
+def _refine_mode_label(mode, assignment):
+    if mode == "max":
+        return t("proofread.refine.mode_max", model=REFINE_ESCALATION_MODEL)
+    return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
+
+
+def _refine_selection(result, instruction, paragraph_text):
+    # Returns (0-based paragraph indices, error message). Paragraph numbers the
+    # user typed win over the instruction's quoted terms.
+    paragraphs = result["paragraphs"]
+    if paragraph_text.strip():
+        try:
+            indices = parse_paragraph_numbers(paragraph_text, len(paragraphs))
+        except ValueError as error:
+            return [], t("proofread.refine.bad_paragraphs", error=str(error))
+    else:
+        terms = instruction_terms(instruction)
+        indices = select_refinement_paragraphs(paragraphs, result["source_paragraphs"], terms) if terms else []
+    return [index for index in indices if paragraphs[index].strip()], None
+
+
+def _glossary_pair(terms, result):
+    # "Translate X as Y": X is in the source language, Y in the document's.
+    if result["source_paragraphs"] is not None:
+        source_is_english = detect_language("\n".join(result["source_paragraphs"])) == "en"
+    else:
+        source_is_english = detect_language("\n".join(result["paragraphs"])) == "fr"
+    if source_is_english:
+        return terms[0], terms[1]
+    return terms[1], terms[0]
+
+
+def _show_glossary_shortcut(terms, result, running):
+    with st.expander(t("proofread.refine.glossary_heading"), icon=":material/book:"):
+        st.caption(t("proofread.refine.glossary_caption"))
+        en_default, fr_default = _glossary_pair(terms, result)
+        pair_key = f"{en_default}|{fr_default}"
+        category = st.selectbox(
+            t("proofread.refine.glossary_category"),
+            options=GLOSSARY_CATEGORIES,
+            format_func=lambda c: t(f"settings.glossary.tab.{c}"),
+            key="proofread_glossary_category",
+            disabled=running,
+        )
+        en_term = st.text_input(
+            t("proofread.refine.glossary_en"), value=en_default,
+            key=f"proofread_glossary_en__{pair_key}", disabled=running,
+        ).strip()
+        fr_term = st.text_input(
+            t("proofread.refine.glossary_fr"), value=fr_default,
+            key=f"proofread_glossary_fr__{pair_key}", disabled=running,
+        ).strip()
+        if st.button(t("proofread.refine.glossary_add"), disabled=running or not en_term or not fr_term):
+            repo = TERM_REPOS[category](str(DEFAULT_DB_PATH))
+            existing = [entry for entry in repo.search(en_term) if entry.en_term.lower() == en_term.lower()]
+            if existing:
+                st.warning(t("proofread.refine.glossary_exists", en=existing[0].en_term, fr=existing[0].fr_term))
+            else:
+                repo.add(en_term=en_term, fr_term=fr_term)
+                st.success(t("proofread.refine.glossary_added", en=en_term, fr=fr_term))
 
 
 _, col, _ = st.columns([1, 8, 1])
@@ -118,7 +211,7 @@ with col:
             if st.button(t("proofread.button"), type="primary", disabled=running):
                 page_state.start_job()
         
-        if running and not source_missing:
+        if page_state.job_running("run") and not source_missing:
             progress = st.progress(0.0, text=t("proofread.spinner"))
             
             
@@ -126,12 +219,14 @@ with col:
                 progress.progress(done / total, text=t("proofread.progress", done=done, total=total))
             
             
+            # Kept with the result so a refinement can show the model the source.
+            source_bytes = source.getvalue() if source is not None else None
             with st.spinner(t("proofread.spinner")):
                 try:
                     docx_bytes, changes_text = run_proofread(
                         target_source=target,
                         workflow_slug=selected_slug,
-                        source_source=source,
+                        source_source=source_bytes,
                         target_filename=target.name,
                         max_iterations=int(max_iterations),
                         progress_callback=_on_chunk,
@@ -160,6 +255,12 @@ with col:
                     "docx_name": f"{stem}_proofread.docx",
                     "changes_name": f"{stem}_changes.txt",
                     "dedupe_key": current_key,
+                    "workflow_slug": selected_slug,
+                    "prompt_task": prompt_task,
+                    "source_bytes": source_bytes,
+                    "paragraphs": None,
+                    "source_paragraphs": None,
+                    "previous": None,
                 }
                 st.session_state.pop("proofread_target_uploader", None)
                 st.session_state.pop("proofread_source_uploader", None)
@@ -189,5 +290,109 @@ with col:
             mime="text/plain",
             type="tertiary",
         )
+
+        st.divider()
+        st.markdown(f"#### {t('proofread.refine.heading')}")
+        st.caption(t("proofread.refine.caption"))
+        _load_result_paragraphs(result)
+        refine_assignment = task_assignment(result["prompt_task"], DEFAULT_DB_PATH)
+
+        instruction = st.text_area(
+            t("proofread.refine.instruction_label"),
+            placeholder=t("proofread.refine.instruction_placeholder"),
+            key="proofread_refine_instruction",
+            disabled=running,
+        )
+        paragraph_text = st.text_input(
+            t("proofread.refine.paragraphs_label"),
+            help=t("proofread.refine.paragraphs_help"),
+            key="proofread_refine_paragraphs",
+            disabled=running,
+        )
+        refine_mode = st.radio(
+            t("proofread.model_mode_label"),
+            options=REFINE_MODES,
+            format_func=lambda mode: _refine_mode_label(mode, refine_assignment),
+            horizontal=True,
+            help=t("proofread.refine.mode_help"),
+            key="proofread_refine_mode",
+            disabled=running,
+        )
+
+        terms = instruction_terms(instruction)
+        refine_indices, selection_error = _refine_selection(result, instruction, paragraph_text)
+        if selection_error is not None:
+            st.error(selection_error)
+        elif instruction.strip() and not refine_indices:
+            st.info(t("proofread.refine.no_matches" if terms else "proofread.refine.need_terms"))
+        elif not instruction.strip() and refine_indices:
+            st.info(t("proofread.refine.need_instruction"))
+        elif refine_indices:
+            st.caption(t(
+                "proofread.refine.selected",
+                count=len(refine_indices), paragraphs=format_paragraph_numbers(refine_indices),
+            ))
+            refine_words = sum(len(result["paragraphs"][index].split()) for index in refine_indices)
+            models_by_label = {
+                _refine_mode_label(mode, refine_assignment): _refine_model(mode, refine_assignment)
+                for mode in REFINE_MODES
+            }
+            show_words_cost_estimate(
+                "proofread", models_by_label, _refine_mode_label(refine_mode, refine_assignment),
+                refine_words, REFINE_MAX_ITERATIONS,
+            )
+            if st.button(t("proofread.refine.button"), type="primary", disabled=running):
+                page_state.start_job("refine")
+
+        if len(terms) == 2:
+            _show_glossary_shortcut(terms, result, running)
+
+        if result["previous"] is not None:
+            if st.button(t("proofread.refine.undo"), icon=":material/undo:", type="tertiary", disabled=running):
+                result.update(result["previous"])
+                result["previous"] = None
+                result["paragraphs"] = None
+                st.rerun()
+
+        if page_state.job_running("refine") and refine_indices and instruction.strip():
+            refine_progress = st.progress(0.0, text=t("proofread.refine.spinner"))
+
+
+            def _on_batch(done, total):
+                refine_progress.progress(done / total, text=t("proofread.refine.progress", done=done, total=total))
+
+
+            if refine_mode == "max":
+                refine_model_name, refine_model_mode = REFINE_ESCALATION_MODEL, None
+            else:
+                refine_model_name, refine_model_mode = None, refine_mode
+            refined_bytes = None
+            with st.spinner(t("proofread.refine.spinner")):
+                try:
+                    refined_bytes, refine_text = run_refine(
+                        target_bytes=result["docx_bytes"],
+                        workflow_slug=result["workflow_slug"],
+                        instruction=instruction.strip(),
+                        paragraph_numbers=format_paragraph_numbers(refine_indices),
+                        source_bytes=result["source_bytes"],
+                        progress_callback=_on_batch,
+                        model_mode=refine_model_mode,
+                        model_name=refine_model_name,
+                        usage_id=st.session_state.get("usage_id"),
+                    )
+                except Exception as e:
+                    page_state.report("error", t("proofread.refine.error", error=str(e)))
+            refine_progress.empty()
+
+            if refined_bytes is not None:
+                result["previous"] = {"docx_bytes": result["docx_bytes"], "changes_text": result["changes_text"]}
+                result["docx_bytes"] = refined_bytes
+                result["changes_text"] = result["changes_text"].rstrip("\n") + "\n\n" + refine_text
+                result["paragraphs"] = None
+                if refine_text.rstrip().endswith("No changes."):
+                    page_state.report("info", t("proofread.refine.no_changes"))
+                else:
+                    page_state.report("success", t("proofread.refine.complete"))
+            page_state.finish_job()
 
 page_state.finish_job()

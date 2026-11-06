@@ -1190,6 +1190,221 @@ def _manual_review_section(source_bytes, result_bytes, db_path, checklist_unreso
     )
 
 
+# ---- Refinement ----
+
+# A refinement re-runs one reviewer instruction over only the paragraphs it
+# concerns: those containing a "quoted" term from the instruction, or those the
+# reviewer names by their [N] number from the change log.
+REFINE_MAX_ITERATIONS = 2
+
+_QUOTED_TERM = re.compile(r'"([^"]+)"|“([^”]+)”|«([^»]+)»')
+_PARAGRAPH_RANGE = re.compile(r"^¶?\s*(\d+)(?:\s*[-–]\s*¶?\s*(\d+))?$")
+
+REFINE_INSTRUCTION_HEADER = (
+    "ADDITIONAL INSTRUCTION FROM THE REVIEWER. These paragraphs have already been "
+    "proofread; apply the instruction below and change nothing else unless it is "
+    "clearly wrong. Where the instruction conflicts with the guidance above, the "
+    "instruction wins."
+)
+
+
+def instruction_terms(instruction):
+    terms = []
+    for match in _QUOTED_TERM.finditer(instruction):
+        term = next(group for group in match.groups() if group is not None).strip()
+        if term and term not in terms:
+            terms.append(term)
+    return terms
+
+
+def parse_paragraph_numbers(text, paragraph_count):
+    # "12, 40-45" -> sorted 0-based indices. Raises ValueError on anything that
+    # is not a number or range, or that falls outside the document.
+    indices = set()
+    for part in re.split(r"[,;]", text):
+        part = part.strip()
+        if not part:
+            continue
+        match = _PARAGRAPH_RANGE.match(part)
+        if match is None:
+            raise ValueError(f"not a paragraph number or range: {part!r}")
+        first = int(match.group(1))
+        last = int(match.group(2) or first)
+        if first > last:
+            first, last = last, first
+        if first < 1 or last > paragraph_count:
+            raise ValueError(f"paragraph {part} is outside 1..{paragraph_count}")
+        indices.update(range(first - 1, last))
+    return sorted(indices)
+
+
+def format_paragraph_numbers(indices):
+    # Sorted 0-based indices -> "3, 7, 12-15" (1-based, consecutive runs joined).
+    runs = []
+    for index in sorted(set(indices)):
+        if runs and index == runs[-1][1] + 1:
+            runs[-1][1] = index
+        else:
+            runs.append([index, index])
+    return ", ".join(
+        str(first + 1) if first == last else f"{first + 1}-{last + 1}"
+        for first, last in runs
+    )
+
+
+def select_refinement_paragraphs(target_paragraphs, source_paragraphs, terms):
+    # A paragraph concerns the instruction when a quoted term appears in it, or in
+    # the source paragraph at the same position (the translation keeps the
+    # source's structure, but only when the paragraph counts agree).
+    lowered_terms = [term.lower() for term in terms]
+    aligned = source_paragraphs is not None and len(source_paragraphs) == len(target_paragraphs)
+    selected = []
+    for index, text in enumerate(target_paragraphs):
+        if aligned:
+            text = text + "\n" + source_paragraphs[index]
+        lowered_text = text.lower()
+        if any(term in lowered_text for term in lowered_terms):
+            selected.append(index)
+    return selected
+
+
+def _glossary_regressions(source_paragraphs, before, after, db_path):
+    # A refinement can undo an earlier glossary correction. Flag each glossary
+    # term that was in place in a refined paragraph before and is gone after.
+    changed = {index for index, text in enumerate(after) if text != before[index]}
+    if not changed:
+        return []
+    source_lang = detect_language("\n".join(source_paragraphs))
+    if source_lang is None:
+        return []
+    changed_sources = [text if index in changed else "" for index, text in enumerate(source_paragraphs)]
+    warnings = []
+    for instance in find_located_instances(changed_sources, source_lang, str(db_path)):
+        index = instance.paragraph_index
+        hit = instance.hit
+        if target_satisfied(hit, before[index]) and not target_satisfied(hit, after[index]):
+            warnings.append(
+                f'Paragraph {index + 1}: the refinement removed the glossary term "{hit.target_term}" '
+                f'(for "{hit.source_term}"); please check it.'
+            )
+    return warnings
+
+
+def _refinement_header(instruction, paragraph_indices, model_name):
+    return (
+        "=== Refinement ===\n"
+        f"Instruction: {_one_line(instruction.strip())}\n"
+        f"Paragraphs: {format_paragraph_numbers(paragraph_indices)}\n"
+        f"Model: {model_name}\n\n"
+    )
+
+
+def refine_bytes(
+        target_bytes,
+        workflow_slug,
+        instruction,
+        paragraph_indices,
+        source_bytes=None,
+        max_iterations=REFINE_MAX_ITERATIONS,
+        progress_callback=None,
+        db_path=None,
+        model_name=None,
+        model_mode=None,
+):
+    # Re-runs the workflow's main prompt, with the instruction added, over the
+    # given 0-based paragraphs of an already proofread document. Returns
+    # (refined_docx_bytes, changes_text).
+    db_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    if not instruction.strip():
+        raise ValueError("the refinement instruction is empty")
+    if model_name is not None and model_name not in MODELS:
+        raise ValueError(f"unknown model {model_name!r}")
+    workflow_repo = WorkflowRepository(str(db_path))
+    workflow = workflow_repo.get(workflow_slug)
+    if workflow is None or workflow.deleted_at is not None:
+        raise ValueError(f"workflow {workflow_slug!r} not found")
+
+    # The first prompt step is the workflow's main proofreading pass.
+    prompt_steps = [step for step in workflow_repo.steps(workflow.id) if step.step_kind == "prompt"]
+    if not prompt_steps:
+        raise ValueError(f"workflow {workflow_slug!r} has no prompt step to refine with")
+    prompt = _resolve_prompt(PromptRepository(str(db_path)), prompt_steps[0].prompt_name)
+    system_prompt = f"{prompt.body}\n\n{REFINE_INSTRUCTION_HEADER}\n{instruction.strip()}"
+    if model_name is None:
+        model_name = task_model(prompt_task_for(workflow), db_path, model_mode)
+
+    target_paragraphs = read_docx_paragraphs(target_bytes)
+    source_paragraphs = read_docx_paragraphs(source_bytes) if source_bytes else None
+    for index in paragraph_indices:
+        if not 0 <= index < len(target_paragraphs):
+            raise ValueError(f"paragraph {index + 1} is outside 1..{len(target_paragraphs)}")
+    selected = sorted(index for index in set(paragraph_indices) if target_paragraphs[index].strip())
+    if not selected:
+        raise ValueError("no paragraphs with text were selected for the refinement")
+
+    paragraphs = list(target_paragraphs)
+    aligned = source_paragraphs is not None and len(source_paragraphs) == len(paragraphs)
+    iteration_blocks = []
+    warnings = []
+    batches = _batch_checklist_paragraphs(selected, paragraphs)
+    for batch_number, batch in enumerate(batches, start=1):
+        if aligned:
+            source_slice = [source_paragraphs[index] for index in batch]
+        else:
+            source_slice = _slice_source_for_chunk(source_paragraphs, batch[0], batch[-1] + 1, len(paragraphs))
+        batch_log_fields = {
+            "document": document_fingerprint(target_bytes), "workflow": workflow_slug,
+            "step": "refine", "chunk": batch_number, "chunks": len(batches),
+        }
+        with llm_log_context(**batch_log_fields):
+            updated, changes_per_iteration, filtered = _proofread_chunk(
+                [paragraphs[index] for index in batch], source_slice, system_prompt,
+                max_iterations, user_msg_suffix=PLACEHOLDER_INSTRUCTION, model_name=model_name,
+            )
+        for global_index, new_text in zip(batch, updated):
+            paragraphs[global_index] = new_text
+        if filtered:
+            warnings.append(
+                f"Paragraphs {format_paragraph_numbers(batch)} hit the Azure content filter "
+                "during the refinement and were left only partly refined."
+            )
+        local_to_global = {local: global_index for local, global_index in enumerate(batch, start=1)}
+        for iteration, changes in enumerate(changes_per_iteration, start=1):
+            if len(batches) == 1:
+                header = f"Refinement - Iteration {iteration}"
+            else:
+                header = f"Refinement - Batch {batch_number}/{len(batches)}, Iteration {iteration}"
+            iteration_blocks.append((header, _remap_checklist_change_lines(changes, local_to_global)))
+        if progress_callback is not None:
+            progress_callback(batch_number, len(batches))
+
+    header = _refinement_header(instruction, selected, model_name)
+    if paragraphs == target_paragraphs:
+        return target_bytes, header + _render_changes_text(iteration_blocks, warnings)
+
+    if aligned:
+        warnings += _glossary_regressions(source_paragraphs, target_paragraphs, paragraphs, db_path)
+    output_buffer = io.BytesIO()
+    warnings += apply_corrections(target_bytes, paragraphs, output_buffer)
+    result_bytes = output_buffer.getvalue()
+
+    # The same deterministic finishing passes as proofread_bytes, so a refinement
+    # cannot leave behind an acronym or spacing that the proofread had fixed.
+    if source_paragraphs is not None:
+        acronym_lang = detect_language("\n".join(source_paragraphs))
+    else:
+        acronym_lang = {"fr": "en", "en": "fr"}.get(detect_language("\n".join(paragraphs)))
+    acronym_map = unambiguous_acronym_map(str(db_path), acronym_lang)
+    if acronym_map:
+        result_bytes, _ = enforce_acronyms(result_bytes, acronym_map)
+    target_lang = detect_language("\n".join(paragraphs))
+    if target_lang in ("en", "fr"):
+        result_bytes, _ = localize_document_bytes(result_bytes, target_lang)
+    result_bytes, _ = finalize_document_bytes(result_bytes)
+
+    return result_bytes, header + _render_changes_text(iteration_blocks, warnings)
+
+
 def proofread(target_path, workflow_slug, source_path=None,
               max_iterations=DEFAULT_MAX_ITERATIONS, output_dir=None,
               db_path=None, citation_backup_path=None):

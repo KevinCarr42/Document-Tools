@@ -564,6 +564,17 @@ class TestTrackRun:
         [status] = sqlite3.connect(db_path).execute("SELECT status FROM runs").fetchone()
         assert status == "failed"
 
+    def test_refinement_instruction_is_recorded(self, fake_openai, tmp_path, monkeypatch):
+        from src.repositories import RunRepository
+        monkeypatch.delenv("LLM_USAGE_LOG", raising=False)
+        self._respond_with_usage(fake_openai)
+        db_path = tmp_path / "runs.db"
+
+        with helpers.track_run("refine", db_path, instruction="always use X"):
+            helpers.chat_with("gpt-6.1-sol-low", "hi")
+
+        assert RunRepository(str(db_path)).refinements()[0].instruction == "always use X"
+
     def test_run_without_llm_calls_is_not_recorded(self, tmp_path):
         from src.repositories import RunRepository
         db_path = tmp_path / "runs.db"

@@ -440,3 +440,29 @@ class TestRunRepository:
         repo.record("proofread", None, None, "ok", _run_totals(0.1, models=("a", "b")))
         [models] = repo._conn.execute("SELECT models FROM runs").fetchone()
         assert models == "a,b"
+
+    def test_refinements_lists_only_runs_with_an_instruction_newest_first(self, tmp_path):
+        repo = RunRepository(str(tmp_path / "t.db"))
+        repo.record("proofread", "fast", None, "ok", _run_totals(0.25))
+        repo.record("refine", "high", None, "ok", _run_totals(0.02), instruction="first")
+        repo.record("refine", None, None, "ok", _run_totals(0.05), instruction="second")
+        refinements = repo.refinements()
+        assert [refinement.instruction for refinement in refinements] == ["second", "first"]
+        assert refinements[0].cost_cad == pytest.approx(0.05)
+
+    def test_migration_adds_the_instruction_column(self, tmp_path):
+        import sqlite3
+        db_path = tmp_path / "old.db"
+        conn = sqlite3.connect(db_path)
+        conn.execute(
+            "CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, task TEXT NOT NULL, "
+            "model_mode TEXT, models TEXT NOT NULL, status TEXT NOT NULL, calls INTEGER NOT NULL, "
+            "input_tokens INTEGER NOT NULL, cached_input_tokens INTEGER NOT NULL, "
+            "output_tokens INTEGER NOT NULL, cost_cad REAL NOT NULL, usage_id TEXT, "
+            "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+        )
+        conn.commit()
+        conn.close()
+        repo = RunRepository(str(db_path))
+        repo.record("refine", None, None, "ok", _run_totals(0.01), instruction="kept")
+        assert repo.refinements()[0].instruction == "kept"

@@ -77,7 +77,7 @@ def _usage_counts(response):
 
 
 @contextlib.contextmanager
-def track_run(task, db_path, model_mode=None, usage_id=None):
+def track_run(task, db_path, model_mode=None, usage_id=None, instruction=None):
     totals = {"calls": 0, "models": [], "input_tokens": 0, "cached_input_tokens": 0,
               "output_tokens": 0, "cost_cad": 0.0}
     token = _RUN_TOTALS.set(totals)
@@ -88,7 +88,7 @@ def track_run(task, db_path, model_mode=None, usage_id=None):
     finally:
         _RUN_TOTALS.reset(token)
         if totals["calls"]:
-            RunRepository(str(db_path)).record(task, model_mode, usage_id, status, totals)
+            RunRepository(str(db_path)).record(task, model_mode, usage_id, status, totals, instruction)
 
 
 def _add_to_run_totals(response):
@@ -390,6 +390,12 @@ TASK_DEFAULTS = {
     "lexical_checklist": _PROOFREAD_DEFAULTS,
     "summary": {"fast_model": "gpt-6.1-sol-low", "high_model": "gpt-6-astra-medium", "default_mode": "high"},
 }
+
+
+# A refinement can explicitly escalate to the most capable model. It is never
+# the automatic choice: the evaluation found Astra no better than Sol (low) at
+# proofreading, for up to 5 times the cost.
+REFINE_ESCALATION_MODEL = "gpt-6-astra-medium"
 
 
 def task_assignment(task, db_path):

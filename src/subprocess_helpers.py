@@ -205,3 +205,51 @@ def run_proofread(target_source, workflow_slug, source_source=None, target_filen
         out_text = changes_out.read_text(encoding="utf-8")
         gc.collect()
         return out_bytes, out_text
+
+
+def run_refine(target_bytes, workflow_slug, instruction, paragraph_numbers, source_bytes=None,
+               progress_callback=None, model_mode=None, model_name=None, usage_id=None):
+    with tempfile.TemporaryDirectory(prefix="refine_") as tmp:
+        tmp = Path(tmp)
+        in_path = tmp / "target.docx"
+        in_path.write_bytes(target_bytes)
+        docx_out = tmp / "out.docx"
+        changes_out = tmp / "changes.txt"
+        
+        cmd = [
+            _python(), "-m", "src.refine_cli",
+            str(in_path),
+            "--workflow-slug", workflow_slug,
+            "--instruction", instruction,
+            "--paragraphs", paragraph_numbers,
+            "--docx-out", str(docx_out),
+            "--changes-out", str(changes_out),
+        ]
+        if source_bytes is not None:
+            src_path = tmp / "source.docx"
+            src_path.write_bytes(source_bytes)
+            cmd.extend(["--source", str(src_path)])
+        if model_name is not None:
+            cmd.extend(["--model", model_name])
+        if model_mode is not None:
+            cmd.extend(["--model-mode", model_mode])
+        if usage_id is not None:
+            cmd.extend(["--usage-id", usage_id])
+        
+        err_path = tmp / "stderr.txt"
+        with open(err_path, "w", encoding="utf-8") as errf:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf, text=True, bufsize=1)
+            for line in proc.stdout:
+                progress = _parse_progress(line.strip())
+                if progress is not None and progress_callback is not None:
+                    progress_callback(*progress)
+            proc.wait()
+        
+        if proc.returncode != 0:
+            err = err_path.read_text(encoding="utf-8", errors="replace").strip() or "refine subprocess failed"
+            raise _classify_subprocess_failure(err)
+        
+        out_bytes = docx_out.read_bytes()
+        out_text = changes_out.read_text(encoding="utf-8")
+        gc.collect()
+        return out_bytes, out_text

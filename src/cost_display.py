@@ -28,14 +28,19 @@ def show_cost_estimate(run_task, assignment, model_mode, upload, passes=None):
     words = _word_count(upload)
     if words is None:
         return
+    models_by_label = {t(f"settings.models.mode.{mode}"): assignment[f"{mode}_model"] for mode in MODEL_MODES}
+    show_words_cost_estimate(run_task, models_by_label, t(f"settings.models.mode.{model_mode}"), words, passes)
+
+
+def show_words_cost_estimate(run_task, models_by_label, chosen_label, words, passes=None):
     estimates = {
-        mode: estimate_cost(run_task, assignment[f"{mode}_model"], words, passes)
-        for mode in MODEL_MODES
+        label: estimate_cost(run_task, model_key, words, passes)
+        for label, model_key in models_by_label.items()
     }
     parts = [
-        t("cost.estimate_part", mode=t(f"settings.models.mode.{mode}"), cost=money(estimates[mode]))
-        for mode in MODEL_MODES
+        t("cost.estimate_part", mode=label, cost=money(estimate))
+        for label, estimate in estimates.items()
     ]
     st.caption(_escape_dollars(t("cost.estimate", words=f"{words:,}", estimates=" · ".join(parts))))
-    if estimates[model_mode] > COST_WARNING_THRESHOLD:
-        st.warning(_escape_dollars(t("cost.warning", cost=money(estimates[model_mode]))))
+    if estimates[chosen_label] > COST_WARNING_THRESHOLD:
+        st.warning(_escape_dollars(t("cost.warning", cost=money(estimates[chosen_label]))))

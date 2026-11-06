@@ -65,3 +65,20 @@ def render():
         _spend_table(run_repo.spend_by_task(), t("settings.costs.col.task"), lambda task: t(f"cost.task.{task}")),
         hide_index=True,
     )
+
+    refinements = run_repo.refinements()
+    if refinements:
+        st.markdown(f"##### {t('settings.costs.refinements')}")
+        st.caption(t("settings.costs.refinements_help"))
+        st.dataframe(
+            [
+                {
+                    t("settings.costs.col.date"): refinement.created_at,
+                    t("settings.costs.col.instruction"): refinement.instruction,
+                    t("settings.costs.col.models"): refinement.models,
+                    t("settings.costs.col.cost"): money(refinement.cost_cad),
+                }
+                for refinement in refinements
+            ],
+            hide_index=True,
+        )

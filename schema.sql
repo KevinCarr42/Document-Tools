@@ -114,7 +114,9 @@ CREATE TABLE IF NOT EXISTS usage_ids (
 -- One row per proofread or summary run that made LLM calls: tokens summed over
 -- every call, and the cost at our billed price (src/helpers.call_cost). models
 -- lists every MODELS key the run used, comma-separated. usage_id is the
--- anonymous ID above, when the run came from the app.
+-- anonymous ID above, when the run came from the app. instruction is the
+-- reviewer's text for a refinement run, kept so recurring instructions can be
+-- turned into prompt revisions or glossary entries.
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task TEXT NOT NULL,
@@ -127,6 +129,7 @@ CREATE TABLE IF NOT EXISTS runs (
     output_tokens INTEGER NOT NULL,
     cost_cad REAL NOT NULL,
     usage_id TEXT,
+    instruction TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

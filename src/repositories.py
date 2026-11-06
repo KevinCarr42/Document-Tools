@@ -70,6 +70,8 @@ TableVariable = namedtuple("TableVariable", [
 
 Spend = namedtuple("Spend", ["label", "runs", "users", "cost_cad"])
 
+Refinement = namedtuple("Refinement", ["created_at", "instruction", "models", "cost_cad"])
+
 
 def _connect(db_path):
     conn = sqlite3.connect(db_path)
@@ -176,6 +178,12 @@ def _migrate(conn):
              DROP TABLE model_assignments;
              ALTER TABLE model_assignments_new RENAME TO model_assignments;
         """)
+        conn.commit()
+
+    # v5 -> v6: runs records a refinement's instruction.
+    runs_cols = _table_columns(conn, "runs")
+    if runs_cols and "instruction" not in runs_cols:
+        cursor.execute("ALTER TABLE runs ADD COLUMN instruction TEXT")
         conn.commit()
 
 
@@ -482,18 +490,26 @@ class RunRepository:
     def __init__(self, db_path):
         self._conn = _connect(db_path)
 
-    def record(self, task, model_mode, usage_id, status, totals):
+    def record(self, task, model_mode, usage_id, status, totals, instruction=None):
         self._conn.execute(
             "INSERT INTO runs (task, model_mode, models, status, calls, input_tokens, "
-            "cached_input_tokens, output_tokens, cost_cad, usage_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "cached_input_tokens, output_tokens, cost_cad, usage_id, instruction) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 task, model_mode, ",".join(totals["models"]), status, totals["calls"],
                 totals["input_tokens"], totals["cached_input_tokens"], totals["output_tokens"],
-                totals["cost_cad"], usage_id,
+                totals["cost_cad"], usage_id, instruction,
             ),
         )
         self._conn.commit()
+
+    def refinements(self, limit=100):
+        rows = self._conn.execute(
+            "SELECT created_at, instruction, models, cost_cad FROM runs "
+            "WHERE instruction IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [Refinement(*row) for row in rows]
 
     def spend_by_month(self):
         return self._spend_by("strftime('%Y-%m', created_at)", "label DESC")
