@@ -8,7 +8,7 @@ from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
 from src.formatting.definitions import (
-    DefinitionError, DefinitionRepository, seed_bundle, validate,
+    DefinitionError, DefinitionRepository, load_workflow, seed_bundle, validate,
 )
 from src.formatting.report import counts, render_text
 from src.formatting.rule_types import RULE_TYPES
@@ -339,10 +339,9 @@ class TestSeeding:
         assert raised.value.problems[0].startswith("secondary_author: ")
         assert DefinitionRepository(db_path).live("reference_list", "secondary_series") is None
 
-    def test_seeded_workflow_runs_from_the_database(self, tmp_path, monkeypatch):
-        from src import format_cli
+    def test_seeded_workflow_loads_from_the_database(self, tmp_path):
         db_path = str(tmp_path / "seed.db")
         seed_bundle(db_path, SEED)
-        definition, layout, lists = format_cli._from_database(db_path, "secondary_author")
+        definition, layout, lists = load_workflow(db_path, "secondary_author")
         assert (definition, layout) == (AUTHOR, LAYOUT)
         assert set(lists) == set(LISTS)

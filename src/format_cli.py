@@ -3,11 +3,10 @@ import json
 import sys
 from pathlib import Path
 
-from src.formatting.definitions import DefinitionRepository
-from src.formatting.report import render_text, to_records
+from src.formatting.definitions import load_workflow
+from src.formatting.report import confirmed_facts, render_text, to_records
 from src.formatting.runner import run_workflow
 from src.proofreader import DEFAULT_DB_PATH
-from src.repositories import WorkflowRepository
 from src.utils import configure_logging
 
 
@@ -21,21 +20,6 @@ def _from_bundle(bundle_path, slug):
     layouts = {item["slug"]: item["body"] for item in bundle.get("publication_types", [])}
     lists = {item["slug"]: item["body"] for item in bundle.get("reference_lists", [])}
     return workflow["body"], layouts.get(workflow.get("publication_type"), {}), lists
-
-
-def _from_database(db_path, slug):
-    header = WorkflowRepository(db_path).get(slug)
-    definitions = DefinitionRepository(db_path)
-    workflow = definitions.live("workflow", slug)
-    if header is None or workflow is None:
-        raise ValueError(f"'{slug}' is not a published formatting workflow")
-    layout = definitions.live("publication_type", header.publication_type)
-    lists = {}
-    for reference_list in definitions.list_reference_lists():
-        live = definitions.live("reference_list", reference_list.slug)
-        if live is not None:
-            lists[reference_list.slug] = live.body
-    return workflow.body, layout.body if layout else {}, lists
 
 
 def main():
@@ -57,9 +41,9 @@ def main():
     if args.bundle:
         definition, layout, lists = _from_bundle(args.bundle, args.workflow)
     else:
-        definition, layout, lists = _from_database(args.db, args.workflow)
+        definition, layout, lists = load_workflow(args.db, args.workflow)
 
-    docx_bytes, outcomes, _ = run_workflow(
+    docx_bytes, outcomes, context = run_workflow(
         definition, layout, Path(args.input).read_bytes(),
         lists=lists,
         inputs=json.loads(args.inputs) if args.inputs else None,
@@ -70,7 +54,8 @@ def main():
     if args.output:
         Path(args.output).write_bytes(docx_bytes)
     if args.results_out:
-        Path(args.results_out).write_text(json.dumps(to_records(outcomes), ensure_ascii=False), encoding="utf-8")
+        results = {"records": to_records(outcomes), "confirmed": confirmed_facts(layout, context)}
+        Path(args.results_out).write_text(json.dumps(results, ensure_ascii=False), encoding="utf-8")
     report = render_text(definition, outcomes, args.lang)
     if args.report_out:
         Path(args.report_out).write_text(report, encoding="utf-8")

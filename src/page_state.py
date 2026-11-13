@@ -36,6 +36,17 @@ PAGE_RESULT_KEYS = {
         "format_job_messages",
     ],
     "summary": ["summary_result", "summary_job", "summary_job_messages"],
+    # The author app's only page (author_app.py); not a tab of the staff app.
+    "author": [
+        "author_file_id",
+        "author_name",
+        "author_original_size",
+        "author_shrunk_bytes",
+        "author_inputs",
+        "author_result",
+        "author_job",
+        "author_job_messages",
+    ],
 }
 
 # The job each page is running, if any (see PageState.start_job). Leaving the
@@ -61,6 +72,7 @@ PAGE_UPLOADER_KEYS = {
     "shrink": ["shrink_uploader"],
     "format": ["format_uploader"],
     "summary": ["summary_uploader"],
+    "author": ["author_uploader"],
 }
 
 

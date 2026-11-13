@@ -1,4 +1,5 @@
 import gc
+import json
 import logging
 import shutil
 import subprocess
@@ -116,6 +117,44 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
         out = out_path.read_bytes()
         gc.collect()
         return out
+
+
+# Returns (docx_bytes, results). results is {"records": [...], "confirmed":
+# {...}} as written by format_cli.
+def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_fixes=True, inputs=None):
+    with tempfile.TemporaryDirectory(prefix="format_") as tmp:
+        tmp = Path(tmp)
+        in_path = tmp / filename
+        _write_source(source, in_path)
+        release_upload(source)
+        gc.collect()
+        docx_out = tmp / "out.docx"
+        results_out = tmp / "results.json"
+
+        cmd = [
+            _python(), "-m", "src.format_cli",
+            str(in_path),
+            "--workflow", workflow_slug,
+            "--db", str(db_path),
+            "--output", str(docx_out),
+            "--results-out", str(results_out),
+            "--report-out", str(tmp / "report.txt"),
+        ]
+        if stage_keys is not None:
+            cmd.extend(["--stages", ",".join(stage_keys)])
+        if not apply_fixes:
+            cmd.append("--no-fixes")
+        if inputs:
+            cmd.extend(["--inputs", json.dumps(inputs)])
+
+        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr.strip() or "format subprocess failed")
+
+        out_bytes = docx_out.read_bytes()
+        results = json.loads(results_out.read_text(encoding="utf-8"))
+        gc.collect()
+        return out_bytes, results
 
 
 def run_summarize(target_source, prompt_name, target_filename="document.docx", progress_callback=None, model_mode=None,

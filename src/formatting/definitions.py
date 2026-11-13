@@ -443,6 +443,23 @@ class DefinitionRepository:
 # workflows it includes, their publication types, and the reference lists any
 # of them point at.
 
+# Everything a run needs: the live workflow, its publication type's layout,
+# and every published list. Returns (definition, layout, lists) as bodies.
+def load_workflow(db_path, slug):
+    header = WorkflowRepository(db_path).get(slug)
+    definitions = DefinitionRepository(db_path)
+    workflow = definitions.live("workflow", slug)
+    if header is None or workflow is None:
+        raise ValueError(f"'{slug}' is not a published formatting workflow")
+    layout = definitions.live("publication_type", header.publication_type)
+    lists = {}
+    for reference_list in definitions.list_reference_lists():
+        live = definitions.live("reference_list", reference_list.slug)
+        if live is not None:
+            lists[reference_list.slug] = live.body
+    return workflow.body, layout.body if layout else {}, lists
+
+
 def export_workflow(db_path, slug):
     workflows = WorkflowRepository(db_path)
     definitions = DefinitionRepository(db_path)

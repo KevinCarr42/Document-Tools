@@ -1,0 +1,305 @@
+import io
+
+import pytest
+from docx import Document
+from streamlit.testing.v1 import AppTest
+
+from src.formatting.definitions import seed_bundle
+from src.formatting.report import (
+    confirm_choices, confirmed_facts, outcomes_from_records, render_text, to_records,
+)
+from src.formatting.runner import build_context, run_workflow
+from src.repositories import AppSettingRepository
+from src.subprocess_helpers import run_format
+from tests.test_formatting_layout import (
+    CITATION_EN, FILL_EN, LAYOUT, LISTS, ROOT, SEED, _fill, _save, _template,
+)
+from tests.test_formatting_seed import AUTHOR
+
+PAGE = str(ROOT / "author_pages" / "check.py")
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+SERIES_FACT = next(fact for fact in LAYOUT["facts"] if fact["key"] == "series")
+LANGUAGE_FACT = next(fact for fact in LAYOUT["facts"] if fact["key"] == "language")
+
+
+@pytest.fixture(scope="module")
+def filled_bytes():
+    return _fill(_template("en"), FILL_EN, CITATION_EN)
+
+
+@pytest.fixture
+def author_db(tmp_path, monkeypatch):
+    db_path = tmp_path / "author.db"
+    seed_bundle(str(db_path), SEED)
+    monkeypatch.setattr("src.proofreader.DEFAULT_DB_PATH", db_path)
+    return str(db_path)
+
+
+def _page(language="en"):
+    page = AppTest.from_file(PAGE, default_timeout=120)
+    page.session_state["lang"] = language
+    return page.run()
+
+
+def _button(page, label):
+    return next(button for button in page.button if button.label == label)
+
+
+def _text(page):
+    elements = list(page.markdown) + list(page.caption) + list(page.warning) + list(page.success) + list(page.info) + list(page.error)
+    return "\n".join(element.value for element in elements)
+
+
+class TestConfirmedFacts:
+    def test_input_overrides_a_confirmed_fact(self):
+        facts = build_context(_template("en"), LAYOUT, LISTS, inputs={"series": "data_fish"}).facts
+        assert (facts["series"].value, facts["series"].found) == ("data_fish", True)
+        assert facts["language"].value == "en"
+
+    def test_input_does_not_override_other_facts(self):
+        facts = build_context(_template("en"), LAYOUT, LISTS, inputs={"issn": "typed"}).facts
+        assert facts["issn"].value == "1488-5379"
+
+    def test_detected_values_are_reported(self, filled_bytes):
+        context = build_context(filled_bytes, LAYOUT, LISTS)
+        assert confirmed_facts(LAYOUT, context) == {"series": "tech_fish", "language": "en"}
+        document = Document()
+        document.add_paragraph("A memo.")
+        context = build_context(_save(document), LAYOUT, LISTS)
+        assert confirmed_facts(LAYOUT, context) == {"series": None, "language": None}
+
+    def test_choices_are_labelled_in_the_readers_language(self):
+        english = dict(confirm_choices(SERIES_FACT, LISTS, "en"))
+        french = dict(confirm_choices(SERIES_FACT, LISTS, "fr"))
+        assert len(english) == 7
+        assert english["tech_fish"] == "Canadian Technical Report of Fisheries and Aquatic Sciences"
+        assert french["tech_fish"] == "Rapport technique canadien des sciences halieutiques et aquatiques"
+        assert confirm_choices(LANGUAGE_FACT, LISTS, "fr") == [("en", "en"), ("fr", "fr")]
+
+    def test_wrong_series_can_be_corrected(self, filled_bytes):
+        _, outcomes, context = run_workflow(AUTHOR, LAYOUT, filled_bytes, lists=LISTS, inputs={"series": "data_fish"})
+        statuses = {outcome.rule["key"]: outcome.status for outcome in outcomes}
+        assert context.facts["series"].value == "data_fish"
+        assert statuses["issn_matches_series"] == "problem"
+
+
+class TestRecords:
+    @pytest.fixture(scope="class")
+    def outcomes(self, filled_bytes):
+        return run_workflow(AUTHOR, LAYOUT, filled_bytes, lists=LISTS)[1]
+
+    def test_round_trip(self, outcomes):
+        rebuilt = outcomes_from_records(AUTHOR, to_records(outcomes))
+        assert [(outcome.rule["key"], outcome.status, outcome.findings) for outcome in rebuilt] == [
+            (outcome.rule["key"], outcome.status, outcome.findings) for outcome in outcomes
+        ]
+        assert render_text(AUTHOR, rebuilt, "fr") == render_text(AUTHOR, outcomes, "fr")
+
+    def test_records_for_rules_no_longer_in_the_workflow_are_dropped(self, outcomes):
+        records = to_records(outcomes)
+        records[0]["rule"] = "removed_since"
+        assert len(outcomes_from_records(AUTHOR, records)) == len(outcomes) - 1
+
+    def test_ticked_manual_items_are_marked(self, outcomes):
+        report = render_text(AUTHOR, outcomes, "en", ticked={"isbn_unique"})
+        assert "[x] The ISBN does not already exist in the DFO Library Catalogue" in report
+        assert "[ ] The page count in the citation matches the pagination of the report" in report
+
+
+class TestRunFormat:
+    def test_returns_the_document_and_results(self, author_db, filled_bytes):
+        docx_bytes, results = run_format(filled_bytes, "report.docx", "secondary_author", author_db)
+        assert results["confirmed"] == {"series": "tech_fish", "language": "en"}
+        assert len(results["records"]) == 62
+        assert Document(io.BytesIO(docx_bytes)).paragraphs
+
+    def test_options_reach_the_run(self, author_db, filled_bytes):
+        _, results = run_format(
+            filled_bytes, "report.docx", "secondary_author", author_db,
+            stage_keys=["colophon_page"], apply_fixes=False, inputs={"language": "fr"},
+        )
+        assert {record["stage"] for record in results["records"]} == {"colophon_page"}
+        assert results["confirmed"]["language"] == "fr"
+
+    def test_failure_raises(self, author_db, filled_bytes):
+        with pytest.raises(RuntimeError):
+            run_format(filled_bytes, "report.docx", "no_such_workflow", author_db)
+
+
+class TestMaxDocumentSetting:
+    def test_default_and_saved_value(self, tmp_path):
+        settings = AppSettingRepository(str(tmp_path / "settings.db"))
+        assert settings.max_document_mb() == 10
+        settings.set("max_document_mb", 25)
+        assert settings.max_document_mb() == 25
+
+    def test_unusable_value_falls_back_to_the_default(self, tmp_path):
+        settings = AppSettingRepository(str(tmp_path / "settings.db"))
+        settings.set("max_document_mb", "lots")
+        assert settings.max_document_mb() == 10
+        settings.set("max_document_mb", 0)
+        assert settings.max_document_mb() == 10
+
+
+class TestAuthorPage:
+    def test_no_published_checklist(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("src.proofreader.DEFAULT_DB_PATH", tmp_path / "empty.db")
+        page = _page()
+        assert not page.exception
+        assert "No checklist is available yet" in page.info[0].value
+        assert len(page.file_uploader) == 0
+
+    def test_starts_with_only_the_checklist_and_the_upload(self, author_db):
+        page = _page()
+        assert not page.exception
+        assert page.title[0].value == "Check your publication's formatting"
+        assert page.selectbox[0].options == ["Secondary publications: author formatting checklist"]
+        assert [button.label for button in page.button] == ["Français"]
+
+    def test_language_toggle(self, author_db):
+        page = _page()
+        _button(page, "Français").click().run()
+        assert page.title[0].value == "Vérifier la mise en forme de votre publication"
+        assert page.selectbox[0].options[0].startswith("Publications secondaires")
+
+    def test_staff_only_workflows_are_not_offered(self, author_db):
+        import sqlite3
+        connection = sqlite3.connect(author_db)
+        connection.execute("UPDATE workflows SET audience = 'staff' WHERE slug = 'secondary_author'")
+        connection.commit()
+        connection.close()
+        page = _page()
+        assert "No checklist is available yet" in page.info[0].value
+
+    def test_checks_a_document_and_shows_the_report(self, author_db, filled_bytes):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        assert not page.warning
+        assert "MB or smaller" not in _text(page)
+        _button(page, "Check my document").click().run()
+        assert not page.exception
+        text = _text(page)
+        assert "45 passed · 4 to check · 1 problems · 12 to confirm by hand" in text
+        assert "The ISBN is a complete, valid number" in text
+        assert "978-0-660-12345-6" in text
+        assert "Colophon page" in text
+        confirm = {box.label: box.value for box in page.selectbox}
+        assert (confirm["Series"], confirm["Report language"]) == ("tech_fish", "en")
+        manual = [box for box in page.checkbox if box.key and "_tick_" in box.key]
+        assert len(manual) == 12
+        assert _button(page, "Check again")
+
+    def test_report_follows_the_language(self, author_db, filled_bytes):
+        page = _page("fr")
+        page.file_uploader[0].upload("rapport.docx", filled_bytes, DOCX_MIME).run()
+        _button(page, "Vérifier mon document").click().run()
+        text = _text(page)
+        assert "Page colophon" in text
+        assert "L'ISBN est un numéro complet et valide" in text
+
+    def test_chosen_sections_only(self, author_db, filled_bytes):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        for box in page.checkbox:
+            if box.key and box.key.startswith("author_stage_") and not box.key.endswith("_colophon_page"):
+                box.uncheck()
+        page.run()
+        _button(page, "Check my document").click().run()
+        stages = {record["stage"] for record in page.session_state["author_result"]["records"]}
+        assert stages == {"colophon_page"}
+
+    def test_correcting_the_series_and_checking_again(self, author_db, filled_bytes):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _button(page, "Check my document").click().run()
+        series = next(box for box in page.selectbox if box.label == "Series")
+        series.select("data_fish").run()
+        assert "Select Check again" in _text(page)
+        _button(page, "Check again").click().run()
+        result = page.session_state["author_result"]
+        assert result["confirmed"]["series"] == "data_fish"
+        statuses = {record["rule"]: record["status"] for record in result["records"]}
+        assert statuses["issn_matches_series"] == "problem"
+
+    def test_unrecognised_document_asks_for_the_series(self, author_db, make_docx):
+        page = _page()
+        page.file_uploader[0].upload("memo.docx", make_docx(["Just a memo."]), DOCX_MIME).run()
+        _button(page, "Check my document").click().run()
+        assert not page.exception
+        assert "could not be recognised" in page.warning[0].value
+
+    def test_new_upload_clears_the_previous_result(self, author_db, filled_bytes, make_docx):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _button(page, "Check my document").click().run()
+        page.file_uploader[0].set_value(("memo.docx", make_docx(["Just a memo."]), DOCX_MIME)).run()
+        assert page.session_state["author_result"] is None
+        assert page.session_state["author_name"] == "memo.docx"
+
+
+class TestEntryPoint:
+    def test_author_app_shows_the_page_and_no_navigation(self, author_db, monkeypatch):
+        # The test harness has no browser cookies for the usage counter to read.
+        monkeypatch.setattr("src.access.track_usage", lambda: None)
+        app = AppTest.from_file(str(ROOT / "author_app.py"), default_timeout=120).run()
+        assert not app.exception
+        assert app.title[0].value == "Check your publication's formatting"
+        assert len(app.file_uploader) == 1
+
+    def test_author_app_imports_no_staff_pages_or_settings(self):
+        sources = (ROOT / "author_app.py").read_text(encoding="utf-8") + (ROOT / "author_pages" / "check.py").read_text(encoding="utf-8")
+        assert "src.views.settings" not in sources
+        assert "pages/" not in sources.replace("author_pages/", "")
+
+
+def _render_formatting_settings():
+    from src.views import settings_formatting
+    settings_formatting.render()
+
+
+class TestFormattingSettings:
+    def test_saving_the_size_limit(self, tmp_path, monkeypatch):
+        db_path = str(tmp_path / "settings.db")
+        monkeypatch.setattr("src.views.settings_formatting.DB_PATH", db_path)
+        view = AppTest.from_function(_render_formatting_settings, default_timeout=60).run()
+        assert not view.exception
+        assert view.number_input[0].value == 10
+        view.number_input[0].set_value(25)
+        _button(view, "Save").click().run()
+        assert AppSettingRepository(db_path).max_document_mb() == 25
+        assert view.success[0].value == "Saved."
+
+
+class TestSizePrompt:
+    @pytest.fixture
+    def large_bytes(self, tmp_path, make_docx_with_image):
+        return make_docx_with_image(tmp_path / "large.docx", width=2400, height=2400).read_bytes()
+
+    def test_oversized_document_is_offered_shrinking(self, author_db, large_bytes):
+        AppSettingRepository(author_db).set("max_document_mb", 1)
+        assert len(large_bytes) > 1024 * 1024
+        page = _page()
+        page.file_uploader[0].upload("large.docx", large_bytes, DOCX_MIME).run()
+        assert "Publications must be 1 MB or smaller" in page.warning[0].value
+        assert _button(page, "Shrink images")
+        assert _button(page, "Check my document")
+
+    def test_limit_is_not_mentioned_under_it(self, author_db, large_bytes):
+        page = _page()
+        page.file_uploader[0].upload("large.docx", large_bytes, DOCX_MIME).run()
+        assert not page.warning
+        assert "Shrink images" not in [button.label for button in page.button]
+
+    def test_shrunk_document_is_the_one_checked(self, author_db, large_bytes):
+        AppSettingRepository(author_db).set("max_document_mb", 1)
+        page = _page()
+        page.file_uploader[0].upload("large.docx", large_bytes, DOCX_MIME).run()
+        _button(page, "Shrink images").click().run()
+        assert not page.exception
+        shrunk = page.session_state["author_shrunk_bytes"]
+        assert len(shrunk) < len(large_bytes)
+        assert "The images were reduced" in _text(page)
+        assert "Shrink images" not in [button.label for button in page.button]
+        _button(page, "Check my document").click().run()
+        assert not page.exception
+        assert len(page.session_state["author_result"]["docx"]) < len(large_bytes)

@@ -4,6 +4,8 @@ import streamlit as st
 
 from src.i18n import t
 from src.page_state import PageState
+from src.proofreader import DEFAULT_DB_PATH
+from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 
@@ -19,7 +21,7 @@ with col:
         t("shrink.target_label"),
         min_value=1,
         max_value=100,
-        value=10,
+        value=min(AppSettingRepository(str(DEFAULT_DB_PATH)).max_document_mb(), 100),
         step=1,
         disabled=running,
     )

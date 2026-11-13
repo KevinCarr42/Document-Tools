@@ -2,7 +2,7 @@ import streamlit as st
 
 from src.access import is_admin, listen_for_admin_code
 from src.i18n import t, toggle_lang
-from src.views import open_view, settings_costs, settings_glossary, settings_models, settings_prompts, settings_workflows
+from src.views import open_view, settings_costs, settings_formatting, settings_glossary, settings_models, settings_prompts, settings_workflows
 
 
 def _render_summary_prompts():
@@ -16,9 +16,10 @@ VIEWS = {
     "glossary": settings_glossary.render,
     "models": settings_models.render,
     "costs": settings_costs.render,
+    "formatting": settings_formatting.render,
 }
 
-ADMIN_VIEWS = ("models", "workflows", "costs")
+ADMIN_VIEWS = ("models", "workflows", "costs", "formatting")
 
 
 def _render_hub():
@@ -115,9 +116,24 @@ def _render_hub():
         with col4:
             st.space(size="small")
             st.markdown(t("settings.workflows.hub_description"))
-        
+
         st.space(size="small")
-        
+
+        col3, col4 = st.columns(col_width, vertical_alignment="center")
+        with col3:
+            if st.button(
+                    t("settings.formatting"),
+                    icon=":material/fact_check:",
+                    key="open_formatting",
+                    width="stretch",
+            ):
+                open_view("formatting")
+        with col4:
+            st.space(size="small")
+            st.markdown(t("settings.formatting.hub_description"))
+
+        st.space(size="small")
+
         col3, col4 = st.columns(col_width, vertical_alignment="center")
         with col3:
             if st.button(

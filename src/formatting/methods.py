@@ -297,6 +297,11 @@ def find_facts(snapshot, regions, layout, lists=None, inputs=None, metadata=None
     facts = {}
     for definition in layout.get("facts") or []:
         key = definition.get("key")
+        # A fact marked "confirm" is shown to the user, who can correct it;
+        # the corrected value arrives with the inputs and wins.
+        if definition.get("confirm") and context.inputs.get(key) not in (None, ""):
+            facts[key] = Fact(key, context.inputs[key], True, None, None)
+            continue
         method = FACT_METHODS.get(definition.get("method"))
         if method is None:
             facts[key] = Fact(key, None, False, None, f"This version of the app has no '{definition.get('method')}' method.")

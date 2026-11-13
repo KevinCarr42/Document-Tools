@@ -918,6 +918,25 @@ Checklist   [ Secondary publications: author formatting checklist  ▾ ]
   (see §O on whether it can stand in for the signed checklist).
 - **No Settings link, no model choice, no cost display, no other tools.**
 
+**As built in step 5** (`author_app.py`, `author_pages/check.py`), where it
+differs from the list above:
+
+- **Series and language are confirmed after the run, not before.** The report
+  opens with "Your document was checked as…" and two boxes. Changing one and
+  selecting **Check again** re-runs with the correction. This saves a step
+  when detection is right, which is the usual case, and avoids reading the
+  document twice. When either can't be recognised, the report says so and
+  asks for it.
+- **A "Correct what can be corrected automatically" tick box** is shown, on by
+  default (the workflow's `apply_fixes_default`). The corrected document is
+  offered for download only when something was corrected or shrunk.
+- **The language starts from the browser's language**, with the toggle in the
+  header.
+- **Runs are not recorded yet.** `format_runs` is written from step 6, for
+  both apps, once the excerpts question in §O.3 is answered.
+- The report widget is `src/views/format_report.py`, shared with the staff
+  page in step 6.
+
 ### J.3 The size prompt
 
 1. On upload, compare the file size with `max_document_mb` from

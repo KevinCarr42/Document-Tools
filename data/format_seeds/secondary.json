@@ -29,9 +29,11 @@
            "method": "after", "regions": ["abstract", "resume"]}
         ],
         "facts": [
-          {"key": "series", "method": "list_scan", "region": "cover_page", "list": "secondary_series",
+          {"key": "series", "name": {"en": "Series", "fr": "Collection"},
+           "method": "list_scan", "region": "cover_page", "list": "secondary_series",
            "columns": ["series_name", "series_name_plural"], "returns": "key", "confirm": true},
-          {"key": "language", "method": "list_scan", "region": "cover_page", "list": "secondary_series",
+          {"key": "language", "name": {"en": "Report language", "fr": "Langue du rapport"},
+           "method": "list_scan", "region": "cover_page", "list": "secondary_series",
            "columns": ["series_name", "series_name_plural"], "returns": "language", "confirm": true},
           {"key": "language_detected", "method": "detected_language", "region": "report_content"},
           {"key": "current_year", "method": "today", "part": "year"},

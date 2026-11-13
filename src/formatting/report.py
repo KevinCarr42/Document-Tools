@@ -1,5 +1,7 @@
 from functools import partial
 
+from src.formatting.rule_types import Finding
+from src.formatting.runner import Outcome
 from src.i18n import TRANSLATIONS
 
 # In the order the summary line lists them.
@@ -71,7 +73,60 @@ def to_records(outcomes):
     ]
 
 
-def render_text(definition, outcomes, language):
+# The reverse of to_records, for the page that receives them from the
+# subprocess. Stage names and rule wording come from the definition.
+def outcomes_from_records(definition, records):
+    stages = {stage.get("key"): stage for stage in definition.get("stages") or []}
+    outcomes = []
+    for record in records:
+        stage = stages.get(record["stage"]) or {}
+        rule = next((rule for rule in stage.get("rules") or [] if rule.get("key") == record["rule"]), None)
+        if rule is None:
+            continue
+        findings = [
+            Finding(finding["message"], finding["params"], finding["excerpt"])
+            for finding in record["findings"]
+        ]
+        outcomes.append(Outcome(stage, rule, record["status"], findings))
+    return outcomes
+
+
+# The facts the user is asked to confirm, as read from the document:
+# key -> value, or None when it could not be read.
+def confirmed_facts(layout, context):
+    detected = {}
+    for fact in layout.get("facts") or []:
+        if fact.get("confirm"):
+            found = context.facts.get(fact.get("key"))
+            detected[fact.get("key")] = found.value if found is not None and found.found else None
+    return detected
+
+
+# What the user can correct a confirmed fact to: [(value, label)], taken from
+# the list the fact is read from. A value from a fixed set of choices is its
+# own label; any other is labelled with the row's first search column, in the
+# reader's language when the list has one row per language.
+def confirm_choices(fact, lists, language):
+    reference_list = lists.get(fact.get("list")) or {}
+    returns = fact.get("returns")
+    label_column = (fact.get("columns") or [fact.get("column")])[0]
+    fixed = any(
+        column.get("key") == returns and column.get("type") == "choice"
+        for column in reference_list.get("columns") or []
+    )
+    choices = {}
+    for row in reference_list.get("rows") or []:
+        value = row.get(returns)
+        if value in (None, ""):
+            continue
+        if fixed:
+            choices[value] = value
+        elif value not in choices or row.get("language") == language:
+            choices[value] = row.get(label_column) or value
+    return list(choices.items())
+
+
+def render_text(definition, outcomes, language, ticked=None):
     translate = translator(language)
     totals = counts(outcomes)
     lines = [
@@ -91,7 +146,10 @@ def render_text(definition, outcomes, language):
         if outcome.stage is not current_stage:
             current_stage = outcome.stage
             lines.extend(["", pick(outcome.stage.get("name"), language)])
-        lines.append(f"  {_MARKS[outcome.status]} {pick(outcome.rule.get('title'), language)}")
+        mark = _MARKS[outcome.status]
+        if outcome.status == "manual" and outcome.rule.get("key") in (ticked or ()):
+            mark = "[x]"
+        lines.append(f"  {mark} {pick(outcome.rule.get('title'), language)}")
         for finding in outcome.findings:
             lines.append(f"      {finding_text(finding, translate, language)}")
             if finding.excerpt:

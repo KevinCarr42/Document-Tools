@@ -515,6 +515,12 @@ class AppSettingRepository:
         )
         self._conn.commit()
 
+    def max_document_mb(self):
+        value = self.get("max_document_mb")
+        if not str(value).isdigit() or int(value) < 1:
+            return int(APP_SETTING_DEFAULTS["max_document_mb"])
+        return int(value)
+
 
 class UsageRepository:
     def __init__(self, db_path):

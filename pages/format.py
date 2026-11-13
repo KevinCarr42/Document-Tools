@@ -9,6 +9,8 @@ from src.doc_styler import apply_format_spec_bytes, available_templates
 from src.i18n import t
 from src.page_state import PageState
 from src.pipeline import Step, run_pipeline
+from src.proofreader import DEFAULT_DB_PATH
+from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 
@@ -125,13 +127,13 @@ with col:
     # Default matches the number_input's value below — keeps target_mb defined even
     # when the toggle is off, so the run-block read can't NameError if either side
     # of the conditional is touched later.
-    target_mb = 10
+    target_mb = min(AppSettingRepository(str(DEFAULT_DB_PATH)).max_document_mb(), 100)
     if reduce_images:
         target_mb = st.number_input(
             t("shrink.target_label"),
             min_value=1,
             max_value=100,
-            value=10,
+            value=target_mb,
             step=1,
             disabled=running,
         )

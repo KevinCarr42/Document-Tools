@@ -572,8 +572,8 @@ class TestReport:
 class TestTranslations:
     def _used(self):
         used = set()
-        for name in ("rule_types.py", "runner.py", "report.py"):
-            source = (ROOT / "src" / "formatting" / name).read_text(encoding="utf-8")
+        for name in ("formatting/rule_types.py", "formatting/runner.py", "formatting/report.py", "views/format_report.py"):
+            source = (ROOT / "src" / name).read_text(encoding="utf-8")
             used.update(re.findall(r"""["'](formatting\.\w+)["']""", source))
         return used
 
@@ -647,7 +647,7 @@ class TestCommandLine:
             "--output", tmp_path / "out.docx", "--results-out", tmp_path / "results.json",
             "--report-out", tmp_path / "report.txt", "--lang", "fr",
         ])
-        records = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
+        records = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))["records"]
         assert [record["status"] for record in records] == ["fixed", "pass", "problem", "pass", "pass", "manual"]
         assert "Regardez chaque figure." in (tmp_path / "report.txt").read_text(encoding="utf-8")
         headings = [paragraph.text for paragraph in Document(str(tmp_path / "out.docx")).paragraphs]
@@ -666,7 +666,7 @@ class TestCommandLine:
             "--stages", "main", "--no-fixes", "--results-out", tmp_path / "results.json",
             "--report-out", tmp_path / "report.txt",
         ])
-        records = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
+        records = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))["records"]
         assert [record["rule"] for record in records] == ["titles", "isbn", "issn", "placeholders", "figures"]
 
     def test_unknown_workflow(self, tmp_path, monkeypatch, filled_bytes):

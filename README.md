@@ -356,6 +356,17 @@ uv run streamlit run streamlit_app.py
 
 Open <http://localhost:8501> in a browser. Tabs across the top — **Translate**, **Proofread**, **Shrink**, **Format**, **Summarize**, **Settings** — switch between tools, with a language toggle on the right.
 
+## Run the author app
+
+A second, single-page app for authors, who check their own document against a formatting checklist before submitting it. It runs as its own process on the same database and has none of the staff tools or Settings.
+
+```bash
+uv run python scripts/seed_formatting.py
+uv run streamlit run author_app.py --server.port 8502 --server.maxUploadSize 200
+```
+
+The seed script loads the formatting checklists from `data/format_seeds/` and is safe to run again. Open <http://localhost:8502>. The largest document authors may submit is set in the staff app under **Settings → Formatting** (admin mode).
+
 ## Run from Python / a notebook
 
 ```python
