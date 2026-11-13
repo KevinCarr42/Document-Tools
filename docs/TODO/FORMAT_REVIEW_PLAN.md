@@ -538,8 +538,10 @@ because it is the contract between the editor, the seed files, and the runner.
   left out of the report.
 - `severity` is `problem` or `check_this`. `essential` marks the items the
   DFO Library needs to be exact.
-- `skip_when_missing` names a region; the stage is skipped with a note when
-  the document doesn't have it (the optional table of contents).
+- `skip_when_missing` names a region, or several; the stage is skipped with a
+  note when the document has none of them (the optional table of contents,
+  the lists of tables and figures). A rule can carry the same setting, in
+  which case that one rule is left out of the report.
 - Rule and stage `key`s are stable. They are what `format_runs` and the
   "3 or more errors" count refer to.
 
@@ -690,6 +692,33 @@ is automatic when its fact is found and falls back to a tick box.
 About 45 checklist items: roughly 36 automatic checks, 2 fixes, 3 AI checks,
 and 4 manual. This is the most deterministic of the four documents, which is
 one reason it goes first (§N).
+
+**As seeded in step 4** (`data/format_seeds/secondary.json`): 63 rules, of
+which 50 are automatic checks, 1 is a fix, and 12 are manual. Where the seed
+differs from the table above:
+
+- **Manual for now, until their rule type exists:** the two cover graphics
+  items (`image_matches`, step 9), the three address items (`ai_check`,
+  step 10), and the two both-languages ISBN items (`cross_document`, step 9).
+- **Cover matches the template** is a manual item plus a check that the cover
+  names one of the seven series. The cover is a layout, and nearly all of its
+  text is the author's own.
+- **Explanatory page** is compared with the template text held in a new list,
+  `secondary_explanatory_pages` (one row per series and report language).
+  Only the Technical Report rows exist; the other six series report "check
+  this" until their template text is added (§O.2).
+- **Table of contents page numbers** is a manual item only. The finalise pass
+  also sets the proofing language on every run, which is more than an author
+  checking a document has asked for.
+- **Citation checks** read four new facts (`citation_year`, `citation_title`,
+  `citation_series`, `citation_report_number`) instead of patterns over the
+  whole citation.
+- **`secondary_statements`** has one row per language with a `copyright` and a
+  `licence` column. The year is left out of the copyright text because it has
+  its own rule.
+- In the series list, the catalogue number is written
+  `Fs 97-6/{report_number_cover}E-PDF`: the placeholder is the name of the
+  fact it is filled from.
 
 ### H.2 How-To Guide for Processing (`secondary_processing`)
 
@@ -1053,7 +1082,9 @@ workflow to a running app.
   reviewed like code.
 - `scripts/seed_formatting.py` (beside `seed_prompts.py`, same idempotent
   style) loads each item that isn't in the database yet as version 1,
-  `published`, `is_original`.
+  `published`, `is_original`. It validates every file first and adds nothing
+  if any definition has a problem. Run it with
+  `uv run python scripts/seed_formatting.py`.
 - When a later release ships a changed original, the seed adds it as a new
   `is_original` version but **does not publish it over a maintainer's
   edits**. Settings shows "An updated original is available" with the

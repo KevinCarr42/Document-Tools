@@ -225,12 +225,7 @@ class TestLookupMatch:
 
     def test_value_filled_into_the_list_text(self, filled):
         settings = dict(self.SETTINGS, value="catalogue_number", column="catalogue_number")
-        settings["column"] = "catalogue_number"
-        lists = copy.deepcopy(LISTS)
-        for row in lists["secondary_series"]["rows"]:
-            row["catalogue_number"] = row["catalogue_number"].replace("{report_number}", "{report_number_cover}")
-        context = filled._replace(lists=lists)
-        assert _check("lookup_match", settings, context).status == "pass"
+        assert _check("lookup_match", settings, filled).status == "pass"
 
     def test_wrong_value(self, filled):
         lists = copy.deepcopy(LISTS)

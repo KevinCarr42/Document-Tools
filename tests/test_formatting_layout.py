@@ -289,6 +289,19 @@ class TestFacts:
         assert values["citation_abstract"] == CITATION_EN
         assert values["citation_resume"] == CITATION_EN
 
+    def test_parts_of_the_citation(self, filled_en):
+        _, _, facts = filled_en
+        assert facts["citation_year"].value == "2026"
+        assert facts["citation_title"].value == "Small Craft Harbours Vulnerability Index"
+        assert facts["citation_series"].value == "Can. Tech. Rep. Fish. Aquat. Sci."
+        assert facts["citation_report_number"].value == "3245"
+
+    def test_parts_of_a_french_citation(self):
+        _, _, facts = _layout_of(_template("fr"))
+        assert facts["citation_series"].value == "Rapp. tech. can. sci. halieut. aquat."
+        assert facts["citation_report_number"].value == "XXXX"
+        assert not facts["citation_year"].found
+
     def test_fact_remembers_where_it_was_found(self, filled_en):
         _, regions, facts = filled_en
         assert facts["issn"].block in regions["colophon_page"].blocks

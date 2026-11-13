@@ -48,13 +48,25 @@ def _selected_rules(definition, stage_keys, modes):
                 yield stage, rule
 
 
+def _found(context, region_key):
+    region = context.regions.get(region_key)
+    return region is not None and region.found
+
+
 # Returns (RuleResult, docx_bytes). docx_bytes is only set by a fix that
 # changed the document.
 def _run_rule(stage, rule, context):
-    missing_region = stage.get("skip_when_missing")
-    if missing_region and not (context.regions.get(missing_region) and context.regions[missing_region].found):
-        label = context.labels.get(missing_region) or {"en": missing_region, "fr": missing_region}
+    # A stage can name one optional region or several; it is skipped, with a
+    # note, when the document has none of them. A rule that names one is left
+    # out without a note.
+    optional = stage.get("skip_when_missing") or []
+    if not isinstance(optional, list):
+        optional = [optional]
+    if optional and not any(_found(context, key) for key in optional):
+        label = context.labels.get(optional[0]) or {"en": optional[0], "fr": optional[0]}
         return _skipped("formatting.stage_region_missing", region=label), None
+    if rule.get("skip_when_missing") and not _found(context, rule["skip_when_missing"]):
+        return None, None
     applies = _applies(rule, context)
     if applies is None:
         facts = ", ".join(key.replace("_", " ") for key in rule.get("applies_when") or {})

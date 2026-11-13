@@ -546,26 +546,58 @@ def import_bundle(db_path, bundle, author=None):
 
     changes = []
     for kind, item in items:
-        slug = item["slug"]
-        body = item["body"]
-        if kind == "publication_type" and definitions.get_publication_type(slug) is None:
-            definitions.create_publication_type(slug, item.get("name_en") or slug, item.get("name_fr") or slug)
-        if kind == "reference_list" and definitions.get_reference_list(slug) is None:
-            definitions.create_reference_list(
-                slug, item.get("name_en") or slug, item.get("name_fr") or slug,
-                description=item.get("description"), publication_type=item.get("publication_type"),
-            )
-        if kind == "workflow" and workflows.get(slug) is None:
-            workflows.create(
-                slug, _label(body.get("name"), slug),
-                description=_label(body.get("description"), None),
-                task="format",
-                audience=item.get("audience") or "staff",
-                publication_type=item.get("publication_type"),
-                sort_order=item.get("sort_order") or 100,
-            )
+        _ensure_header(workflows, definitions, kind, item)
         action = _import_action(definitions, kind, item)
         if action != "unchanged":
-            definitions.save_draft(kind, slug, body, author)
-        changes.append(ImportChange(kind, slug, action))
+            definitions.save_draft(kind, item["slug"], item["body"], author)
+        changes.append(ImportChange(kind, item["slug"], action))
     return changes
+
+
+def _ensure_header(workflows, definitions, kind, item):
+    slug = item["slug"]
+    body = item["body"]
+    if kind == "publication_type" and definitions.get_publication_type(slug) is None:
+        definitions.create_publication_type(slug, item.get("name_en") or slug, item.get("name_fr") or slug)
+    if kind == "reference_list" and definitions.get_reference_list(slug) is None:
+        definitions.create_reference_list(
+            slug, item.get("name_en") or slug, item.get("name_fr") or slug,
+            description=item.get("description"), publication_type=item.get("publication_type"),
+        )
+    if kind == "workflow" and workflows.get(slug) is None:
+        workflows.create(
+            slug, _label(body.get("name"), slug),
+            description=_label(body.get("description"), None),
+            task="format",
+            audience=item.get("audience") or "staff",
+            publication_type=item.get("publication_type"),
+            sort_order=item.get("sort_order") or 100,
+        )
+
+
+# Used by scripts/seed_formatting.py. Each item becomes a shipped original:
+# published when the item is new, stored beside the live version when a
+# maintainer already has one (see add_original). Returns (kind, slug, version)
+# for what was added; an unchanged original adds nothing.
+def seed_bundle(db_path, bundle, author="seed"):
+    workflows = WorkflowRepository(db_path)
+    definitions = DefinitionRepository(db_path)
+    items = _bundle_items(bundle)
+    known_lists = definitions.published_list_slugs() | {item["slug"] for kind, item in items if kind == "reference_list"}
+    problems = []
+    for kind, item in items:
+        existing = workflows.get(item["slug"]) if kind == "workflow" else None
+        if existing is not None and existing.task != "format":
+            problems.append(f"'{item['slug']}' is already the name of a {existing.task} workflow.")
+        found = validate(kind, item["body"], known_rule_types=set(RULE_TYPES), known_lists=known_lists)
+        problems.extend(f"{item['slug']}: {problem}" for problem in found)
+    if problems:
+        raise DefinitionError(problems)
+
+    added = []
+    for kind, item in items:
+        _ensure_header(workflows, definitions, kind, item)
+        version = definitions.add_original(kind, item["slug"], item["body"], author)
+        if version is not None:
+            added.append((kind, item["slug"], version))
+    return added
