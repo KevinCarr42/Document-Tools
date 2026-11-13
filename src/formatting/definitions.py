@@ -1,6 +1,7 @@
 import json
 from collections import namedtuple
 
+from src.formatting.methods import FACT_METHODS, REGION_METHODS, compile_pattern
 from src.repositories import WorkflowRepository, _connect
 
 KINDS = ("workflow", "publication_type", "reference_list")
@@ -200,6 +201,16 @@ def validate_publication_type(body, known_rule_types=None, known_lists=None):
             problems.append(f"The region '{name}' needs a label in English and in French.")
         if not region.get("method"):
             problems.append(f"The region '{name}' does not say how to find it.")
+        elif region["method"] not in REGION_METHODS:
+            problems.append(
+                f"The region '{name}' is found with '{region['method']}', which this version "
+                "of the app does not have. It needs a developer."
+            )
+        # A region can only build on regions defined before it.
+        earlier = [region.get("region"), region.get("after")] + list(region.get("regions") or [])
+        for other in earlier:
+            if other and (other == key or other not in region_keys):
+                problems.append(f"The region '{name}' depends on '{other}', which must be defined before it.")
     fact_keys = set()
     for fact in body.get("facts") or []:
         key = fact.get("key")
@@ -210,6 +221,13 @@ def validate_publication_type(body, known_rule_types=None, known_lists=None):
         fact_keys.add(key)
         if not fact.get("method"):
             problems.append(f"The fact '{key}' does not say how to find it.")
+        elif fact["method"] not in FACT_METHODS:
+            problems.append(
+                f"The fact '{key}' is found with '{fact['method']}', which this version "
+                "of the app does not have. It needs a developer."
+            )
+        if fact.get("method") == "pattern" and compile_pattern(fact.get("pattern")) is None:
+            problems.append(f"The fact '{key}' has a pattern that is not valid.")
         if fact.get("region") and fact["region"] not in region_keys:
             problems.append(f"The fact '{key}' looks in the region '{fact['region']}', which is not defined.")
         if fact.get("list") and known_lists is not None and fact["list"] not in known_lists:

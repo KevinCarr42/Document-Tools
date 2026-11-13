@@ -292,16 +292,25 @@ Rules say *"in the colophon page"* and *"the report number"*. What those mean
 for a given publication type is defined in the database, using a handful of
 methods supplied by code.
 
-**Region methods:** `first_page`, `page_containing` (text), `page_after`
-(another region), `between_headings` (heading text, to the next heading of the
-same level), `heading_section`, `header` and `footer` (first page or
-running), `paragraphs_with_style`, `whole_document`.
+**Region methods** (built in step 2, in `src/formatting/methods.py`):
+`first_page`, `page_containing` (text), `page_after` (another region),
+`between_headings` (heading text, to the next thing that looks like a
+heading), `after` (everything after the named regions),
+`paragraphs_with_style`, `whole_document`. Still to come with the CSAS
+layout: `header` and `footer` (first page or running).
 
-**Fact methods:** `pattern` (first match in a region), `line_after` (the line
-following a label such as "by"), `paragraph_with_style`, `list_scan` (which
-row of a reference list appears in a region; this is how the series is
-recognised), `detected_language` (already in `doc_finalizer.detect_language`),
+**Fact methods** (built in step 2): `pattern` (first match in a region),
+`line_after` and `line_before` (the lines next to a label such as "by"),
+`table_row` (a row of the region's first table; the secondary cover page is a
+table), `heading_text`, `paragraph_with_style`, `list_scan` (which row of a
+reference list appears in a region; this is how the series is recognised),
+`detected_language` (already in `doc_finalizer.detect_language`),
 `user_input`, `metadata` (from an adapter), and `today`.
+
+The secondary templates use no heading styles at all: every heading is a
+centred, upper-case Normal paragraph. So a "heading" is recognised by a
+heading style *or* by being a short upper-case line, and regions are matched
+on heading text with accents and case ignored.
 
 ```json
 {
@@ -1138,14 +1147,39 @@ of real submissions (§O.2).
   missing accents on three French series names). The seed follows the
   checklist.
 
+- **Found in the Technical Report template (2026-11-13), all affecting the
+  seeded series list:**
+  - The catalogue number is `Fs 97-6/XXXXE-PDF` in the template and
+    `Fs 97-6/0000E` in the checklist. The seed follows the template (with
+    `-PDF`), which the library guide draft also asks for.
+  - The French template labels it `N° cat.`; the checklist shows `Cat. No.`
+    in the French statement. The catalogue-number fact accepts both.
+  - Series names are singular on the template ("Canadian Technical Report
+    of...") and plural in the checklist's ISSN table. The list holds both
+    forms and either is recognised. The singular French names of the six
+    series without a template are inferred, not confirmed.
+  - The template's title page is numbered "ii" (hidden), not "i". Harmless
+    while hidden; an author who shows the number would fail the checklist.
+  - The template's cover footer contains a stray literal "1".
+
 ### O.2 Needed from the team
 
-- The **Word templates for the seven secondary series**, in both languages,
-  including the explanatory material page. `data/Templates2026/` has only
-  CSAS templates. Step 2 can start without them; "matches the template" rules
-  can't be finished.
-- **Sample submissions**: a few accepted secondary publications and a few
-  that were returned for formatting, as test documents.
+- **Templates: one series of seven in hand.** The downloaded SharePoint copy
+  has the full English and French templates for the *Canadian Technical
+  Report of Fisheries and Aquatic Sciences* (now `tests/fixtures/
+  secondary_template_*.docx`), and nothing for the other six. Step 2 was built
+  on these two. Still needed: the other six series' templates, mainly for
+  their explanatory-page text. Everything else about them (ISSN, catalogue
+  number, abbreviation) is already in the series list.
+- **Sample submissions: none in hand.** The SharePoint copy has no secondary
+  publications in Word. Region and fact detection is tested on the templates
+  and on reports built by filling them in, so it is proven for documents that
+  follow the template and unproven for ones that don't. A few accepted
+  submissions and a few that were returned for formatting are needed before
+  step 5 goes to authors. Published reports are PDF only and don't help.
+- **CSAS documents: plenty in hand.** The same copy has about 20 real SAR and
+  SRR documents (`CSAS Translation Centralization/Archive`), including
+  English and French pairs, which covers step 9's test documents.
 - Whether the **four new documents replace** *How To Conduct Format Review of
   Documents* (§B.3 keeps its extra items switched off until this is
   answered).

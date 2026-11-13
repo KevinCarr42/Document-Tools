@@ -5,6 +5,7 @@
 *__pycache__
 *.docx
 !tests/fixtures/csas_example*.docx
+!tests/fixtures/secondary_template_*.docx
 *notes.txt
 *.jpg
 TODO.txt
