@@ -1,0 +1,87 @@
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from src.formatting.definitions import DefinitionRepository
+from src.formatting.report import render_text, to_records
+from src.formatting.runner import run_workflow
+from src.proofreader import DEFAULT_DB_PATH
+from src.repositories import WorkflowRepository
+from src.utils import configure_logging
+
+
+# A bundle is an export file (data/format_seeds/*.json); it lets a workflow be
+# run without it being in the database.
+def _from_bundle(bundle_path, slug):
+    bundle = json.loads(Path(bundle_path).read_text(encoding="utf-8"))
+    workflow = next((item for item in bundle.get("workflows", []) if item["slug"] == slug), None)
+    if workflow is None:
+        raise ValueError(f"'{slug}' is not in {bundle_path}")
+    layouts = {item["slug"]: item["body"] for item in bundle.get("publication_types", [])}
+    lists = {item["slug"]: item["body"] for item in bundle.get("reference_lists", [])}
+    return workflow["body"], layouts.get(workflow.get("publication_type"), {}), lists
+
+
+def _from_database(db_path, slug):
+    header = WorkflowRepository(db_path).get(slug)
+    definitions = DefinitionRepository(db_path)
+    workflow = definitions.live("workflow", slug)
+    if header is None or workflow is None:
+        raise ValueError(f"'{slug}' is not a published formatting workflow")
+    layout = definitions.live("publication_type", header.publication_type)
+    lists = {}
+    for reference_list in definitions.list_reference_lists():
+        live = definitions.live("reference_list", reference_list.slug)
+        if live is not None:
+            lists[reference_list.slug] = live.body
+    return workflow.body, layout.body if layout else {}, lists
+
+
+def main():
+    configure_logging()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("input")
+    parser.add_argument("--workflow", required=True)
+    parser.add_argument("--bundle", default=None)
+    parser.add_argument("--db", default=str(DEFAULT_DB_PATH))
+    parser.add_argument("--stages", default=None, help="comma-separated stage keys; default is every stage")
+    parser.add_argument("--no-fixes", action="store_true")
+    parser.add_argument("--inputs", default=None, help="JSON object of values the workflow asks the user for")
+    parser.add_argument("--lang", default="en", choices=["en", "fr"])
+    parser.add_argument("--output", default=None)
+    parser.add_argument("--results-out", default=None)
+    parser.add_argument("--report-out", default=None)
+    args = parser.parse_args()
+
+    if args.bundle:
+        definition, layout, lists = _from_bundle(args.bundle, args.workflow)
+    else:
+        definition, layout, lists = _from_database(args.db, args.workflow)
+
+    docx_bytes, outcomes, _ = run_workflow(
+        definition, layout, Path(args.input).read_bytes(),
+        lists=lists,
+        inputs=json.loads(args.inputs) if args.inputs else None,
+        stage_keys=args.stages.split(",") if args.stages else None,
+        apply_fixes=not args.no_fixes,
+    )
+
+    if args.output:
+        Path(args.output).write_bytes(docx_bytes)
+    if args.results_out:
+        Path(args.results_out).write_text(json.dumps(to_records(outcomes), ensure_ascii=False), encoding="utf-8")
+    report = render_text(definition, outcomes, args.lang)
+    if args.report_out:
+        Path(args.report_out).write_text(report, encoding="utf-8")
+    else:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(report)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        print(f"{type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(1)

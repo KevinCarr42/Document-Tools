@@ -2,6 +2,7 @@ import json
 from collections import namedtuple
 
 from src.formatting.methods import FACT_METHODS, REGION_METHODS, compile_pattern
+from src.formatting.rule_types import RULE_TYPES
 from src.repositories import WorkflowRepository, _connect
 
 KINDS = ("workflow", "publication_type", "reference_list")
@@ -106,6 +107,14 @@ def _validate_rule(rule, rule_keys, known_rule_types, known_lists):
             f"The rule '{title}' uses the rule type '{rule_type}', which this version "
             "of the app does not have. It needs a developer."
         )
+    elif known_rule_types is not None and rule_type in RULE_TYPES:
+        known = RULE_TYPES[rule_type]
+        settings = rule.get("settings") if isinstance(rule.get("settings"), dict) else {}
+        if rule.get("mode") in MODES and rule.get("mode") not in known.modes:
+            problems.append(f"The rule '{title}' can't be used as that kind of item.")
+        for setting in known.settings:
+            if setting.required and settings.get(setting.key) in (None, "", [], {}):
+                problems.append(f"The rule '{title}' is missing its '{setting.key}' setting.")
     if rule.get("mode") not in MODES:
         problems.append(f"The rule '{title}' must be a fix, a check, an AI check, or a manual item.")
     if rule.get("severity", "problem") not in SEVERITIES:
@@ -338,7 +347,8 @@ class DefinitionRepository:
             raise ValueError(f"{kind} '{slug}' has no draft to publish")
         problems = validate(
             kind, draft.body,
-            known_rule_types=known_rule_types, known_lists=self.published_list_slugs(),
+            known_rule_types=set(RULE_TYPES) if known_rule_types is None else known_rule_types,
+            known_lists=self.published_list_slugs(),
         )
         if problems:
             raise DefinitionError(problems)

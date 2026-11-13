@@ -182,7 +182,9 @@ class TestVersioning:
 
     def test_publish_requires_referenced_lists_to_be_published(self):
         repo = DefinitionRepository(":memory:")
-        body = _workflow([_rule("r", "lookup_match", "check", {"list": "secondary_series"})])
+        body = _workflow([_rule("r", "lookup_match", "check", {
+            "value": "issn", "list": "secondary_series", "where": {"language": "language"}, "column": "issn",
+        })])
         repo.save_draft("workflow", "wf", body)
         with pytest.raises(DefinitionError):
             repo.publish("workflow", "wf", note="too early")
