@@ -378,7 +378,8 @@ CREATE TABLE IF NOT EXISTS format_definitions (
     kind TEXT NOT NULL,               -- 'workflow' | 'publication_type' | 'reference_list'
     slug TEXT NOT NULL,
     version INTEGER NOT NULL,
-    status TEXT NOT NULL,             -- 'draft' | 'published'
+    status TEXT NOT NULL,             -- 'draft' | 'published' | 'original' (a newer
+                                      -- shipped version, stored but not yet published)
     is_original INTEGER NOT NULL DEFAULT 0,   -- the shipped version; never deleted
     body TEXT NOT NULL,               -- JSON, see §F
     author TEXT,

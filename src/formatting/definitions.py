@@ -1,0 +1,543 @@
+import json
+from collections import namedtuple
+
+from src.repositories import WorkflowRepository, _connect
+
+KINDS = ("workflow", "publication_type", "reference_list")
+LANGUAGES = ("en", "fr")
+MODES = ("fix", "check", "ai", "manual")
+SEVERITIES = ("problem", "check_this")
+SECOND_DOCUMENT = ("none", "optional", "required")
+COLUMN_TYPES = ("text", "choice", "yes_no")
+EXPORT_FORMAT = 1
+
+# body is the parsed JSON, not the stored text.
+Definition = namedtuple("Definition", [
+    "id", "kind", "slug", "version", "status", "is_original", "body",
+    "author", "note", "created_at",
+])
+
+PublicationType = namedtuple("PublicationType", [
+    "slug", "name_en", "name_fr", "deleted_at", "created_at",
+])
+
+ReferenceList = namedtuple("ReferenceList", [
+    "slug", "name_en", "name_fr", "description", "publication_type",
+    "deleted_at", "created_at",
+])
+
+# action — "add" | "replace" | "unchanged"
+ImportChange = namedtuple("ImportChange", ["kind", "slug", "action"])
+
+
+class DefinitionError(ValueError):
+    def __init__(self, problems):
+        super().__init__(" ".join(problems))
+        self.problems = problems
+
+
+# ---- Validation ----
+# Each validator returns a list of plain-language problems; empty means valid.
+# They are worded for the Settings screens, so they name things by their
+# on-screen title rather than by key.
+
+def _missing_languages(text):
+    if not isinstance(text, dict):
+        return list(LANGUAGES)
+    return [language for language in LANGUAGES if not str(text.get(language) or "").strip()]
+
+
+def _label(text, fallback):
+    if isinstance(text, dict):
+        return text.get("en") or text.get("fr") or fallback
+    return fallback
+
+
+def _rules(body):
+    return [
+        rule
+        for stage in body.get("stages") or []
+        if isinstance(stage, dict)
+        for rule in stage.get("rules") or []
+        if isinstance(rule, dict)
+    ]
+
+
+# Convention: any rule setting or fact that points at a reference list uses
+# the key "list". Validation and export both rely on it.
+def referenced_lists(body):
+    slugs = set()
+    for rule in _rules(body):
+        list_slug = (rule.get("settings") or {}).get("list")
+        if list_slug:
+            slugs.add(list_slug)
+    for fact in body.get("facts") or []:
+        if isinstance(fact, dict) and fact.get("list"):
+            slugs.add(fact["list"])
+    return sorted(slugs)
+
+
+def included_workflows(body):
+    slugs = []
+    for rule in _rules(body):
+        slug = (rule.get("settings") or {}).get("workflow")
+        if rule.get("type") == "include" and slug and slug not in slugs:
+            slugs.append(slug)
+    return slugs
+
+
+def _validate_rule(rule, rule_keys, known_rule_types, known_lists):
+    problems = []
+    title = _label(rule.get("title"), rule.get("key") or "untitled rule")
+    key = rule.get("key")
+    if not key:
+        problems.append(f"The rule '{title}' has no key.")
+    elif key in rule_keys:
+        problems.append(f"Two rules share the key '{key}'.")
+    rule_keys.add(key)
+    if _missing_languages(rule.get("title")):
+        problems.append(f"The rule '{title}' needs a title in English and in French.")
+    rule_type = rule.get("type")
+    if not rule_type:
+        problems.append(f"The rule '{title}' has no rule type.")
+    elif known_rule_types is not None and rule_type not in known_rule_types:
+        problems.append(
+            f"The rule '{title}' uses the rule type '{rule_type}', which this version "
+            "of the app does not have. It needs a developer."
+        )
+    if rule.get("mode") not in MODES:
+        problems.append(f"The rule '{title}' must be a fix, a check, an AI check, or a manual item.")
+    if rule.get("severity", "problem") not in SEVERITIES:
+        problems.append(f"The rule '{title}' must report either 'Problem' or 'Check this'.")
+    if not isinstance(rule.get("settings", {}), dict) or not isinstance(rule.get("applies_when", {}), dict):
+        problems.append(f"The rule '{title}' has settings in the wrong shape.")
+        return problems
+    list_slug = rule.get("settings", {}).get("list")
+    if list_slug and known_lists is not None and list_slug not in known_lists:
+        problems.append(
+            f"The rule '{title}' points at the list '{list_slug}', which does not exist "
+            "or has not been published."
+        )
+    return problems
+
+
+def validate_workflow(body, known_rule_types=None, known_lists=None):
+    problems = []
+    if _missing_languages(body.get("name")):
+        problems.append("The workflow needs a name in English and in French.")
+    if body.get("second_document", "none") not in SECOND_DOCUMENT:
+        problems.append("The workflow must say whether a second document is not used, optional, or required.")
+    stages = body.get("stages")
+    if not isinstance(stages, list) or not stages:
+        problems.append("The workflow has no stages.")
+        return problems
+    stage_keys = set()
+    rule_keys = set()
+    for position, stage in enumerate(stages, start=1):
+        if not isinstance(stage, dict):
+            problems.append(f"Stage {position} is in the wrong shape.")
+            continue
+        name = _label(stage.get("name"), f"stage {position}")
+        key = stage.get("key")
+        if not key:
+            problems.append(f"The stage '{name}' has no key.")
+        elif key in stage_keys:
+            problems.append(f"Two stages share the key '{key}'.")
+        stage_keys.add(key)
+        if _missing_languages(stage.get("name")):
+            problems.append(f"The stage '{name}' needs a name in English and in French.")
+        for rule in stage.get("rules") or []:
+            if not isinstance(rule, dict):
+                problems.append(f"A rule in the stage '{name}' is in the wrong shape.")
+                continue
+            problems.extend(_validate_rule(rule, rule_keys, known_rule_types, known_lists))
+    return problems
+
+
+def validate_reference_list(body, known_rule_types=None, known_lists=None):
+    problems = []
+    columns = body.get("columns")
+    if not isinstance(columns, list) or not columns:
+        return ["The list has no columns."]
+    choices_by_column = {}
+    for column in columns:
+        key = column.get("key")
+        name = _label(column.get("label"), key or "untitled column")
+        if not key:
+            problems.append(f"The column '{name}' has no key.")
+        elif key in choices_by_column:
+            problems.append(f"Two columns share the key '{key}'.")
+        if _missing_languages(column.get("label")):
+            problems.append(f"The column '{name}' needs a label in English and in French.")
+        column_type = column.get("type", "text")
+        if column_type not in COLUMN_TYPES:
+            problems.append(f"The column '{name}' has an unknown type.")
+        if column_type == "choice" and not column.get("choices"):
+            problems.append(f"The column '{name}' is a choice but lists no choices.")
+        choices_by_column[key] = column.get("choices") if column_type == "choice" else None
+    for position, row in enumerate(body.get("rows") or [], start=1):
+        unknown = [key for key in row if key not in choices_by_column]
+        if unknown:
+            problems.append(f"Row {position} has values for columns that don't exist: {', '.join(unknown)}.")
+        for key, choices in choices_by_column.items():
+            if choices and key in row and row[key] not in choices:
+                problems.append(f"Row {position} has '{row[key]}' in '{key}', which is not one of its choices.")
+    return problems
+
+
+def validate_publication_type(body, known_rule_types=None, known_lists=None):
+    problems = []
+    region_keys = set()
+    for region in body.get("regions") or []:
+        key = region.get("key")
+        name = _label(region.get("label"), key or "untitled region")
+        if not key:
+            problems.append(f"The region '{name}' has no key.")
+        elif key in region_keys:
+            problems.append(f"Two regions share the key '{key}'.")
+        region_keys.add(key)
+        if _missing_languages(region.get("label")):
+            problems.append(f"The region '{name}' needs a label in English and in French.")
+        if not region.get("method"):
+            problems.append(f"The region '{name}' does not say how to find it.")
+    fact_keys = set()
+    for fact in body.get("facts") or []:
+        key = fact.get("key")
+        if not key:
+            problems.append("A fact has no key.")
+        elif key in fact_keys:
+            problems.append(f"Two facts share the key '{key}'.")
+        fact_keys.add(key)
+        if not fact.get("method"):
+            problems.append(f"The fact '{key}' does not say how to find it.")
+        if fact.get("region") and fact["region"] not in region_keys:
+            problems.append(f"The fact '{key}' looks in the region '{fact['region']}', which is not defined.")
+        if fact.get("list") and known_lists is not None and fact["list"] not in known_lists:
+            problems.append(
+                f"The fact '{key}' points at the list '{fact['list']}', which does not exist "
+                "or has not been published."
+            )
+    return problems
+
+
+_VALIDATORS = {
+    "workflow": validate_workflow,
+    "publication_type": validate_publication_type,
+    "reference_list": validate_reference_list,
+}
+
+
+def validate(kind, body, known_rule_types=None, known_lists=None):
+    if not isinstance(body, dict):
+        return ["The definition is in the wrong shape."]
+    return _VALIDATORS[kind](body, known_rule_types=known_rule_types, known_lists=known_lists)
+
+
+# ---- Repository ----
+
+class DefinitionRepository:
+    _COLS = "id, kind, slug, version, status, is_original, body, author, note, created_at"
+
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+
+    def _one(self, where, params):
+        row = self._conn.execute(
+            f"SELECT {self._COLS} FROM format_definitions WHERE kind = ? AND slug = ? AND {where} "
+            "ORDER BY version DESC LIMIT 1",
+            params,
+        ).fetchone()
+        if row is None:
+            return None
+        return Definition(*row[:6], json.loads(row[6]), *row[7:])
+
+    def live(self, kind, slug):
+        return self._one("status = 'published'", (kind, slug))
+
+    def draft(self, kind, slug):
+        return self._one("status = 'draft'", (kind, slug))
+
+    def original(self, kind, slug):
+        return self._one("is_original = 1", (kind, slug))
+
+    def get_version(self, kind, slug, version):
+        return self._one("version = ?", (kind, slug, version))
+
+    def history(self, kind, slug):
+        rows = self._conn.execute(
+            f"SELECT {self._COLS} FROM format_definitions WHERE kind = ? AND slug = ? "
+            "ORDER BY version DESC",
+            (kind, slug),
+        ).fetchall()
+        return [Definition(*row[:6], json.loads(row[6]), *row[7:]) for row in rows]
+
+    def _next_version(self, kind, slug):
+        row = self._conn.execute(
+            "SELECT MAX(version) FROM format_definitions WHERE kind = ? AND slug = ?",
+            (kind, slug),
+        ).fetchone()
+        return (row[0] or 0) + 1
+
+    def _insert(self, kind, slug, status, is_original, body, author, note=None):
+        version = self._next_version(kind, slug)
+        self._conn.execute(
+            "INSERT INTO format_definitions (kind, slug, version, status, is_original, body, author, note) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (kind, slug, version, status, is_original, json.dumps(body, ensure_ascii=False), author, note),
+        )
+        self._conn.commit()
+        return version
+
+    def save_draft(self, kind, slug, body, author=None):
+        existing = self.draft(kind, slug)
+        if existing is None:
+            return self._insert(kind, slug, "draft", 0, body, author)
+        self._conn.execute(
+            "UPDATE format_definitions SET body = ?, author = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (json.dumps(body, ensure_ascii=False), author, existing.id),
+        )
+        self._conn.commit()
+        return existing.version
+
+    def discard_draft(self, kind, slug):
+        self._conn.execute(
+            "DELETE FROM format_definitions WHERE kind = ? AND slug = ? AND status = 'draft'",
+            (kind, slug),
+        )
+        self._conn.commit()
+
+    def published_list_slugs(self):
+        rows = self._conn.execute(
+            "SELECT DISTINCT d.slug FROM format_definitions d "
+            "JOIN reference_lists l ON l.slug = d.slug "
+            "WHERE d.kind = 'reference_list' AND d.status = 'published' AND l.deleted_at IS NULL"
+        ).fetchall()
+        return {row[0] for row in rows}
+
+    def publish(self, kind, slug, note, author=None, known_rule_types=None):
+        draft = self.draft(kind, slug)
+        if draft is None:
+            raise ValueError(f"{kind} '{slug}' has no draft to publish")
+        problems = validate(
+            kind, draft.body,
+            known_rule_types=known_rule_types, known_lists=self.published_list_slugs(),
+        )
+        if problems:
+            raise DefinitionError(problems)
+        self._conn.execute(
+            "UPDATE format_definitions SET status = 'published', note = ?, author = ?, "
+            "created_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (note, author or draft.author, draft.id),
+        )
+        self._conn.commit()
+        return draft.version
+
+    # A restore never changes what users run: it makes a draft, which then goes
+    # through publish like any other edit.
+    def restore(self, kind, slug, version, author=None):
+        source = self.get_version(kind, slug, version)
+        if source is None:
+            raise ValueError(f"{kind} '{slug}' has no version {version}")
+        return self.save_draft(kind, slug, source.body, author)
+
+    def restore_original(self, kind, slug, author=None):
+        source = self.original(kind, slug)
+        if source is None:
+            raise ValueError(f"{kind} '{slug}' has no original version")
+        return self.save_draft(kind, slug, source.body, author)
+
+    # Called by the seed script. The first original of a new item is published.
+    # A changed original for an item that is already live is stored but not
+    # published, so a release never overrides a maintainer's edits.
+    def add_original(self, kind, slug, body, author="seed"):
+        latest = self.original(kind, slug)
+        if latest is not None and latest.body == body:
+            return None
+        status = "published" if self.live(kind, slug) is None else "original"
+        return self._insert(kind, slug, status, 1, body, author)
+
+    def original_update_available(self, kind, slug):
+        latest = self.original(kind, slug)
+        live = self.live(kind, slug)
+        if latest is None or live is None:
+            return False
+        return latest.status == "original" and latest.version > live.version and latest.body != live.body
+
+    def create_publication_type(self, slug, name_en, name_fr):
+        self._conn.execute(
+            "INSERT INTO publication_types (slug, name_en, name_fr) VALUES (?, ?, ?)",
+            (slug, name_en, name_fr),
+        )
+        self._conn.commit()
+        return self.get_publication_type(slug)
+
+    def get_publication_type(self, slug):
+        row = self._conn.execute(
+            "SELECT slug, name_en, name_fr, deleted_at, created_at FROM publication_types WHERE slug = ?",
+            (slug,),
+        ).fetchone()
+        return PublicationType(*row) if row else None
+
+    def list_publication_types(self):
+        rows = self._conn.execute(
+            "SELECT slug, name_en, name_fr, deleted_at, created_at FROM publication_types "
+            "WHERE deleted_at IS NULL ORDER BY name_en"
+        ).fetchall()
+        return [PublicationType(*row) for row in rows]
+
+    def create_reference_list(self, slug, name_en, name_fr, description=None, publication_type=None):
+        self._conn.execute(
+            "INSERT INTO reference_lists (slug, name_en, name_fr, description, publication_type) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (slug, name_en, name_fr, description, publication_type),
+        )
+        self._conn.commit()
+        return self.get_reference_list(slug)
+
+    def get_reference_list(self, slug):
+        row = self._conn.execute(
+            "SELECT slug, name_en, name_fr, description, publication_type, deleted_at, created_at "
+            "FROM reference_lists WHERE slug = ?",
+            (slug,),
+        ).fetchone()
+        return ReferenceList(*row) if row else None
+
+    def list_reference_lists(self):
+        rows = self._conn.execute(
+            "SELECT slug, name_en, name_fr, description, publication_type, deleted_at, created_at "
+            "FROM reference_lists WHERE deleted_at IS NULL ORDER BY name_en"
+        ).fetchall()
+        return [ReferenceList(*row) for row in rows]
+
+
+# ---- Export and import ----
+# A bundle is one workflow with everything it needs to run elsewhere: the
+# workflows it includes, their publication types, and the reference lists any
+# of them point at.
+
+def export_workflow(db_path, slug):
+    workflows = WorkflowRepository(db_path)
+    definitions = DefinitionRepository(db_path)
+    main = definitions.live("workflow", slug) or definitions.draft("workflow", slug)
+    if main is None:
+        raise ValueError(f"workflow '{slug}' has no definition")
+
+    bundle = {"format": EXPORT_FORMAT, "workflows": [], "publication_types": [], "reference_lists": []}
+    type_slugs = []
+    list_slugs = set()
+    for workflow_slug in [slug] + [other for other in included_workflows(main.body) if other != slug]:
+        header = workflows.get(workflow_slug)
+        definition = definitions.live("workflow", workflow_slug) or definitions.draft("workflow", workflow_slug)
+        if header is None or definition is None:
+            continue
+        bundle["workflows"].append({
+            "slug": header.slug,
+            "audience": header.audience,
+            "publication_type": header.publication_type,
+            "sort_order": header.sort_order,
+            "body": definition.body,
+        })
+        list_slugs.update(referenced_lists(definition.body))
+        if header.publication_type and header.publication_type not in type_slugs:
+            type_slugs.append(header.publication_type)
+
+    for type_slug in type_slugs:
+        header = definitions.get_publication_type(type_slug)
+        definition = definitions.live("publication_type", type_slug) or definitions.draft("publication_type", type_slug)
+        if header is None or definition is None:
+            continue
+        bundle["publication_types"].append({
+            "slug": header.slug,
+            "name_en": header.name_en,
+            "name_fr": header.name_fr,
+            "body": definition.body,
+        })
+        list_slugs.update(referenced_lists(definition.body))
+
+    for list_slug in sorted(list_slugs):
+        header = definitions.get_reference_list(list_slug)
+        definition = definitions.live("reference_list", list_slug) or definitions.draft("reference_list", list_slug)
+        if header is None or definition is None:
+            continue
+        bundle["reference_lists"].append({
+            "slug": header.slug,
+            "name_en": header.name_en,
+            "name_fr": header.name_fr,
+            "description": header.description,
+            "publication_type": header.publication_type,
+            "body": definition.body,
+        })
+    return bundle
+
+
+_BUNDLE_SECTIONS = (
+    ("publication_type", "publication_types"),
+    ("reference_list", "reference_lists"),
+    ("workflow", "workflows"),
+)
+
+
+def _bundle_items(bundle):
+    if not isinstance(bundle, dict) or bundle.get("format") != EXPORT_FORMAT:
+        raise ValueError("This is not a formatting export file, or it was made by a newer version of the app.")
+    items = []
+    for kind, section in _BUNDLE_SECTIONS:
+        for item in bundle.get(section) or []:
+            if not isinstance(item, dict) or not item.get("slug") or not isinstance(item.get("body"), dict):
+                raise ValueError(f"The export file has a damaged entry under '{section}'.")
+            items.append((kind, item))
+    return items
+
+
+def _import_action(definitions, kind, item):
+    working = definitions.draft(kind, item["slug"]) or definitions.live(kind, item["slug"])
+    if working is None:
+        return "add"
+    if working.body == item["body"]:
+        return "unchanged"
+    return "replace"
+
+
+def describe_import(db_path, bundle):
+    definitions = DefinitionRepository(db_path)
+    return [
+        ImportChange(kind, item["slug"], _import_action(definitions, kind, item))
+        for kind, item in _bundle_items(bundle)
+    ]
+
+
+# Everything lands as a draft; nothing users run changes until it is published.
+def import_bundle(db_path, bundle, author=None):
+    workflows = WorkflowRepository(db_path)
+    definitions = DefinitionRepository(db_path)
+    items = _bundle_items(bundle)
+    for kind, item in items:
+        existing = workflows.get(item["slug"]) if kind == "workflow" else None
+        if existing is not None and existing.task != "format":
+            raise ValueError(f"'{item['slug']}' is already the name of a {existing.task} workflow.")
+
+    changes = []
+    for kind, item in items:
+        slug = item["slug"]
+        body = item["body"]
+        if kind == "publication_type" and definitions.get_publication_type(slug) is None:
+            definitions.create_publication_type(slug, item.get("name_en") or slug, item.get("name_fr") or slug)
+        if kind == "reference_list" and definitions.get_reference_list(slug) is None:
+            definitions.create_reference_list(
+                slug, item.get("name_en") or slug, item.get("name_fr") or slug,
+                description=item.get("description"), publication_type=item.get("publication_type"),
+            )
+        if kind == "workflow" and workflows.get(slug) is None:
+            workflows.create(
+                slug, _label(body.get("name"), slug),
+                description=_label(body.get("description"), None),
+                task="format",
+                audience=item.get("audience") or "staff",
+                publication_type=item.get("publication_type"),
+                sort_order=item.get("sort_order") or 100,
+            )
+        action = _import_action(definitions, kind, item)
+        if action != "unchanged":
+            definitions.save_draft(kind, slug, body, author)
+        changes.append(ImportChange(kind, slug, action))
+    return changes

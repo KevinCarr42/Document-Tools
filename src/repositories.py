@@ -24,6 +24,9 @@ ORDER_MAX = 9999
 
 VALID_STEP_KINDS = ("prompt", "lexical")
 
+# Used when app_settings has no row for the key. Values are stored as text.
+APP_SETTING_DEFAULTS = {"max_document_mb": "10"}
+
 
 class OrderCollisionError(ValueError):
     pass
@@ -36,7 +39,8 @@ Prompt = namedtuple("Prompt", [
 
 Workflow = namedtuple("Workflow", [
     "id", "slug", "name", "description", "requires_source", "locked",
-    "deleted_at", "created_at",
+    "deleted_at", "created_at", "task", "audience", "publication_type",
+    "sort_order",
 ])
 
 WorkflowStep = namedtuple("WorkflowStep", [
@@ -76,6 +80,8 @@ Refinement = namedtuple("Refinement", ["created_at", "instruction", "models", "c
 def _connect(db_path):
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys = ON")
+    # The staff app and the author app are separate processes on one file.
+    conn.execute("PRAGMA busy_timeout = 5000")
     key = str(db_path)
     if key in _PER_CONNECTION_PATHS:
         _migrate(conn)
@@ -83,6 +89,8 @@ def _connect(db_path):
         return conn
     with _init_lock:
         if key not in _initialized_paths:
+            # Persists in the file, so once per process is enough.
+            conn.execute("PRAGMA journal_mode = WAL")
             _migrate(conn)
             apply_schema(conn)
             _initialized_paths.add(key)
@@ -186,6 +194,19 @@ def _migrate(conn):
         cursor.execute("ALTER TABLE runs ADD COLUMN instruction TEXT")
         conn.commit()
 
+    # v6 -> v7: workflows serve formatting as well as proofreading. The new
+    # formatting tables are plain CREATE IF NOT EXISTS in schema.sql.
+    workflows_cols = _table_columns(conn, "workflows")
+    if workflows_cols and "task" not in workflows_cols:
+        cursor.executescript("""
+             ALTER TABLE workflows ADD COLUMN task TEXT NOT NULL DEFAULT 'proofread';
+             ALTER TABLE workflows ADD COLUMN audience TEXT NOT NULL DEFAULT 'staff'
+                 CHECK (audience IN ('staff', 'author', 'both'));
+             ALTER TABLE workflows ADD COLUMN publication_type TEXT;
+             ALTER TABLE workflows ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 100;
+        """)
+        conn.commit()
+
 
 # ---- Prompts / Workflows (unchanged below) ----
 
@@ -263,7 +284,7 @@ class PromptRepository:
 class WorkflowRepository:
     _WF_COLS = (
         "id, slug, name, description, requires_source, locked, "
-        "deleted_at, created_at"
+        "deleted_at, created_at, task, audience, publication_type, sort_order"
     )
     _STEP_COLS = (
         "id, workflow_id, order_index, step_kind, prompt_name, locked_order"
@@ -272,10 +293,11 @@ class WorkflowRepository:
     def __init__(self, db_path):
         self._conn = _connect(db_path)
     
-    def list_active(self):
+    def list_active(self, task="proofread"):
         rows = self._conn.execute(
             f"SELECT {self._WF_COLS} FROM workflows "
-            "WHERE deleted_at IS NULL ORDER BY name"
+            "WHERE deleted_at IS NULL AND task = ? ORDER BY sort_order, name",
+            (task,),
         ).fetchall()
         return [Workflow(*r) for r in rows]
     
@@ -291,11 +313,14 @@ class WorkflowRepository:
         ).fetchone()
         return Workflow(*row) if row else None
     
-    def create(self, slug, name, description=None, requires_source=False, locked=False):
+    def create(self, slug, name, description=None, requires_source=False, locked=False,
+               task="proofread", audience="staff", publication_type=None, sort_order=100):
         self._conn.execute(
-            "INSERT INTO workflows (slug, name, description, requires_source, locked) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (slug, name, description, int(bool(requires_source)), int(bool(locked))),
+            "INSERT INTO workflows (slug, name, description, requires_source, locked, "
+            "task, audience, publication_type, sort_order) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (slug, name, description, int(bool(requires_source)), int(bool(locked)),
+             task, audience, publication_type, sort_order),
         )
         self._conn.commit()
         return self.get(slug)
@@ -465,6 +490,28 @@ class ModelAssignmentRepository:
             "fast_model = excluded.fast_model, high_model = excluded.high_model, "
             "default_mode = excluded.default_mode, updated_at = CURRENT_TIMESTAMP",
             (task, fast_model, high_model, default_mode),
+        )
+        self._conn.commit()
+
+
+class AppSettingRepository:
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+
+    def get(self, key):
+        row = self._conn.execute(
+            "SELECT value FROM app_settings WHERE key = ?", (key,),
+        ).fetchone()
+        if row is None:
+            return APP_SETTING_DEFAULTS.get(key)
+        return row[0]
+
+    def set(self, key, value):
+        self._conn.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT (key) DO UPDATE SET "
+            "value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+            (key, str(value)),
         )
         self._conn.commit()
 

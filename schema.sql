@@ -20,7 +20,13 @@ CREATE TABLE IF NOT EXISTS workflows (
     requires_source INTEGER NOT NULL DEFAULT 0,
     locked INTEGER NOT NULL DEFAULT 0,
     deleted_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- task: 'proofread' | 'format'. Proofreading workflows keep their steps in
+    -- workflow_steps; formatting workflows keep theirs in format_definitions.
+    task TEXT NOT NULL DEFAULT 'proofread',
+    audience TEXT NOT NULL DEFAULT 'staff' CHECK (audience IN ('staff', 'author', 'both')),
+    publication_type TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 100
 );
 
 CREATE TABLE IF NOT EXISTS workflow_steps (
@@ -134,3 +140,80 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_runs_created ON runs (created_at);
+
+-- Formatting (src/formatting). A publication type is a family of documents
+-- with a shared layout; a reference list is an editable lookup table that
+-- formatting rules point at.
+CREATE TABLE IF NOT EXISTS publication_types (
+    slug TEXT PRIMARY KEY,
+    name_en TEXT NOT NULL,
+    name_fr TEXT NOT NULL,
+    deleted_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS reference_lists (
+    slug TEXT PRIMARY KEY,
+    name_en TEXT NOT NULL,
+    name_fr TEXT NOT NULL,
+    description TEXT,
+    publication_type TEXT,
+    deleted_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Append-only version history for everything a maintainer can edit: a
+-- workflow's stages and rules, a publication type's regions and facts, and a
+-- reference list's columns and rows. body is JSON. The live version is the
+-- highest 'published' one; there is at most one 'draft' per (kind, slug).
+-- 'original' is a newer shipped version that has not been published over the
+-- maintainer's own edits.
+CREATE TABLE IF NOT EXISTS format_definitions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('workflow', 'publication_type', 'reference_list')),
+    slug TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('draft', 'published', 'original')),
+    is_original INTEGER NOT NULL DEFAULT 0,
+    body TEXT NOT NULL,
+    author TEXT,
+    note TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (kind, slug, version)
+);
+
+CREATE TABLE IF NOT EXISTS templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    publication_type TEXT NOT NULL,
+    template_key TEXT NOT NULL,
+    language TEXT NOT NULL CHECK (language IN ('en', 'fr')),
+    filename TEXT NOT NULL,
+    docx BLOB NOT NULL,
+    derived TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    uploaded_by TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- A key with no row uses src/repositories.APP_SETTING_DEFAULTS.
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- One row per formatting run. results is JSON: one entry per rule with its
+-- status, findings, and whether a manual item was ticked.
+CREATE TABLE IF NOT EXISTS format_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_slug TEXT NOT NULL,
+    workflow_version INTEGER NOT NULL,
+    app TEXT NOT NULL CHECK (app IN ('staff', 'author')),
+    stages TEXT NOT NULL,
+    document_name TEXT,
+    results TEXT NOT NULL,
+    usage_id TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_format_runs_created ON format_runs (created_at);

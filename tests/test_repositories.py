@@ -1,7 +1,7 @@
 import pytest
 
 from src.repositories import (
-    AcronymRepository, OrderCollisionError, PlaceNameRepository,
+    AcronymRepository, AppSettingRepository, OrderCollisionError, PlaceNameRepository,
     PromptRepository, RunRepository, SpeciesNameRepository, TableVariableRepository,
     TechnicalTermRepository, WorkflowRepository,
 )
@@ -121,6 +121,21 @@ class TestWorkflowRepository:
         slugs = [w.slug for w in repo.list_active()]
         assert slugs == ["b"]
     
+    def test_new_workflow_defaults_to_staff_proofreading(self):
+        repo = WorkflowRepository(":memory:")
+        wf = repo.create("foo", "Foo")
+        assert (wf.task, wf.audience, wf.publication_type, wf.sort_order) == (
+            "proofread", "staff", None, 100,
+        )
+
+    def test_list_active_separates_tasks_and_orders_by_sort_order(self):
+        repo = WorkflowRepository(":memory:")
+        repo.create("proof", "Proof")
+        repo.create("b_format", "A second", task="format", sort_order=20)
+        repo.create("a_format", "Z first", task="format", audience="author", sort_order=10)
+        assert [w.slug for w in repo.list_active()] == ["proof"]
+        assert [w.slug for w in repo.list_active(task="format")] == ["a_format", "b_format"]
+
     def test_locked_workflow_refuses_delete(self):
         repo = WorkflowRepository(":memory:")
         wf = repo.create("locked", "L", locked=True)
@@ -307,6 +322,55 @@ class TestMigration:
             row[1] for row in conn.execute("PRAGMA table_info(glossary)").fetchall()
         ]
         assert cols == []  # table no longer exists
+
+
+    def test_v6_workflows_table_gains_formatting_columns(self, tmp_path):
+        import sqlite3
+        db = tmp_path / "legacy.db"
+        conn = sqlite3.connect(str(db))
+        conn.executescript("""
+                           CREATE TABLE workflows (
+                               id INTEGER PRIMARY KEY AUTOINCREMENT,
+                               slug TEXT NOT NULL UNIQUE,
+                               name TEXT NOT NULL,
+                               description TEXT,
+                               requires_source INTEGER NOT NULL DEFAULT 0,
+                               locked INTEGER NOT NULL DEFAULT 0,
+                               deleted_at TIMESTAMP,
+                               created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                           );
+                           INSERT INTO
+                               workflows (slug, name, requires_source, locked)
+                           VALUES ('translation', 'Translation review', 1, 1);
+                           """)
+        conn.commit()
+        conn.close()
+
+        repo = WorkflowRepository(str(db))
+        wf = repo.get("translation")
+        assert (wf.task, wf.audience, wf.sort_order) == ("proofread", "staff", 100)
+        assert [w.slug for w in repo.list_active()] == ["translation"]
+        repo.create("secondary_author", "Author checklist", task="format", audience="author")
+        assert [w.slug for w in repo.list_active(task="format")] == ["secondary_author"]
+
+    def test_file_database_uses_write_ahead_logging(self, tmp_path):
+        repo = WorkflowRepository(str(tmp_path / "wal.db"))
+        assert repo._conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert repo._conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+
+
+class TestAppSettingRepository:
+    def test_missing_key_uses_default(self):
+        repo = AppSettingRepository(":memory:")
+        assert repo.get("max_document_mb") == "10"
+        assert repo.get("unknown") is None
+
+    def test_set_then_get_and_overwrite(self):
+        repo = AppSettingRepository(":memory:")
+        repo.set("max_document_mb", 25)
+        assert repo.get("max_document_mb") == "25"
+        repo.set("max_document_mb", 15)
+        assert repo.get("max_document_mb") == "15"
 
 
 class TestAcronymRepository:
