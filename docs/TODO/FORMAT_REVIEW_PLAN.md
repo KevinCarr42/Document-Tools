@@ -1,4 +1,1215 @@
-# Format Review Workflow — Implementation Plan
+# Formatting Pipelines — Implementation Plan
+
+*Part I rewritten 2026-11-13, after the four real checklists arrived in
+`docs/TODO/formatting_checklists/`.*
+
+**How to read this file.** Part I (§A to §P) is the current plan and is
+self-contained. Part II is the earlier draft (old §0 to §12), written against
+the superseded *"How To Conduct Format Review of Documents"* checklist before
+the real process documents existed. Part II is kept because its analysis of
+risks, the DM Apps contract, and the report layout still holds, and Part I
+points into it rather than repeating it. **Where the two disagree, Part I
+wins.** §P lists what changed.
+
+---
+
+# Part I — Current plan
+
+## A. Summary
+
+Four things are being built:
+
+1. **Formatting workflows as data.** Each checklist becomes a workflow stored
+   in the database: an ordered list of **stages**, each an ordered list of
+   **rules**. The whole workflow runs by default; any stage can be run alone.
+2. **A small library of generic rule types in code.** A rule in the database
+   says *where to look*, *what to expect*, and *what to tell the user*. Code
+   only supplies the general-purpose helpers ("this region contains this
+   text", "these two values match", "this page is numbered in roman
+   numerals"). Most new rules, and whole new workflows, need no code.
+3. **A Settings area for non-technical maintainers** to edit, test, publish,
+   restore, duplicate, export, and create workflows, lookup lists, and
+   templates. Every save is a version; any version, including the original
+   shipped one, can be restored with one click.
+4. **A separate, stripped-down author app** at its own URL, with one job: run
+   an author-facing workflow on an uploaded document. It ships with the EOS
+   Secondary Publications formatting checklist as its only workflow.
+
+**Decisions made in this plan** (each is argued in its section):
+
+| Decision | Choice | Section |
+|---|---|---|
+| Unit the user picks | Workflow, with stage checkboxes all ticked by default | §C, §I |
+| Where CSAS splits | Three workflows, split where the document leaves the app or the inputs change | §B |
+| Storage of a workflow | One versioned JSON definition per save (append-only, like `prompts`), not rows in `workflow_steps` | §E |
+| Values that change (ISSN, boilerplate, addresses) | Generic reference lists in the database, never typed into rules | §C, §E |
+| Word templates | Uploaded and stored in the database (reverses Part II §6) | §E |
+| User-defined deterministic rules | Allowed through parameterised rule types (reverses Part II §12.12) | §D |
+| Author app | Second Streamlit entry point in the same repo, same database | §J |
+| What ships first | Secondary Publications and the author app; CSAS second | §N |
+
+---
+
+## B. The four source documents and the workflows they become
+
+| Source document | Written for | Becomes |
+|---|---|---|
+| *Formatting Checklist for EOS Secondary Scientific and Technical Publications* | Authors (they sign and submit it) | `secondary_author` |
+| *How-To Guide for Processing EOS Secondary Scientific and Technical Publications* | Science Publications | `secondary_processing` |
+| *Regional CSAS Office Proofreading and Copyediting Checklist* | Regional CSAS offices | `csas_regional_copyedit` |
+| *Science Publications New Delivery Model Roles and Responsibilities* | Science Publications | `csas_pre_translation` and `csas_final` |
+
+The two publication types never share a workflow. Within each, the split into
+workflows and stages follows one rule: **a workflow is one sitting with the
+document; a stage is one task within that sitting.** A new workflow starts
+only where the document leaves the app (translation, DataCite, the author) or
+where the required inputs change (a second-language file appears).
+
+### B.1 Secondary Publications
+
+**`secondary_author`** (audience: authors and staff). Stages mirror the
+checklist's own headings, so the report reads as the checklist the author
+already has to sign:
+
+1. Cover page
+2. Explanatory material page
+3. Title page
+4. Colophon page
+5. Table of contents *(skipped automatically when the document has none)*
+6. List of tables and list of figures *(same)*
+7. Abstract and résumé
+8. Report content
+
+**`secondary_processing`** (audience: staff). Stages follow the How-To guide:
+
+1. **Receiving the submission.** Mostly manual items (package complete,
+   Outlook flags, SharePoint tasking). The app helps with a *copy sheet*: the
+   title, first author, region, series, report number, and suggested folder
+   name (`Doe 2026 - 1234`) pulled from the document, ready to paste into the
+   SharePoint form.
+2. **Format review.** Runs `secondary_author` by reference (an `include`
+   rule, §D), so the team reviews against exactly what authors were asked to
+   do. Adds the guide's outcome rule: 3 or more formatting errors means
+   return to the author with the *"Formatting or Metadata Corrections
+   Required"* email template. The seven essential metadata items (title,
+   authors, series title, citation, publication numbers, publication year,
+   copyright year) are marked `essential`, and any failure among them is
+   called out at the top of the report.
+3. **DOI.** Required for two series (a column in the series list). Creating
+   the DOI in DataCite Fabrica stays manual. The app checks the DOI's shape
+   and inserts it in the four required places.
+4. **Submitting to the DFO Library.** Manual items (Foxit PDF, blank-page
+   check, email, SharePoint status).
+
+### B.2 CSAS publications
+
+**`csas_regional_copyedit`** (audience: staff for now; a candidate for the
+author app later). Stages: General, Title, Authors, Addresses, Citation, Body,
+Tables, Figures, References.
+
+**`csas_pre_translation`** (audience: staff). Stages:
+
+1. Regional checklist *(includes `csas_regional_copyedit`; optional)*
+2. General (security watermark)
+3. Cover page (header and footer)
+4. Running headers and footers
+5. Address and colophon
+6. Table of contents and navigation
+7. Pagination
+8. Body clean-up
+
+**`csas_final`** (audience: staff). Run after translation. Stages:
+
+1. **Post-translation formatting.** Needs both language files; the stage is
+   disabled with an explanation when only one is uploaded.
+2. **Metadata.** Needs the publication numbers (typed in, or from DM Apps
+   when that exists).
+3. **Accessibility in Word.** Document properties and alt text.
+4. **Accessibility in the PDF.** Manual items (Acrobat initial view, tags,
+   reading order).
+
+Why three and not five: the Roles and Responsibilities document names four
+processes, but post-translation formatting, metadata, and accessibility are
+done on the same files in the same sitting, so they are stages of one
+workflow that can each be run alone. Splitting them into separate workflows
+would make the default ("run everything") impossible to offer.
+
+### B.3 Items from the superseded checklist
+
+Part II §1.1 triaged the older *How To Conduct Format Review* checklist. About
+a dozen of its items are in none of the four new documents (table font size
+of at least 7, every table and figure has a caption, sequential numbering,
+consistent caption punctuation, caption styles, CSAS links to HTML pages,
+species names in italics, underline only on hyperlinks, mandatory sections).
+The rule types in §D cover them. They are seeded as a final **"Additional
+checks"** stage in `csas_pre_translation`, switched off by default, until the
+team says whether the new documents replace the old checklist (§O).
+
+---
+
+## C. Concepts
+
+Seven nouns. The Settings screens use the same words.
+
+| Concept | What it is | Example |
+|---|---|---|
+| **Publication type** | A family of documents with a shared layout. Owns the definitions of regions and facts, and its templates and lookup lists. | `secondary`, `csas` |
+| **Workflow** | What the user picks from the dropdown. Belongs to one publication type, has an audience (staff, author, or both), and lists its stages. | `secondary_author` |
+| **Stage** | A named group of rules that can be run alone. | "Colophon page" |
+| **Rule** | One checklist item: a rule type, its settings, and bilingual wording. | "The ISSN matches the series" |
+| **Region** | A named part of a document that rules can point at. Defined per publication type. | cover page, colophon page, abstract, running header |
+| **Fact** | A named value read from the document, typed in by the user, or fetched from a metadata source. | `series`, `report_number`, `title_cover`, `issn` |
+| **Reference list** | An editable lookup table. Rules point at lists; they never contain the values. | the seven series with ISSN, catalogue number, and abbreviation |
+
+Two more supporting things: **templates** (the Word files, stored so "matches
+the template" has something to compare against) and **prompts** (the existing
+`prompts` table, category `format`, for AI checks).
+
+**Each rule has a mode**, which decides how the result is shown. These
+replace buckets A to D of Part II §1 with words a reviewer would use:
+
+| Mode | Meaning | Shown as |
+|---|---|---|
+| **Fix** | The app changes the document, and says what it changed. | Fixed: N items |
+| **Check** | The app verifies deterministically and points at what it found. | Pass, or Problem found with locations |
+| **AI check** | A model gives an opinion with quoted evidence. Never changes the document. | Check this |
+| **Manual** | The app can't know. The user ticks a box. | Checkbox with help text |
+
+The principle from Part II §1 is unchanged: **never use a model for what a
+deterministic check can do, and when a deterministic rule is unsure, it
+reports "Check this" instead of guessing.**
+
+**Values live in reference lists, not in rules.** When the copyright
+statement or an ISSN changes, a maintainer edits one row in a list; every
+rule and workflow that points at it follows. This is also what keeps the
+author checklist and the team's format review from drifting.
+
+---
+
+## D. The split between code and database
+
+### D.1 What each side holds
+
+| In the database (editable in Settings) | In code (needs a developer) |
+|---|---|
+| Workflows: stages, rules, order, wording, severity, which are optional | Rule types (§D.2) |
+| Rule settings: which region, which fact, which list, expected text, tolerances | Region-finding methods (§D.3) |
+| Publication types: region and fact definitions | Fact-extraction methods (§D.3) |
+| Reference lists and their columns | The snapshot builder and the runner |
+| Templates (Word files) and the text derived from them | The existing passes (`doc_formatter`, `doc_styler`, `doc_localizer`, `doc_finalizer`, `doc_shrinker`) |
+| AI-check prompts | Metadata adapters (DM Apps) |
+| App settings (maximum document size) | The Settings screens themselves |
+| Every past version of all of the above | |
+
+The test for "is this generic enough": a rule type must be usable by a
+workflow that doesn't exist yet. `issn_matches_secondary_series` fails that
+test; `lookup_match` passes it.
+
+### D.2 Rule types
+
+Each rule type is one function plus a description of its settings, registered
+in a dict (the idiom of `MODELS` and `_PARAGRAPH_PASSES`):
+
+```python
+# src/formatting/rule_types.py
+# key      — stable id stored in workflow definitions
+# modes    — which of "fix" | "check" | "ai" | "manual" this type can run as
+# settings — list of Setting(key, widget, required, default); drives the
+#            Settings form, so a new rule type needs no new UI code
+# needs    — subset of {"second_document", "template", "metadata", "network"}
+# run      — callable(context, settings) -> RuleResult
+RuleType = namedtuple("RuleType", ["key", "modes", "settings", "needs", "run"])
+
+RULE_TYPES = {
+    "lookup_match": RuleType(
+        "lookup_match", ("check",),
+        [
+            Setting("value", "fact", True, None),
+            Setting("list", "reference_list", True, None),
+            Setting("where", "column_matches", True, None),
+            Setting("column", "list_column", True, None),
+        ],
+        set(), check_lookup_match,
+    ),
+    # ...
+}
+```
+
+The starting library. Twenty-five types cover all four checklists:
+
+| Rule type | What it does | Checklist examples |
+|---|---|---|
+| **Text and values** | | |
+| `text_present` | A region contains given text (typed in, or from a reference list; may contain facts such as `{report_number}`) | Copyright and Open Government Licence statements; report number beside the series title |
+| `text_absent` | A region or fact does not contain given text or pattern | No "&" in the title; no initials in author names; "resume" without accents |
+| `matches_reference` | A region's text matches a template region or a reference text, ignoring named variable parts | Explanatory material page; cover page; RES foreword |
+| `values_equal` | Two or more facts are equal after tidying (spacing, case, punctuation options) | Title on cover, title page, and citation; citation repeated under the abstract |
+| `value_is` | A fact equals an expected value, matches a format, or falls in a range | Copyright year is the current year; DOI shape; ISBN check digit |
+| `lookup_match` | A fact equals a column of the matching reference-list row | ISSN, catalogue number, and abbreviation match the series |
+| **Structure** | | |
+| `region_present` | A region exists, optionally on its own page | Colophon is its own page; mandatory pages |
+| `order` | Regions or facts appear in a given order | Title page order; abstract before résumé in English reports |
+| `page_numbering` | A region's page numbers are hidden, roman, or arabic, start at a value, or continue from the previous region | No number on the cover; "ii" on the colophon; content starts at 1 |
+| `word_count` | A region's word count is within a range | Abstract of about 200 words |
+| `heading_structure` | Headings skip no levels, have no closing punctuation, are not empty, and are uppercase at given levels | Regional checklist Body; "no empty bookmarks" |
+| `list_structure` | Lists skip no levels and don't mix bullets and numbers | Regional checklist Body |
+| `toc` | Headings at given levels appear in the table of contents, and entries are links | "No headings missing"; "headings link to the text" |
+| **Tables, figures, images, links** | | |
+| `element_property` | Every element of a kind (table, figure, image, caption, hyperlink) has a property from a fixed vocabulary | Header rows repeat; wrapping "None"; figure is inline and a single image; caption above or below; no blank cells; link text is not a bare URL; alt text is "Figure N." |
+| `image_matches` | An image in a region is the same as a stored template image, in a given order | Cover page graphics; flag signature; Canada wordmark |
+| `document_property` | A document-level property holds | No comments or tracked changes; title, author, and keywords set; no watermark |
+| **Two documents** | | |
+| `cross_document` | A fact, region, or count is the same in the English and French files | Citations match; colophon unchanged by translation; different ISBN, same issue number |
+| **Other** | | |
+| `ai_check` | Sends chosen regions or facts and a prompt to the model; shows the verdict as "Check this" | Title case and sentence case; author name format; one address on the cover |
+| `manual` | A checkbox with wording and help text | SharePoint and Outlook steps; anything not yet automated |
+| `show_facts` | Displays chosen facts for copying | The SharePoint copy sheet |
+| `include` | Runs another workflow's rules at this point (one level deep only) | Team format review runs the author checklist |
+| **Fixes** | | |
+| `run_pass` | Runs an existing whole-document pass | Clean-up, template styles, number localisation, finalise (which already flags fields for update) |
+| `set_property` | Sets a property from the `element_property` vocabulary | Repeat header rows; set or clear alt text; keep caption with its figure |
+| `replace_text` | Finds and replaces text within a region | "Resume" to "Résumé"; strip closing punctuation from headings |
+| `insert_value` | Writes a fact at an anchor | DOI in four places; report number; ISBN; publication month and year |
+
+Notes:
+- `element_property` and `set_property` share one vocabulary of properties
+  per element kind. Adding a property is a small code change; using one is a
+  dropdown choice.
+- Pattern matching (regular expressions) is available in the text rule types
+  but sits behind an **Advanced** expander. The default choices are "contains",
+  "is exactly", "starts with", and "ends with".
+- `include` is the only form of sharing between workflows. It is explicit,
+  visible as one line in the editor, and can't be nested. Part II §12.7's
+  rejection of workflow inheritance stands.
+- `manual` is the universal fallback. Any checklist item can be entered as
+  manual today and upgraded to an automatic rule later without changing its
+  place in the workflow. This is what makes a brand-new workflow possible
+  with no developer.
+
+### D.3 Regions and facts are data too
+
+Rules say *"in the colophon page"* and *"the report number"*. What those mean
+for a given publication type is defined in the database, using a handful of
+methods supplied by code.
+
+**Region methods:** `first_page`, `page_containing` (text), `page_after`
+(another region), `between_headings` (heading text, to the next heading of the
+same level), `heading_section`, `header` and `footer` (first page or
+running), `paragraphs_with_style`, `whole_document`.
+
+**Fact methods:** `pattern` (first match in a region), `line_after` (the line
+following a label such as "by"), `paragraph_with_style`, `list_scan` (which
+row of a reference list appears in a region; this is how the series is
+recognised), `detected_language` (already in `doc_finalizer.detect_language`),
+`user_input`, `metadata` (from an adapter), and `today`.
+
+```json
+{
+  "regions": [
+    {"key": "cover_page", "label": {"en": "Cover page", "fr": "Page couverture"},
+     "method": "first_page"},
+    {"key": "colophon_page", "label": {"en": "Colophon page", "fr": "Page colophon"},
+     "method": "page_containing", "text": ["© His Majesty", "© Sa Majesté"]},
+    {"key": "abstract", "label": {"en": "Abstract", "fr": "Abstract"},
+     "method": "between_headings", "heading": ["ABSTRACT"]}
+  ],
+  "facts": [
+    {"key": "series", "method": "list_scan", "region": "cover_page",
+     "list": "secondary_series", "column": "series_name", "confirm": true},
+    {"key": "issn", "method": "pattern", "region": "colophon_page",
+     "pattern": "ISSN\\s+(\\d{4}-\\d{3}[\\dX])"},
+    {"key": "current_year", "method": "today", "part": "year"}
+  ]
+}
+```
+
+A fact marked `confirm` is shown to the user before the run ("This looks like
+a *Canadian Technical Report of Fisheries and Aquatic Sciences*, in English.
+Is that right?"), because every later rule depends on it. A fact that can't
+be found makes the rules that use it report "Check this: could not find the
+report number on the cover page", never a pass and never a crash.
+
+**"Pages" are an approximation.** Word files don't record where pages fall.
+Front-matter pages are recognised by explicit page and section breaks, which
+is reliable for cover, title, and colophon pages built from a template, and
+unreliable past the front matter. Rules about the body use headings, not
+pages. Anything that truly needs a rendered page count (the page count in the
+citation, "the abstract and résumé fit on one page") stays manual. See §M.
+
+---
+
+## E. Database
+
+Additive, applied by `_migrate()` as v6 to v7, following the existing
+self-healing pattern in `src/repositories.py`.
+
+```sql
+-- Existing table, new columns. Proofreading workflows keep using
+-- workflow_steps unchanged; formatting workflows keep their steps in
+-- format_definitions.
+ALTER TABLE workflows ADD COLUMN task TEXT NOT NULL DEFAULT 'proofread';  -- 'proofread' | 'format'
+ALTER TABLE workflows ADD COLUMN audience TEXT NOT NULL DEFAULT 'staff';  -- 'staff' | 'author' | 'both'
+ALTER TABLE workflows ADD COLUMN publication_type TEXT;
+ALTER TABLE workflows ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 100;
+
+CREATE TABLE IF NOT EXISTS publication_types (
+    slug TEXT PRIMARY KEY,
+    name_en TEXT NOT NULL,
+    name_fr TEXT NOT NULL,
+    deleted_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS reference_lists (
+    slug TEXT PRIMARY KEY,
+    name_en TEXT NOT NULL,
+    name_fr TEXT NOT NULL,
+    description TEXT,
+    publication_type TEXT,            -- NULL = shared by all
+    deleted_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- One append-only version history for everything a maintainer can edit:
+-- a workflow's stages and rules, a publication type's regions and facts,
+-- and a reference list's columns and rows. Same idea as prompts.
+CREATE TABLE IF NOT EXISTS format_definitions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,               -- 'workflow' | 'publication_type' | 'reference_list'
+    slug TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    status TEXT NOT NULL,             -- 'draft' | 'published'
+    is_original INTEGER NOT NULL DEFAULT 0,   -- the shipped version; never deleted
+    body TEXT NOT NULL,               -- JSON, see §F
+    author TEXT,
+    note TEXT,                        -- "what changed", typed at publish time
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (kind, slug, version)
+);
+
+CREATE TABLE IF NOT EXISTS templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    publication_type TEXT NOT NULL,
+    template_key TEXT NOT NULL,       -- series or document type, e.g. 'tech_fish', 'RES'
+    language TEXT NOT NULL,           -- 'en' | 'fr'
+    filename TEXT NOT NULL,
+    docx BLOB NOT NULL,
+    derived TEXT,                     -- JSON: region texts, image fingerprints, style spec
+    active INTEGER NOT NULL DEFAULT 1,
+    uploaded_by TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS format_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_slug TEXT NOT NULL,
+    workflow_version INTEGER NOT NULL,
+    app TEXT NOT NULL,                -- 'staff' | 'author'
+    stages TEXT NOT NULL,             -- comma-separated stage keys that ran
+    document_name TEXT,
+    results TEXT NOT NULL,            -- JSON: [{rule, status, findings, ticked}]
+    usage_id TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+**Why one JSON definition per version instead of extending `workflow_steps`**
+(the approach in Part II §12.5):
+
+| | Versioned JSON definition (chosen) | Rows in `workflow_steps` |
+|---|---|---|
+| Restore an earlier version | Copy one row | Needs a parallel history table for every table involved |
+| Restore the shipped original | Copy the `is_original` row; works with no access to the code | Re-run a seed script |
+| Draft, test, publish | A `draft` row beside the `published` one; users keep running the published one | In-place edits are live immediately |
+| Export, import, duplicate | Read or write one JSON document | Custom serialiser |
+| "Which workflows use this list?" | Scan the published definitions (a few dozen rows) | A join |
+| Consistency with the proofreader | Two storage shapes for workflows | One |
+
+Restore and safe editing are the stated requirements, and the definitions are
+small, so the JSON form wins. The cost is the last row: proofreading and
+formatting workflows are stored differently. That is acceptable for now, and
+if the proofreader ever needs history it can move onto `format_definitions`
+with a new `kind`.
+
+**Version rules.**
+- The live version of anything is its highest `published` version.
+- There is at most one `draft` per item. Saving overwrites the draft;
+  publishing turns it into the next published version and asks for a note.
+- Restoring version N creates a new draft that is a copy of N. Nothing is
+  ever deleted, so a restore can itself be undone.
+- `format_runs` records the workflow version, so an old report stays
+  explainable after the workflow changes.
+
+**`app_settings`** starts with one key, `max_document_mb` (code default 10
+when the row is absent, the same fallback pattern as `TASK_DEFAULTS`).
+
+**Templates in the database.** Part II §6 kept templates in a folder because
+only a developer updated them. After hand-off, a maintainer must be able to
+upload next year's templates, so they move into the `templates` table. On
+upload the app derives and stores what the rules compare against: the text of
+each region, a fingerprint of each image (for `image_matches`), and the list
+of styles. The curated style spec in `data/format_specs/csas_publication.json`
+stays a file for now, since it was hand-checked after derivation; moving it
+into `templates.derived` is the last step of §N and depends on the automatic
+derivation proving trustworthy.
+
+**Two processes, one SQLite file.** The author app (§J) is a second process on
+the same database. `_connect` should turn on write-ahead logging and a busy
+timeout (`PRAGMA journal_mode = WAL`, `PRAGMA busy_timeout = 5000`). Writes
+are rare (a run record, a Settings save), so this is enough.
+
+---
+
+## F. What a workflow definition looks like
+
+The `body` of a `format_definitions` row of kind `workflow`. Maintainers never
+see this JSON; the Settings editor reads and writes it (§K). It is shown here
+because it is the contract between the editor, the seed files, and the runner.
+
+```json
+{
+  "name": {"en": "Secondary publications: author formatting checklist",
+           "fr": "Publications secondaires : liste de vérification de la mise en forme"},
+  "description": {"en": "...", "fr": "..."},
+  "second_document": "none",
+  "inputs": [],
+  "options": {"apply_fixes_default": true},
+  "stages": [
+    {
+      "key": "colophon_page",
+      "name": {"en": "Colophon page", "fr": "Page colophon"},
+      "on_by_default": true,
+      "skip_when_missing": null,
+      "rules": [
+        {
+          "key": "issn_matches_series",
+          "type": "lookup_match",
+          "mode": "check",
+          "title": {"en": "The ISSN matches the series", "fr": "L'ISSN correspond à la collection"},
+          "help": {"en": "Each series has its own ISSN, and it differs between English and French.",
+                   "fr": "..."},
+          "severity": "problem",
+          "essential": true,
+          "applies_when": {},
+          "settings": {
+            "value": "issn",
+            "list": "secondary_series",
+            "where": {"series_name": "series", "language": "language"},
+            "column": "issn"
+          }
+        },
+        {
+          "key": "isbn_unique",
+          "type": "manual",
+          "mode": "manual",
+          "title": {"en": "The ISBN does not already exist in the DFO Library Catalogue", "fr": "..."},
+          "help": {"en": "Search the ISBN in the DFO Library Catalogue.", "fr": "..."},
+          "settings": {}
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `second_document` is `none`, `optional`, or `required`.
+- `inputs` lists what to ask the user before the run (a DOI, a report number,
+  a Process ID), each with a label, a widget type, and the fact it fills.
+- `applies_when` is a plain list of fact conditions, all of which must hold:
+  `{"document_type": ["RES"]}`, `{"language": "en"}`. This covers the
+  checklists' "for RES only", "for SAR/SR", and "in English reports". There is
+  no nesting and no "or" between different facts. A rule that doesn't apply is
+  left out of the report.
+- `severity` is `problem` or `check_this`. `essential` marks the items the
+  DFO Library needs to be exact.
+- `skip_when_missing` names a region; the stage is skipped with a note when
+  the document doesn't have it (the optional table of contents).
+- Rule and stage `key`s are stable. They are what `format_runs` and the
+  "3 or more errors" count refer to.
+
+A reference list's `body`:
+
+```json
+{
+  "columns": [
+    {"key": "language", "label": {"en": "Language", "fr": "Langue"}, "type": "choice", "choices": ["en", "fr"]},
+    {"key": "series_name", "label": {"en": "Series", "fr": "Collection"}, "type": "text"},
+    {"key": "abbreviation", "label": {"en": "Abbreviation", "fr": "Abréviation"}, "type": "text"},
+    {"key": "issn", "label": {"en": "ISSN", "fr": "ISSN"}, "type": "text"},
+    {"key": "catalogue_number", "label": {"en": "Cat. No.", "fr": "No de cat."}, "type": "text"},
+    {"key": "doi_required", "label": {"en": "DOI required", "fr": "DOI requis"}, "type": "yes_no"}
+  ],
+  "rows": [
+    {"language": "en",
+     "series_name": "Canadian Technical Reports of Fisheries and Aquatic Sciences",
+     "abbreviation": "Can. Tech. Rep. Fish. Aquat. Sci.",
+     "issn": "1488-5379",
+     "catalogue_number": "Fs 97-6/{report_number}E",
+     "doi_required": true}
+  ]
+}
+```
+
+**Seeded reference lists:** `secondary_series` (14 rows: 7 series in each
+language), `secondary_statements` (copyright and licence text per language,
+with `{year}`), `csas_series` (document types, ISSN, source abbreviations),
+`csas_statements` (copyright, licence, foreword), `logo_alt_text`
+(recycling logo wording; which logos must have none), `link_language_patterns`
+(how English and French government URLs differ), and `regions` (name,
+mailing address, generic email; replaces the table in Part II §8).
+
+---
+
+## G. The engine
+
+```
+src/formatting/
+    definitions.py   load, validate, version, publish, restore (the repository)
+    snapshot.py      parse the document once: regions, facts, headings, tables,
+                     figures, captions, hyperlinks, sections, page numbering
+    rule_types.py    RULE_TYPES and the rule functions
+    methods.py       region and fact methods (§D.3)
+    runner.py        run_workflow
+    report.py        on-screen grouping and the downloadable report
+```
+
+```python
+# status   — "pass" | "problem" | "check_this" | "fixed" | "manual" | "skipped"
+# findings — list of Finding(location, excerpt, message)
+RuleResult = namedtuple("RuleResult", ["status", "findings", "detail"])
+
+
+def run_workflow(definition, publication_type, documents, inputs, stage_keys, apply_fixes):
+    selected = [stage for stage in definition["stages"] if stage["key"] in stage_keys]
+    document_bytes = documents["main"]
+    results = []
+
+    if apply_fixes:
+        for stage, rule in rules_in(selected, mode="fix"):
+            document_bytes, result = run_fix(rule, document_bytes, publication_type, inputs)
+            results.append((stage, rule, result))
+
+    context = build_context(document_bytes, documents.get("second"), publication_type, inputs)
+    for stage, rule in rules_in(selected, mode=("check", "ai", "manual")):
+        results.append((stage, rule, run_rule(rule, context)))
+
+    return document_bytes, results
+```
+
+- **Fixes first, across all selected stages, then one snapshot, then
+  everything else.** Checks always see the fixed document, and the document is
+  parsed once for all the read-only rules (the "scan once" discipline of
+  `translation_qa.scan_document_bytes`).
+- **A rule never stops the run.** `run_rule` catches a failing rule and turns
+  it into `skipped` with a plain reason. An unknown rule type, a missing list,
+  a fact that wasn't found, or a need that can't be met (no second document,
+  no network) are all `skipped` or `check_this`, never an error page.
+- **Existing passes are reused, not rewritten.** `run_pass` wraps
+  `format_document_bytes`, `apply_format_spec_bytes`, `localize_document_bytes`,
+  and `finalize_document_bytes`, the same functions `pages/format.py` chains
+  through `run_pipeline` today.
+- **Header and footer rules** walk `ooxml.iter_header_footer_roots`.
+- **AI checks** go through `helpers.chat_with` under a new `format` entry in
+  `MODEL_TASKS`, record cost in `runs` like every other model call, and are
+  skipped (not failed) when the content filter blocks them. Part II §7 lists
+  the prompts; Part II §9 lists the limits.
+- **Runs in a subprocess** for the same memory reasons as shrink and
+  proofread (`subprocess_helpers`), with a `format_cli.py` beside the others.
+
+The report layout, status wording, and "collapse passes, expand problems"
+behaviour are as designed in Part II §5, grouped by stage.
+
+---
+
+## H. Triage of the four checklists
+
+How each item is handled when first seeded. Similar items are grouped. Modes:
+**Fix**, **Check**, **AI**, **Manual**. An item marked "Check, else Manual"
+is automatic when its fact is found and falls back to a tick box.
+
+### H.1 Formatting Checklist for EOS Secondary Publications (`secondary_author`)
+
+| Stage | Item | Rule type | Mode |
+|---|---|---|---|
+| Cover | Matches the series' cover template | `matches_reference` (title, authors, address, year, and number are the variable parts) | Check |
+| Cover | Both graphics match, primary language first | `image_matches` | Check |
+| Cover | Full name of every author spelled out | `text_absent` (initials in `authors_cover`) | Check |
+| Cover | Only one address, the issuing establishment | `ai_check` | AI |
+| Cover | Year is the year of publication | `value_is` (`cover_year` is `current_year`), severity check_this | Check |
+| Cover | Report number to the right of the series title | `text_present` | Check |
+| Cover | No page number, not counted | `page_numbering` | Check |
+| Explanatory | Correct template for the series; matches exactly | `matches_reference` (no variable parts) | Check |
+| Explanatory | No page number, not counted | `page_numbering` | Check |
+| Title page | Information in the required order | `order` | Check |
+| Title page | Report number and title match the cover | `values_equal` | Check |
+| Title page | No symbols in the title | `text_absent` | Check |
+| Title page | Every author's full name | `text_absent` | Check |
+| Title page | An address for each author; issuing establishment first | `ai_check` | AI |
+| Title page | Page number optional, "i" if shown; all later pages numbered | `page_numbering` | Check |
+| Colophon | Is its own page | `region_present` | Check |
+| Colophon | Copyright, licence, and number lines exactly as given | `text_present` (from `secondary_statements`) | Check |
+| Colophon | Copyright year is the current year | `value_is` | Check |
+| Colophon | ISSN matches the series | `lookup_match` | Check |
+| Colophon | Catalogue number matches the series and report number | `lookup_match` | Check |
+| Colophon | ISBN is unique in the DFO Library Catalogue | `manual`, plus `value_is` (valid ISBN check digit) | Manual + Check |
+| Colophon | English and French: different ISBN, same issue number | `cross_document` | Check, else Manual |
+| Colophon | Citation: surname and initial, periods between authors, no "and" | `value_is` (pattern), `text_absent` | Check |
+| Colophon | Citation: year is current; title matches cover and title page | `value_is`, `values_equal` | Check |
+| Colophon | Citation: series abbreviation correct | `lookup_match` | Check |
+| Colophon | Citation: report number followed by a colon | `value_is` (pattern) | Check |
+| Colophon | Citation: page count matches the report | `manual` | Manual |
+| Colophon | Page number "ii" | `page_numbering` | Check |
+| Contents | Roman numerals from "iii" | `page_numbering` | Check |
+| Contents | Page numbers are correct | `run_pass` finalise (fields update when opened in Word), plus `manual` | Fix + Manual |
+| Contents | No headings missing; entries link to headings | `toc` | Check |
+| Lists | Follow the table of contents; roman numerals continue | `order`, `page_numbering` | Check |
+| Abstract | Roman numerals continue | `page_numbering` | Check |
+| Abstract | "Résumé" has its accents | `replace_text` | Fix |
+| Abstract | Abstract first in English reports, résumé first in French | `order` with `applies_when` | Check |
+| Abstract | Citation repeated exactly, and not translated | `values_equal` | Check |
+| Abstract | About 200 words each | `word_count` (150 to 250, severity check_this) | Check |
+| Abstract | On separate pages if they don't fit on one | `manual` | Manual |
+| Content | Follows the abstract and résumé; first page is "1" | `order`, `page_numbering` | Check |
+
+About 45 checklist items: roughly 36 automatic checks, 2 fixes, 3 AI checks,
+and 4 manual. This is the most deterministic of the four documents, which is
+one reason it goes first (§N).
+
+### H.2 How-To Guide for Processing (`secondary_processing`)
+
+| Stage | Item | Rule type | Mode |
+|---|---|---|---|
+| Receiving | Word version supplied | Implicit (the upload is a `.docx`) | Check |
+| Receiving | Publication numbers present | `text_present` | Check |
+| Receiving | Signed MRF and signed checklist received | `manual` | Manual |
+| Receiving | Outlook flag and tag; "Confirmation of Receipt" reply | `manual` | Manual |
+| Receiving | SharePoint tasking fields and folder name | `show_facts` (copy sheet), plus `manual` | Manual, assisted |
+| Format review | Go through the formatting checklist | `include` `secondary_author` | as §H.1 |
+| Format review | 3 or more errors: return to the author | Workflow option `return_threshold` | Outcome banner |
+| Format review | Essential metadata is exact | `essential` flag on the §H.1 rules | Outcome banner |
+| Format review | Set SharePoint status to "2. For Final Review" | `manual` | Manual |
+| DOI | Series requires a DOI | `lookup_match` (`doi_required`) | Check |
+| DOI | Create the DOI in DataCite Fabrica | `manual` | Manual |
+| DOI | DOI is well formed, with no trailing characters | `value_is` | Check |
+| DOI | Paste the DOI in four places | `insert_value` (four anchors) | Fix |
+| Library | Create and check the PDF; email the library; status updates | `manual` | Manual |
+
+The outcome banner is the one piece of workflow-level logic: when the count of
+`problem` results from the included checklist reaches `return_threshold`, the
+report opens with "Return to author" and a ready-to-paste list of the
+problems for the email. Otherwise it opens with "Ready for final review".
+
+### H.3 Regional CSAS Office Checklist (`csas_regional_copyedit`)
+
+| Stage | Item | Rule type | Mode |
+|---|---|---|---|
+| General | Latest template and styles used | `run_pass` template styles; `matches_reference` on style list | Fix + Check |
+| General | No comments or tracked changes | `document_property` | Check |
+| Title (RES) | Title case in English, sentence case in French | `ai_check` | AI |
+| Authors (RES) | Names spelled correctly; ordered correctly | `manual` | Manual |
+| Authors (RES) | Commas between co-authors; "and" or "et" before the last | `value_is` (pattern) | Check |
+| Addresses (RES) | Spelled and ordered correctly | `manual` | Manual |
+| Addresses (RES) | Numbered markers for shared addresses | `ai_check` | AI |
+| Citation | Title case or sentence case | `ai_check` | AI |
+| Citation (RES) | "Surname, I." format | `value_is` (pattern) | Check |
+| Citation (RES) | Author order matches the cover | `values_equal` (surname sequence) | Check |
+| Body | No closing punctuation on headings | `heading_structure`; `replace_text` | Check + Fix |
+| Body | Heading levels and list levels not skipped; lists not mixed | `heading_structure`, `list_structure` | Check |
+| Body | Hyperlinks work | `element_property` (link resolves; needs network; optional stage item) | Check |
+| Body | URLs replaced with meaningful link text | `element_property` | Check |
+| Tables | No blank cells | `element_property` | Check |
+| Tables | Header rows repeat | `set_property` | Fix |
+| Tables | Portrait for long tables, landscape for wide ones | `element_property` (table wider than the text area), severity check_this | Check |
+| Tables | No layout tables | `element_property` (table without a caption), severity check_this | Check |
+| Tables | Caption above | `element_property` | Check |
+| Tables | Footnotes below the table, not in a row | `element_property` (last row merged across the table), severity check_this | Check |
+| Tables | Text wrapping "None" | `set_property` | Fix |
+| Figures | One image, no floating objects; multi-part figures combined | `element_property` | Check |
+| Figures | In line with text | `element_property` | Check |
+| Figures | Orientation suits the figure | `manual` | Manual |
+| Figures | Caption below | `element_property` | Check |
+| References | Hyperlinks work | `element_property` (optional) | Check |
+| References | Link text need not be meaningful | The Body rule's region excludes References | n/a |
+| References | Reference manager uses the CJFAS style | `manual` | Manual |
+
+### H.4 Roles and Responsibilities (`csas_pre_translation`, `csas_final`)
+
+| Stage | Item | Rule type | Mode |
+|---|---|---|---|
+| **Pre-translation** | | | |
+| General | Remove the security watermark | `document_property` (detect); `manual` (remove through Word's Sensitivity menu) | Check + Manual |
+| Cover | Flag signature top left, document language first | `image_matches` | Check |
+| Cover | Lead region matches the CSAS App | `value_is` (against metadata or a typed input) | Check, else Manual |
+| Cover | Series line and report number placeholder, right-aligned | `text_present`, `element_property` (alignment) | Check |
+| Cover | Canada wordmark left; month and year placeholder right | `image_matches`, `text_present` | Check |
+| Cover | Cover (and RES explanatory page) not numbered | `page_numbering` | Check |
+| Headers | Region, title, and year match the cover (SAR/SR) | `values_equal` (title may be shortened: "contained in") | Check |
+| Headers | Border matches the template (RES) | `element_property` | Check |
+| Footers | Numbered from 2 (SAR/SR); roman front matter, Introduction is 1 (RES) | `page_numbering` | Check |
+| Address | Line breaks at the end of address lines (RES) | `element_property` | Check |
+| Colophon | Foreword matches the template (RES) | `matches_reference` | Check |
+| Colophon | Meeting title matches the CSAS schedule (SAR/SR) | `value_is` (against metadata) | Check, else Manual |
+| Contents | Heading 1 to 3 present in the table of contents | `toc` | Check |
+| Contents | No empty bookmarks | `heading_structure` | Check |
+| Contents | Heading 1 and 2 uppercase | `heading_structure` | Check |
+| Pagination | Page numbers correct after section breaks | `page_numbering` (no unexpected restarts) | Check |
+| Body | Delete extra spaces, tabs, and paragraph breaks | `run_pass` clean-up (extended) | Fix |
+| **Post-translation** | | | |
+| Citations | Match across the two documents; translated title matches its cover | `cross_document`, `values_equal` | Check |
+| Colophon | Unchanged by translation | `matches_reference` per language | Check |
+| Contents | Update all fields in both documents | `run_pass` finalise, plus `manual` | Fix + Manual |
+| Figures, tables | On the same page as their captions | `set_property` (keep with next) | Fix |
+| Figures | Translated figures have no floating text | `element_property` | Check |
+| Hyperlinks | CSAS and Government of Canada links point to the document's language | `element_property` (using `link_language_patterns`) | Check |
+| References | Alphabetical, with DFO or MPO in the right place | `order` (sorted) | Check |
+| **Metadata** | | | |
+| Cover | Report number in the header; month and year in the footer | `insert_value` | Fix, else Manual |
+| Colophon | Copyright and licence statements match; year current | `text_present`, `value_is` | Check |
+| Colophon | ISSN matches (differs by language) | `lookup_match` | Check |
+| Colophon | Insert ISBN and catalogue number | `insert_value` | Fix, else Manual |
+| Citation | Report number placed correctly for the document type | `insert_value`, `value_is` | Fix + Check |
+| Citation | Page count matches the document (RES) | `manual` | Manual |
+| **Accessibility** | | | |
+| Word | Title, author, and keywords set | `document_property` | Check |
+| Word | Figure alt text is "Figure N." | `element_property`; `set_property` from the caption | Check + Fix |
+| Word | Recycling logo alt text; no alt text on the flag signature and wordmark | `set_property` | Fix |
+| PDF | Initial view, magnification, language, bookmarks, pages pane, tags | `manual` (about 10 items) | Manual |
+
+The metadata rules use typed inputs until the DM Apps endpoint exists, then
+the same facts are filled from it. The contract, the verify-before-insert
+safeguard, and the fallback to manual are in Part II §3.1 and are unchanged.
+
+---
+
+## I. The staff Format page
+
+`pages/format.py` gains a workflow dropdown and loses nothing.
+
+```
+Workflow   [ Secondary publications: processing                    ▾ ]
+           Reviews a submitted secondary publication against the author
+           checklist, then helps with the DOI and library submission.
+
+Stages     [x] Receiving the submission
+           [x] Format review
+           [x] DOI
+           [x] Submitting to the DFO Library            (Select all | none)
+
+[x] Apply automatic fixes
+
+DOI (optional)  [ https://doi.org/...           ]
+
+[ Upload document ]        [ Upload other-language document ]   <- only if the workflow uses one
+```
+
+- The dropdown lists published `format` workflows with audience `staff` or
+  `both`, grouped by publication type, ordered by `sort_order`.
+- All stages are ticked by default, so the default is the full pipeline. The
+  ticks are remembered for the session.
+- Only the inputs the selected stages need are shown.
+- After upload, confirmed facts are shown for correction (series, language,
+  document type) before the run.
+- Results: the outcome banner, a summary line ("31 passed, 4 to check, 3
+  problems, 6 manual"), then the report grouped by stage. Downloads: the
+  fixed document and the report.
+- Manual ticks are kept in session state and written into `format_runs` and
+  the downloaded report.
+
+**Today's Format page becomes a workflow too.** The current options (clean
+up, apply template, localise numbers, reduce images) are seeded as a
+`cleanup` workflow whose stages are four `run_pass` rules, with the template
+and locale as workflow inputs. This is the ROADMAP's "register each page's
+existing passes" item. It is done *after* the new workflows work (§N step 7),
+and the existing controls stay until then, so nothing regresses on the way.
+
+The Translate-page hooks from Part II §3 (offer a workflow before
+translating and after proofreading) still apply and come last.
+
+---
+
+## J. The author app
+
+### J.1 A separate URL
+
+| Option | How | Trade-off |
+|---|---|---|
+| **Second entry point (recommended)** | `author_app.py` beside `streamlit_app.py`; its own process and port; same code, same database | Staff pages don't exist in that process, so there is nothing to stumble into or to guess the URL of. Sign-in can later be added to one app without touching the other. Costs a second process (memory) and a second container or service. |
+| Hidden page in the staff app | An `/author` page left out of the top navigation | Fastest. But every staff page, including Settings, is one typed URL away, and the two audiences can never be authenticated separately. |
+| Query parameter | `?mode=author` switches the page list | Same weakness, and easy to lose when a link is copied. |
+
+`author_app.py` is small: page config, the shared styles, the usage cookie
+(`track_usage`), and `st.navigation` over a single page in a new
+`author_pages/` folder, with the navigation bar hidden. It imports nothing
+from Settings. Locally: `streamlit run author_app.py --server.port 8502`. In
+deployment it is a second service from the same image; `--server.baseUrlPath`
+lets a reverse proxy serve it at `/authors` on the same host.
+
+### J.2 The page
+
+```
+Fisheries and Oceans Canada                                   [ Français ]
+
+Check your publication's formatting
+
+Checklist   [ Secondary publications: author formatting checklist  ▾ ]
+
+[ Upload your Word document (.docx) ]
+
+[ Check my document ]
+```
+
+- **The dropdown** lists published `format` workflows with audience `author`
+  or `both`. With one entry it is shown but needs no choice. Adding another
+  author workflow later is ticking "Authors" on a workflow in Settings.
+- **Language toggle** in the page header (the staff app keeps its toggle in
+  Settings, which authors don't have). All rule titles and help text are
+  stored in both languages, so the report follows the toggle.
+- **No stage checkboxes by default.** Authors run the whole checklist. A
+  small "Choose sections" expander lets a returning author re-run one stage.
+- **Confirm the detected series and language** before running.
+- **Results** use the same report component as the staff page: fixes
+  applied, problems with locations, "check this" items, and tick boxes for
+  manual items. Downloads: the corrected document and the completed checklist
+  (see §O on whether it can stand in for the signed checklist).
+- **No Settings link, no model choice, no cost display, no other tools.**
+
+### J.3 The size prompt
+
+1. On upload, compare the file size with `max_document_mb` from
+   `app_settings`.
+2. At or under the limit: nothing is shown. The author never learns there is
+   a limit.
+3. Over the limit: *"Your document is 23.4 MB. Publications must be 10 MB or
+   smaller. We can reduce the size of the images for you."* with a **Shrink
+   images** button. It calls the existing `run_shrink(uploaded, name,
+   target_bytes=limit)`.
+4. After shrinking: show the before and after sizes, carry the shrunk
+   document into the formatting run, and include it in the download.
+5. If it is still over the limit: say so plainly, offer the download anyway,
+   and suggest contacting Science Publications. Don't expose the quality
+   options from the Shrink page.
+
+The limit is edited by staff in **Settings → Formatting → General** (an admin
+view). The staff Format and Shrink pages should use the same setting as the
+default of their size field in place of the hard-coded 10.
+
+### J.4 Safeguards while there is no sign-in
+
+- **No model calls unless a maintainer allows it.** Author workflows run
+  deterministic and manual rules only, unless the workflow has
+  `allow_ai_for_authors` set. `secondary_author` has 3 AI checks; on the
+  author app they are shown as manual items until that switch is on. This
+  keeps an open URL from spending money.
+- **Nothing an author uploads is stored.** `format_runs` keeps the file name,
+  the per-rule results, and short excerpts for findings. Whether even the
+  excerpts should be kept for the author app is a question in §O.
+- **Run records are labelled** `app = 'author'`, so Settings can show which
+  rules authors fail most. That list is the best input for improving the
+  templates and the author guidance.
+- **Upload size.** `.streamlit/config.toml` allows 2 GB uploads. The author
+  service should pass a lower `--server.maxUploadSize` (for example 200).
+
+---
+
+## K. Settings: maintaining workflows without code
+
+This is the part that decides whether the app survives hand-off. Guiding
+rules:
+
+1. **Nothing is ever lost.** Every publish is a version. Every version can be
+   restored. The shipped original can always be brought back.
+2. **Nothing changes for users until Publish.** Edits go to a draft.
+3. **Try before you publish.** A draft can be run on a sample document from
+   inside the editor.
+4. **Plain words.** No JSON, no "regex", no "slug" on screen. Rule settings
+   read as a sentence.
+5. **Say what needs a developer.** When something can't be done with the
+   existing rule types, the screen says so and suggests entering it as a
+   manual item meanwhile.
+
+### K.1 Layout
+
+A new admin view, **Settings → Formatting**, with five cards:
+
+| Card | Purpose |
+|---|---|
+| **Workflows** | Create, edit, test, publish, restore, duplicate, export, import |
+| **Lists** | Edit reference lists in a grid (the `st.data_editor` pattern of the glossary editors) |
+| **Templates** | Upload a new Word template for a series and language; see what was derived from it |
+| **Document layout** | Regions and facts per publication type. Marked *Advanced* |
+| **General** | Maximum document size; whether authors' runs keep excerpts |
+
+### K.2 The workflow editor
+
+```
+Secondary publications: author formatting checklist      Published v7 · Draft has changes
+[ Save draft ]  [ Test on a document ]  [ Publish ]  [ History ]  [ Duplicate ]  [ Export ]
+
+Shown to:  [x] Staff   [x] Authors
+
+STAGES                              RULE
+  Cover page (8)                    Title (English)  [ The ISSN matches the series      ]
+  Explanatory material (3)          Title (French)   [ L'ISSN correspond à la collection ]
+  Title page (9)                    Help (English)   [ ...                               ]
+> Colophon page (14)                Help (French)    [ ...                               ]
+    Is its own page
+    Copyright statement             This is  ( ) a fix  (•) a check  ( ) an AI check  ( ) a manual item
+  > ISSN matches the series
+    Catalogue number                Check that  [ ISSN                  ▾ ]
+    ...                             matches the [ ISSN                  ▾ ] column
+  Table of contents (4)             of the list [ Secondary series      ▾ ]
+  ...                               for the row where Series = [ Series ▾ ] and Language = [ Language ▾ ]
+[ + Stage ]  [ + Rule ]
+                                    If it doesn't:  (•) Problem   ( ) Check this
+[ ↑ ] [ ↓ ] [ Switch off ] [ Delete ]   [x] Essential for the DFO Library
+                                    Only for:  [ any series ▾ ]  [ any language ▾ ]
+
+                                    [ Try this rule on the test document ]
+                                      ✅ Pass. Found ISSN 1488-5379; expected 1488-5379.
+```
+
+- **The rule form is generated** from the rule type's `settings` list (§D.2):
+  a `fact` setting renders as a dropdown of the publication type's facts, a
+  `region` as a dropdown of its regions, a `reference_list` as a dropdown of
+  lists, and so on. One form renderer serves every rule type.
+- **Adding a rule** starts with a plain question: *What should this item
+  do?* The choices are: *I'll tick it by hand*, *Check some text is there*,
+  *Check two things match*, *Check against a list*, *Check page numbering*,
+  *Check tables, figures, or links*, *Ask the AI*, *Fix something
+  automatically*, or *Copy a rule from another workflow*. Each choice leads
+  to one or two rule types, not to the full list of 25.
+- **Switch off** keeps a rule in the workflow but doesn't run it. This is the
+  safe way to try a workflow without an item.
+- **Order** is changed with up and down buttons. Streamlit has no built-in
+  drag and drop, and the buttons are dependable.
+- **Test on a document** runs the draft on an uploaded sample and shows the
+  normal report, with the draft's changes marked. A few sample documents can
+  be saved per publication type so maintainers don't need to find one.
+- **Validation in plain language** on save, and blocking on publish: *"The
+  rule 'ISSN matches the series' points at a list that has been deleted"*,
+  *"This workflow needs a French document but doesn't ask for one"*,
+  *"Fixes that change text should come before checks"* (the runner already
+  orders them; this is only a note).
+
+### K.3 History and restore
+
+**History** opens a list: version, date, who, and the note typed at publish.
+Each row has **View**, **Compare with current** (a plain list: rules added,
+removed, switched off, or changed), and **Restore**. At the bottom:
+**Restore the original version**. A restore creates a draft, so it goes
+through Test and Publish like any other change and can itself be undone.
+
+The same History button appears on lists and on the document-layout screen,
+since they share the `format_definitions` table.
+
+### K.4 Creating a new workflow
+
+Three starting points:
+
+1. **Duplicate** an existing workflow and edit the copy.
+2. **Import a checklist.** Upload a Word checklist. Headings become stages
+   and each checkbox or bullet becomes a **manual** rule with its text as the
+   title. The workflow is usable at once as an interactive checklist, and
+   items are upgraded to automatic rules one at a time as someone has the
+   time. All four of the source documents here would import cleanly this way.
+3. **Blank.**
+
+A new publication type (a kind of document with a different layout) is the
+one case that usually needs more than the workflow editor: its regions and
+facts must be defined in **Document layout**, and its templates uploaded. A
+careful maintainer can do this; it is the most technical screen and is
+labelled as such.
+
+### K.5 Export and import
+
+One button exports a workflow together with the lists and layout it depends
+on, as a single JSON file. Import shows what will be added or replaced before
+doing it, and everything lands as a draft. This is the backup, the way to
+move between deployments, and the way a developer delivers an updated
+workflow to a running app.
+
+---
+
+## L. Seeding and the shipped originals
+
+- Definitions ship as JSON files in the repository, in the export format:
+  `data/format_seeds/secondary.json`, `data/format_seeds/csas.json`. They are
+  reviewed like code.
+- `scripts/seed_formatting.py` (beside `seed_prompts.py`, same idempotent
+  style) loads each item that isn't in the database yet as version 1,
+  `published`, `is_original`.
+- When a later release ships a changed original, the seed adds it as a new
+  `is_original` version but **does not publish it over a maintainer's
+  edits**. Settings shows "An updated original is available" with the
+  compare view, and the maintainer chooses.
+- Secondary templates are uploaded through Settings once received (§O). The
+  ten CSAS templates in `data/Templates2026/` are loaded by the seed script.
+- **No credentials are ever seeded.** See §O.1.
+
+---
+
+## M. Risks
+
+Part II §9 still applies in full (model limits, page numbers, table of
+contents field state, sensitivity labels, hyperlink testing, wrong-template
+risk, DM Apps risks). New or sharper with this design:
+
+| Risk | Mitigation |
+|---|---|
+| **Region detection is the weak point.** Every rule about "the colophon page" depends on finding it. A document not built from the template may defeat the page-break logic. | Regions that can't be found produce one clear finding ("Could not find the colophon page") and the dependent rules become "Check this", not a wall of failures. The confirm step shows what was detected. Build and test the region methods first (§N step 2), on real submissions. |
+| **"Matches the template exactly" is fuzzy in practice.** | `matches_reference` reports the differing lines side by side and lets the workflow choose strictness (exact, ignore spacing, ignore case). Start with severity `check_this` and tighten after testing on real documents. |
+| **Generic rule types can be misconfigured.** A maintainer could point a rule at the wrong fact. | Try-this-rule and Test-on-a-document before publish; validation; draft and restore. A wrong rule costs a confusing report, never a damaged document, except for fix rules. |
+| **Fix rules edited by maintainers can damage documents.** `replace_text` and `insert_value` are powerful. | Fixes are always reported with before and after text; the original upload is never modified; `replace_text` is limited to one region and whole-word matching by default; authors can switch fixes off. |
+| **The editor is a large Streamlit screen.** Streamlit reruns the script on every interaction and has no drag and drop. | One rule edited at a time, in a form; the working draft held in session state and saved explicitly; reorder with buttons. If it proves too awkward, the JSON export is a stable contract for a different front end later. |
+| **Two processes on one SQLite file.** | WAL and a busy timeout (§E). Writes are rare. |
+| **An open author URL.** | No model calls by default, a lower upload limit, nothing stored, and deployment on the internal network only until sign-in exists. |
+| **Templates stored as blobs can't be diffed in git.** | The seed keeps the shipped ones in the repository; uploaded ones have an upload history in the table. |
+| **Two storage shapes for workflows** (proofread rows, format definitions). | Accepted; see §E. |
+| **A green report reads as "finished".** | The report ends with what was not checked: the manual items left unticked and the things the app can't see (rendered pages, the PDF). |
+
+---
+
+## N. Build order
+
+Secondary Publications go first: the checklist is the most deterministic of
+the four, it has no dependency on DM Apps or on a second-language file, and
+the author app needs it. CSAS follows on the same engine. Each step ends with
+something that works. Effort is one developer, in working days, and rough.
+
+| # | Step | Delivers | Days |
+|---|---|---|---|
+| 1 | **Foundations.** Schema v7; `definitions.py` with versioning, publish, restore, and validation; `app_settings`; WAL; export and import functions (no screen yet) | Definitions can be seeded, loaded, and versioned in tests | 4 to 5 |
+| 2 | **Snapshot, regions, and facts** for the secondary layout: front-matter pages, sections and page numbering, headings, citation and number facts, series recognition | A script that prints the regions and facts of a real submission | 6 to 8 |
+| 3 | **Rule types, first batch:** `manual`, `text_present`, `text_absent`, `values_equal`, `value_is`, `lookup_match`, `region_present`, `order`, `page_numbering`, `word_count`, `toc`, `matches_reference`, `replace_text`, `run_pass`. Runner, report component, `format_cli.py` | A workflow runs end to end from the command line | 7 to 9 |
+| 4 | **Seed Secondary:** `secondary_series` and `secondary_statements` lists, the `secondary` layout, `secondary_author` (anything not yet automatic entered as manual) | The whole author checklist is in the database | 3 |
+| 5 | **Author app:** `author_app.py`, the page, the size prompt, Settings → Formatting → General | **First release: authors can check a document** | 3 to 4 |
+| 6 | **Staff Format page:** workflow dropdown, stage checkboxes, inputs, report, `format_runs`. `secondary_processing` with `include`, `show_facts`, `insert_value`, and the outcome banner | **Second release: the team's secondary process** | 5 to 6 |
+| 7 | **Settings, part 1 (maintain):** workflow editor for existing rules (wording, settings, order, switch off), History, Restore, Restore original, Test on a document, list editor, export and import screens. Then move today's Format options into the `cleanup` workflow | A maintainer can change and restore everything shipped | 8 to 10 |
+| 8 | **Settings, part 2 (create):** add-a-rule flow, try-this-rule, duplicate, import a checklist, template upload with derivation, document-layout screen | A maintainer can build a new workflow | 8 to 10 |
+| 9 | **CSAS:** the `csas` layout (cover header and footer, running headers, RES front matter); second batch of rule types (`heading_structure`, `list_structure`, `element_property`, `set_property`, `image_matches`, `document_property`, `cross_document`); seed the three CSAS workflows and lists | **Third release: CSAS pre-translation and final** | 12 to 16 |
+| 10 | **AI checks:** `ai_check`, the prompts from Part II §7 as category `format`, the `format` model task, cost recording | Title case, author format, and address checks | 3 to 4 |
+| 11 | **DM Apps metadata** (Part II §3.1) filling the metadata facts | Metadata stage without typing | 3 to 5, plus the endpoint |
+| 12 | **Later:** Translate-page hooks; reopening a saved run; findings as Word comments; the curated CSAS style spec moved into `templates.derived` | | as needed |
+
+About 9 to 11 weeks through step 9, in line with the ROADMAP's estimate for
+the full formatting pipeline. Steps 7 and 8 are the No-Code Extensibility
+item from the ROADMAP, built here for its first real consumer.
+
+**Tests.** Each rule type gets unit tests on small crafted fixtures, in the
+style of `tests/test_doc_formatter.py`. Each seeded workflow gets one
+end-to-end test on a known-good and a known-bad document. Definitions get a
+validation test that loads every seed file, so a seed that references a
+missing list or rule type fails in CI and not in Settings.
+
+**Before step 2 can finish:** the secondary series templates and a handful
+of real submissions (§O.2).
+
+---
+
+## O. Open questions and things found in the source documents
+
+### O.1 Found while reading the checklists
+
+- **The How-To guide contains a username and password** for DataCite Fabrica
+  in plain text (the "Creating DOIs" section). They are not copied into this
+  plan and must never be seeded into the database, shown in help text, or
+  included in an exported workflow. The `.docx` files are covered by
+  `.gitignore`, so they are not in the repository. It is worth telling the
+  document's owner that the password is in a widely shared guide.
+- **Recycling logo alt text** is given as *"S'il vous lait recycler"* in the
+  Roles and Responsibilities document. The seed uses *"S'il vous plaît
+  recycler"*.
+- **RES report number position** is inconsistent in the Roles and
+  Responsibilities document: the pre-translation section puts the placeholder
+  in the right-aligned header block, and the metadata section says the number
+  is added left-aligned. To be confirmed against the RES template.
+- **Shared-address markers** are "numerical subscripts" in the regional
+  checklist and "number superscripts" in the secondary checklist. Probably
+  both mean superscripts.
+- **The series tables differ slightly** between the secondary checklist and
+  the How-To guide's appendix (a missing final period on one abbreviation;
+  missing accents on three French series names). The seed follows the
+  checklist.
+
+### O.2 Needed from the team
+
+- The **Word templates for the seven secondary series**, in both languages,
+  including the explanatory material page. `data/Templates2026/` has only
+  CSAS templates. Step 2 can start without them; "matches the template" rules
+  can't be finished.
+- **Sample submissions**: a few accepted secondary publications and a few
+  that were returned for formatting, as test documents.
+- Whether the **four new documents replace** *How To Conduct Format Review of
+  Documents* (§B.3 keeps its extra items switched off until this is
+  answered).
+- Whether the app's **completed checklist can replace the signed Formatting
+  Checklist** in a submission package. If so, the author report should be
+  laid out to match it.
+
+### O.3 Decisions for Kevin
+
+- **Size prompt:** must an author shrink an oversized document to continue,
+  or may they continue anyway? This plan offers **Shrink images** and still
+  lets them proceed if the result is over the limit.
+- **Fixes for authors:** on by default (the author downloads a corrected
+  copy) or off (report only)? This plan has them on, with a visible list of
+  what changed.
+- **Regional checklist inside `csas_pre_translation`:** on by default, as
+  planned here, or a separate run?
+- **Should `csas_regional_copyedit` be offered on the author app** to
+  regional offices once it exists?
+- **Author-run records:** keep short excerpts with the findings, or counts
+  only?
+- **Hosting for the author app:** a second container or service on the same
+  host is assumed. Note that the current `Dockerfile` copies `i18n.py`,
+  `styles.py`, and `utils.py` from the repository root, where they no longer
+  are, and doesn't copy `schema.sql`; it needs attention before either app
+  is deployed from it.
+
+The DM Apps questions in Part II §11 and the hyperlink-testing question are
+still open and only matter from step 9 on.
+
+---
+
+## P. What changed from Part II
+
+| Part II said | Part I says |
+|---|---|
+| One checklist, with CSAS pre and post stages; Secondary unknown (§12.1) | Four real documents; five workflows across two publication types (§B) |
+| Buckets A, B, C, D (§1) | The same idea, named Fix, Check, AI check, Manual (§C) |
+| A registry of specific checks such as `tables.caption_present` (§12.4) | About 25 generic, parameterised rule types; the specifics are settings in the database (§D) |
+| No user-defined deterministic logic (§12.12) | Allowed, through rule-type settings; raw patterns kept under Advanced (§D.2) |
+| No conditional steps (§12.12) | `applies_when` on facts, with no nesting (§F) |
+| No sharing between workflows except by duplicating (§12.7) | Still no inheritance; one explicit `include` rule (§D.2) |
+| New columns on `workflow_steps` (§12.5) | Versioned JSON definitions in `format_definitions` (§E) |
+| Seeded workflows `locked`; duplicate to experiment (§12.6) | Editable, because every version and the original can be restored (§K.3) |
+| Templates stay in a folder; reference text in a JSON file (§6) | Templates and reference lists in the database, editable in Settings (§E, §F) |
+| `regions` table, `review_runs` table (§8) | The `regions` reference list; `format_runs` (§E) |
+| Settings editor waits for a second workflow (§12.13) | It is a core deliverable (§K, §N steps 7 and 8) |
+| No author-facing surface | A separate author app (§J) |
+| CSAS first, blocked on DM Apps (§0) | Secondary first; CSAS metadata uses typed inputs until DM Apps exists (§N) |
+| Code in `src/review/` | Code in `src/formatting/` |
+
+Still current in Part II: §3.1 (DM Apps contract), §5 (report layout and
+status wording), §7 (the AI-check prompts), §9 (risks), §11 (DM Apps and
+hyperlink questions).
+
+---
+
+# Part II — Earlier draft, kept for reference
+
+> **Superseded where it conflicts with Part I.** Written 2026-06 (§0 to §11)
+> and early 2026-11 (§12) against the older *How To Conduct Format Review of
+> Documents* checklist. The status and prerequisites in §0 and the build
+> orders in §10 and §12.13 no longer apply; see §N.
+
+## Format Review Workflow (original introduction)
 
 A plan for bringing the Web & Publications team's *"How To Conduct Format Review
 of Documents"* checklist into this app. The source is
@@ -9,6 +1220,11 @@ and tips/troubleshooting (Appendix 3).
 This document follows the house style of `ROADMAP.md`: what to build, the design
 choice, a recommendation, and small sketches keyed to existing seams. Read the
 named modules for current behaviour.
+
+**Multiple processes.** §12 makes the engine modular so the CSAS process, the
+Secondary Publications process, and any later one are workflow rows built from
+a shared library of checks. Where §12 conflicts with an earlier section, §12
+wins.
 
 ---
 
@@ -42,6 +1258,9 @@ if you want to start there once the non-DM-Apps prerequisites clear.
 - [ ] Insert-vs-verify default for DM Apps values (§3.1, §11).
 - [ ] Hyperlink resolution: live URL testing vs. deterministic-only (§9, §11).
 - [ ] In-document Word comments now or phase 2 (§5, §11).
+- [ ] Management's documented CSAS and Secondary Publications processes
+  (§12.1, §12.14). **Not blocking** the CSAS core: build it against the
+  existing checklist as data (§12.13), then onboard the processes (§12.8).
 
 ### Re-grounding note for whoever implements this
 The "existing seams" referenced throughout (`Step`/`run_pipeline`,
@@ -196,7 +1415,8 @@ The user asked: part of the Format page? optional? a workflow dropdown?
 | **S3 — Workflow dropdown inside Format** | Mirror the proofread page's `workflow` selectbox: "pre-translation review", "post-translation review". | Good once there are several review variants; but the proofread workflow model is about *ordered LLM passes*, and most review items are deterministic, so the abstraction doesn't fit cleanly yet. |
 
 **Recommendation: S1 now, with the pre/post distinction as a sub-selector**, and
-keep S3 in mind. Concretely, the Format page gains a mode selector:
+keep S3 in mind. *(Revised by §12.11: the sub-selector becomes a workflow
+dropdown, which is S3 for the review mode.)* Concretely, the Format page gains a mode selector:
 
 ```
 Mode:  ( ) Clean up formatting    (•) Format review
@@ -340,6 +1560,8 @@ code. This is not a prompt-only feature.
 
 Mirror the existing `Step`/`run_pipeline` seam, but for *checks* rather than
 *transforms*. A check inspects and reports; it does not mutate the document.
+*(Revised by §12.4: `stage` moves from the check to the workflow, and checks
+declare `needs` and option `defaults` instead.)*
 
 ```python
 # src/review/checks.py
@@ -576,6 +1798,7 @@ share context. 5–7 is the balance.
 ## 8. Database changes
 
 The user asked about structural DB changes. **Minimal, and additive only.**
+*(§12.5 adds columns to `workflows` and `workflow_steps` for workflows as data.)*
 
 1. **Prompts** — *no schema change.* The 5–7 review prompts are just rows in the
    existing `prompts` table with `category='format_review'`, seeded via
@@ -699,6 +1922,8 @@ about these in the UI, not just here.
 
 ## 10. Suggested build order
 
+*Superseded by §12.13, which keeps these steps and adds the workflow plumbing.*
+
 Small PRs, tests-first where logic is non-trivial — the rhythm of the existing
 roadmap work.
 
@@ -743,6 +1968,8 @@ schema churn; everything after is incremental.
 
 ## 11. Open questions for the team
 
+Questions for management about the CSAS and Secondary processes are in §12.14.
+
 - **DM Apps endpoint shape (§3.1)** — confirm the exact field set the endpoint
   will return for a Process ID, and whether it can include the lead region's
   **mailing address + generic email** (which would remove the need for a local
@@ -757,3 +1984,370 @@ schema churn; everything after is incremental.
   the meaningful-hypertext / domain-pattern checks (fast, deterministic)?
 - **Region reference data** — is the Region → address/email list stable enough
   to check in as JSON, or should it be a Settings-editable table from day one?
+
+---
+
+## 12. Modular workflows: CSAS and Secondary Publications
+
+*Added 2026-11.* Sections 1 to 11 plan one checklist (the Web & Publications
+team's CSAS format review). Management is documenting two processes, **CSAS
+publications** and **Secondary Publications**, and more may follow. This
+section makes the review engine modular so each process is a **workflow row**
+assembled from a shared library of checks, and a new or changed process is
+mostly a Settings change rather than a release. It applies the ROADMAP's
+No-Code Extensibility rule (*code provides step kinds; the database composes
+them*) with format review as its first real consumer.
+
+Where this section conflicts with an earlier one, this section wins; the
+earlier sections carry a pointer.
+
+### 12.1 What we know, and what we don't
+
+| Known | Not yet known |
+|---|---|
+| The CSAS checklist (Appendices 1 to 3), triaged in §1. | Management's documented CSAS process: does it match the Web & Publications checklist exactly, or add or drop steps? |
+| Secondary Publications need "the same general treatment". | Which checklist items apply to Secondary Publications, which differ in detail (series, ISSN, colophon, citation format), and which are unique to them. |
+| Both processes likely share most checks. | Whether Secondary Publications have their own Word templates, and so their own style spec and reference data. |
+| CSAS has a pre-translation and a post-translation stage. | Whether Secondary Publications have the same two stages, or one. |
+| DM Apps holds CSAS publication metadata by Process ID (§3.1). | Whether DM Apps (or another system) holds Secondary Publication metadata, and under what key. |
+
+**Design consequence.** Do not hard-code "pre" and "post", the two CSAS
+template families, or CSAS reference data into the engine. Everything that
+might differ between processes lives in workflow rows, check options, or
+reference-data files keyed by publication family. The engine only knows how to
+run a list of steps.
+
+### 12.2 The split: library in code, workflows in the database
+
+| Layer | Who changes it | Contents |
+|---|---|---|
+| **Code** | Developer | Fix library (`FIXES`: format, spec, localize, finalize, logo alt text, repeat header rows, ...); check library (`CHECKS`: `tables.caption_present`, ...); one generic LLM-check runner; snapshot builder; report renderer |
+| **Database** | Admin, in Settings | `workflows` rows with `task = 'format_review'` (`csas_pre_translation`, `csas_post_translation`, later `secondary_*`); `workflow_steps` rows pointing at library entries by id, with options; `prompts` with category `format_review`; manual-item wording (in step options) |
+| **Reference data** | Developer, re-derived annually | `data/format_specs/<family>.json`, `review_reference.json`, the `regions` table if needed |
+
+What an admin can do without a developer:
+- Create, duplicate, reorder, and retire workflows.
+- Add or remove any library fix or check from a workflow, mark it optional,
+  and set its options (for example the expected caption punctuation).
+- Add an **LLM check** by writing a prompt (category `format_review`) and
+  adding a step that names it.
+- Add a **manual item** with its own wording and help text, in EN and FR.
+
+What still needs a developer, and the UI should say so plainly:
+- A new deterministic fix or check (new OOXML logic).
+- A new publication family's style spec and reference data (a derive script
+  run, §12.7).
+- A new external data source (for example a Secondary Publications metadata
+  endpoint).
+
+### 12.3 Step kinds for the `format_review` task
+
+| Step kind | Bucket | Points at | Options (JSON) examples | No-code? |
+|---|---|---|---|---|
+| `fix` | A | a key in `FIXES` | `{"template_from_workflow": true}` for `spec` | Compose only |
+| `check` | B | a key in `CHECKS` | `{"caption_punctuation": "."}`, `{"min_table_font_pt": 7}` | Compose and configure |
+| `llm_check` | C | a prompt name (category `format_review`) | `{"snapshot": "titles"}` (which extract to send), `{"model_mode": "fast"}` | Yes: write the prompt, add the step |
+| `manual` | D | nothing | `{"title_en": "...", "title_fr": "...", "help_en": "...", "help_fr": "..."}` | Yes, fully |
+
+`prompt` and `lexical` stay the proofreader's kinds. Validation becomes per
+task (`VALID_STEP_KINDS` becomes a dict keyed by task), so a proofreading
+workflow can't contain a `check`, and a format review can't contain `lexical`.
+
+Every step also carries a **section** (Cover page, Colophon, Tables, ...). The
+library supplies a default; the step's options may override it so a process
+document that groups items differently can be mirrored in the report.
+
+### 12.4 The check registry (revises §4)
+
+§4's `Check` had a `stage` field. Stage now belongs to the **workflow**, not the
+check, so the same check can sit in a pre-translation CSAS workflow, a
+post-translation one, and a Secondary Publications one. Checks instead declare
+what they **need**, so the engine and the Settings validator can tell when a
+workflow can't satisfy them.
+
+```python
+# src/review/checks.py
+# needs — subset of {"doc_other_language", "template", "reference", "dmapps"}
+# defaults — option values used when the workflow step doesn't set them
+Check = namedtuple("Check", [
+    "id", "title_key", "help_key", "section", "needs", "defaults", "run",
+])
+
+CHECKS = {
+    "tables.caption_present": Check(
+        "tables.caption_present", "review.tables_caption_present",
+        "review.tables_caption_present_help", "tables", set(),
+        {"exempt_titles": ["List of Participants", "Liste des participants"]},
+        check_table_captions_present,
+    ),
+    # ...
+}
+
+# run(context, options) -> CheckResult
+```
+
+- `options` is the library default merged with the workflow step's options, so
+  a CSAS and a Secondary workflow can share one check with different settings.
+- A check whose `needs` can't be met at run time (no template for this
+  workflow, Process ID blank, no second document) returns `skipped` with the
+  reason, or downgrades to `manual` where §3.1 says so. It never fails the run.
+- `FIXES` is the same idea for bucket A: a dict of `Step` factories wrapping the
+  existing pipeline passes plus the new safe fixes (§10 step 5).
+- Check ids are **stable**: they are stored in workflow rows and in
+  `review_runs`. Retiring a check means leaving a stub that reports `skipped:
+  retired` until no workflow references it.
+
+### 12.5 Schema changes (extends §8)
+
+Additive, applied by `_migrate()` as v6 to v7, following the existing
+self-healing pattern.
+
+```sql
+-- workflows: which page lists it, and workflow-level settings.
+ALTER TABLE workflows ADD COLUMN task TEXT NOT NULL DEFAULT 'proofread';
+ALTER TABLE workflows ADD COLUMN options TEXT;     -- JSON, see below
+ALTER TABLE workflows ADD COLUMN status TEXT NOT NULL DEFAULT 'published';
+                                                   -- 'draft' | 'published'
+
+-- workflow_steps: what a step points at beyond a prompt, and its settings.
+ALTER TABLE workflow_steps ADD COLUMN target TEXT;    -- FIXES / CHECKS key
+ALTER TABLE workflow_steps ADD COLUMN options TEXT;   -- JSON
+ALTER TABLE workflow_steps ADD COLUMN optional INTEGER NOT NULL DEFAULT 0;
+```
+
+Workflow-level `options` for a format review workflow:
+
+```json
+{
+  "publication_type": "csas",
+  "stage": "pre_translation",
+  "template_families": ["advisory_response_report", "research_document"],
+  "metadata_source": "dmapps",
+  "show_on": ["format_page", "translate_before"]
+}
+```
+
+- `requires_source` is reused for format review to mean *needs the
+  other-language document* (the post-translation EN + FR case). Same column,
+  same meaning: "this workflow compares against a second document".
+- `stage` is a label for grouping and for the Translate page (§3) to filter
+  on; the engine itself doesn't branch on it.
+- `template_families` restricts the template dropdown to the families this
+  publication type uses, and is empty for a process with no template.
+- `optional` steps render with a per-run toggle (on by default) so a reviewer
+  can skip, for example, live hyperlink testing.
+- `status` gives the ROADMAP's draft, test, publish flow. Only `published`
+  workflows appear on regular pages.
+
+`review_runs` (§8) gains `workflow_slug` and stores a **snapshot of the step
+list** inside `results_json`, since workflows are edited in place and not
+versioned. A run from last spring stays readable after the workflow changes.
+
+### 12.6 Seeded workflows
+
+Seeded by extending `scripts/seed_prompts.py` (it already seeds workflows
+idempotently), from the §1 triage:
+
+| Slug | Stage | `requires_source` | Content |
+|---|---|---|---|
+| `csas_pre_translation` | pre | no | Appendix 1: fixes, checks, LLM checks, and manual items, in checklist-section order |
+| `csas_post_translation` | post | yes | Appendix 2: the Appendix 1 steps plus the DM Apps insert/verify checks and the EN/FR parity checks |
+| `secondary_pre_translation` | pre | no | **Not seeded.** Created when management's process arrives (§12.8) |
+| `secondary_post_translation` | post | ? | **Not seeded.** As above; may not exist if Secondary Publications have one stage |
+
+Seeded workflows are `locked` (the column exists), so the shipped CSAS
+definitions can't be changed by accident; an admin duplicates one to
+experiment.
+
+### 12.7 Sharing between CSAS and Secondary Publications
+
+**Share through the library, not through workflow inheritance.** Both
+processes reference the same `CHECKS` entries; differences go in step options
+or in reference data. No "Secondary extends CSAS" relationship.
+
+| Approach | Pros | Cons |
+|---|---|---|
+| **Flat workflows + shared library + Duplicate (recommended)** | Each workflow reads top to bottom in Settings; changing one process can't silently change another; matches how the proofreader workflows already work | A fix to a shared *step setting* must be made in each workflow (a fix to the *check code* applies everywhere automatically) |
+| Inheritance (base workflow + overrides) | Change once, applies to both | Hard to read in Settings; an edit to the base changes a process nobody meant to touch; needs override and removal semantics |
+| One workflow with per-publication-type conditions | One list to maintain | Branching logic in data; the hardest to validate and test |
+
+To soften the one con, the Settings view can show **"used in N workflows"** next
+to each library check, and a small **compare** view (two workflows side by
+side, step by step) makes drift visible. Build compare only if drift becomes a
+real problem.
+
+**Where the differences are expected to land:**
+
+| Difference | Where it goes |
+|---|---|
+| Different checklist items | Different steps in the workflow |
+| Same item, different expected value (series name, ISSN, caption punctuation, required sections) | Step options, or reference data keyed by family |
+| Different Word templates | A new family in `data/format_specs/` (below) |
+| Different metadata source | `metadata_source` in workflow options; a new adapter module beside `src/dmapps.py` |
+| Genuinely new rule | A new library check (developer) |
+
+**Templates and reference data per family.** Today `doc_styler.load_spec()`
+reads one file, `csas_publication.json`, with two families. To add Secondary
+Publications:
+- Add `data/format_specs/secondary_publication.json` in the same shape (derived
+  from its templates by the same script discipline), and have
+  `available_templates()` read every `*.json` spec in the folder. Family ids
+  must be unique across files.
+- Key `review_reference.json` (§6) by family id, so ISSN, forward text, colophon
+  boilerplate, and source abbreviations are per family.
+- If Secondary Publications have **no** template, the workflow's
+  `template_families` is empty and template-dependent checks report `skipped:
+  no template for this workflow`. Nothing else changes.
+
+### 12.8 Onboarding a new process document
+
+The procedure for when management delivers the CSAS and Secondary processes,
+and for any later process. Most of it is analysis, not code.
+
+1. **Triage** every item into A, B, C, or D, as in §1.1. Record it in the
+   comparison matrix (§12.9).
+2. **Match against the library.** For each item: *reuse* (an existing check
+   fits as is), *configure* (an existing check fits with different options),
+   *new LLM check or manual item* (no code), or *new check* (developer).
+3. **Reference data.** If the process uses new templates, derive the spec and
+   `review_reference` entries. If it needs external metadata, confirm the
+   source.
+4. **Fixtures.** Add known-good and known-bad documents for the new publication
+   type to the test set (§0). New checks get unit tests; the workflow gets one
+   end-to-end test on a fixture.
+5. **Assemble** the workflow in Settings as a `draft` (or duplicate the closest
+   CSAS workflow and edit it), test-run it on the fixtures, then publish.
+6. **Diff the CSAS process against today's checklist.** If management's CSAS
+   document differs from the Web & Publications checklist, update the seeded
+   CSAS workflows in the seed script, not by hand in Settings, so the shipped
+   definition stays reproducible.
+
+Expected outcome, to be confirmed: most Secondary Publications items land in
+"reuse" or "configure", and the developer work is a handful of new checks plus
+reference data.
+
+### 12.9 Process comparison matrix (living)
+
+Fill in as information arrives. One row per checklist section here; expand to
+per-item rows in a sibling spreadsheet or table once the real process
+documents exist. Legend: **✓** applies as in CSAS · **Δ** applies with
+differences · **✗** doesn't apply · **?** unknown.
+
+| Section | CSAS pre | CSAS post | Secondary pre | Secondary post | Notes |
+|---|---|---|---|---|---|
+| Cover page | ✓ | ✓ | ? | ? | Series and logos may differ |
+| Correct citations | ✓ | ✓ | ? | ? | Citation format may differ |
+| Colophon | ✓ | ✓ | ? | ? | ISSN and boilerplate per family |
+| Bookmarks / navigation | ✓ | ✓ | ? | ? | |
+| Throughout the document | ✓ | ✓ | ? | ? | |
+| Hyperlinks | ✓ | ✓ | ? | ? | |
+| Tables | ✓ | ✓ | ? | ? | |
+| Figures | ✓ | ✓ | ? | ? | |
+| Citations / references | ✓ | ✓ | ? | ? | |
+| Publication metadata (DM Apps) | ✗ | ✓ | ? | ? | Source for Secondary unknown |
+| EN/FR parity | ✗ | ✓ | ? | ? | |
+
+### 12.10 Validation rules
+
+Checked when an admin saves a workflow in Settings, and again at run time (a
+row can go stale if the library changes underneath it):
+
+- The step's `target` exists in `FIXES` or `CHECKS`, or the named prompt is
+  active. A missing target shows as a warning in Settings and `skipped` at run
+  time.
+- A check that needs `doc_other_language` can only sit in a workflow with
+  `requires_source`.
+- A check that needs `template` warns if the workflow's `template_families` is
+  empty.
+- All `fix` steps come before any `check`, `llm_check`, or `manual` step, so
+  checks see the fixed document (§4). Order-dependent fixes use `locked_order`,
+  as the lexical step does.
+- A target appears at most once per workflow.
+- `manual` steps need `title_en` and `title_fr`.
+
+Keep these in one function per task (beside today's `_validate_step`) so the
+Settings view and the runner share them.
+
+### 12.11 UI changes (revises §2 and §3)
+
+- **Format page, review mode.** The "Review stage: pre / post" radio in §2
+  becomes a **workflow dropdown** listing published `format_review` workflows
+  with their descriptions. The page then shows only the inputs the chosen
+  workflow needs: the second-language upload if `requires_source`, the Process
+  ID field if `metadata_source` is set, the template radio limited to
+  `template_families`, and a toggle per optional step.
+- **Translate page (§3).** Before translation, offer workflows whose
+  `show_on` includes `translate_before`; after the proofreader, those with
+  `translate_after_proofread`. No CSAS slugs hard-coded in the page.
+- **Settings, Workflows.** Filter by task. For `format_review`, the step editor
+  offers a library picker (grouped by section, with each check's help text and
+  "used in N workflows"), an options editor driven by the check's `defaults`,
+  and a plain form for manual items. Draft, test-run on an uploaded sample,
+  publish.
+- **Report.** Grouped by the step's section, in workflow order, using the §5
+  status vocabulary. The report header names the workflow, so a saved report
+  says which process it followed.
+
+### 12.12 Deliberately left out
+
+- **Workflow inheritance** (§12.7).
+- **Conditional steps** ("only if Research Document"). Use the template
+  family: template-specific checks already skip when they don't apply. Revisit
+  if a process needs real branching.
+- **User-defined deterministic logic** (regex checks typed into Settings).
+  Tempting, but brittle and hard to test; an LLM check or manual item covers
+  the gap until a developer writes the real check.
+- **Cross-workflow dependencies** ("post requires pre to have passed"). The
+  `review_runs` link from §8 shows the pre-run's flags; it doesn't gate.
+
+### 12.13 Revised build order (supersedes §10)
+
+The plumbing goes in early, while there is only one consumer, so CSAS is built
+as data from day one and Secondary Publications slot in without rework. The
+Settings *editor* waits until a second workflow is real.
+
+1. **Engine skeleton** (§10 step 1) with the §12.4 registry: `CHECKS`, `FIXES`,
+   `needs`, merged options, and the runner reading its step list from a
+   workflow row.
+2. **Schema v7** (§12.5) and the per-task step-kind validation (§12.10). Seed
+   `csas_pre_translation` with the steps that exist so far.
+3. **Bucket B checks** (§10 step 2), each added to the seeded CSAS workflows as
+   it lands.
+4. **Report renderer and the Format-page review mode** with the workflow
+   dropdown (§12.11). Usable end to end.
+5. **Reference data** (§10 step 4), keyed by family; `available_templates()`
+   reads every spec file in the folder.
+6. **Bucket A extensions** (§10 step 5) as `FIXES` entries.
+7. **LLM tier** (§10 step 6) as `llm_check` steps; **manual items** as
+   `manual` steps with their text in options.
+8. **DM Apps integration** (§10 step 7) and `csas_post_translation`.
+9. **Settings editor for format review workflows**: library picker, options
+   form, manual-item form, draft, test-run, publish, and duplicate.
+   *Trigger: management's processes arrive, or a second workflow is needed.*
+10. **Onboard management's CSAS and Secondary processes** (§12.8): update the
+    CSAS seed if needed, build Secondary workflows and reference data, add the
+    new checks they require.
+11. **Translate-page wiring** (§10 step 8) via `show_on`.
+12. **`review_runs`** (§10 step 9) with `workflow_slug` and the step snapshot.
+13. *(phase 2)* In-document Word comments (§10 step 10); workflow compare view
+    if drift becomes a problem.
+
+**Added effort over §10:** about 4 to 6 days for steps 2 and 9 together (the
+schema, validation, and editor), most of which the ROADMAP already counts under
+No-Code Extensibility. Each further process is then roughly a week of analysis
+and fixtures plus whatever new checks it needs, rather than a page rewrite.
+
+### 12.14 Questions for management
+
+- Do the documented CSAS and Secondary processes have the same two stages
+  (before and after translation)? Who performs each?
+- Do Secondary Publications have their own Word templates, series names, ISSNs,
+  and colophon boilerplate? Where are the current versions?
+- Where does Secondary Publication metadata live (DM Apps, or elsewhere), and
+  what is it keyed by?
+- Is the documented CSAS process the same as the Web & Publications checklist
+  in `data/Templates2026/How To Conduct Format Review of Documents.docx`, or
+  does it supersede it?
+- Should the app's report follow the process documents' own section grouping
+  and wording, so it maps 1:1 to what reviewers already use?
+- Are there other publication types expected after these two?
