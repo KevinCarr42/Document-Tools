@@ -217,3 +217,21 @@ CREATE TABLE IF NOT EXISTS format_runs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_format_runs_created ON format_runs (created_at);
+
+-- Word templates uploaded in Settings. template_key says what the template
+-- is for within its publication type (a series, a document type). derived is
+-- JSON read from the file on upload: the text of each region, the styles in
+-- use, and a fingerprint of each image. One template per (publication_type,
+-- template_key, language) is active; earlier uploads are kept, inactive.
+CREATE TABLE IF NOT EXISTS templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    publication_type TEXT NOT NULL,
+    template_key TEXT NOT NULL,
+    language TEXT NOT NULL CHECK (language IN ('en', 'fr')),
+    filename TEXT NOT NULL,
+    docx BLOB NOT NULL,
+    derived TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    uploaded_by TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -5,13 +5,15 @@ from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.styles import _SETTINGS_VIEWS_CSS
 from src.views import back_to_settings
+from src.views.formatting_layout import render_layout
 from src.views.formatting_lists import render_lists
+from src.views.formatting_templates import render_templates
 from src.views.formatting_transfer import render_transfer
 from src.views.formatting_versions import show_flash
 from src.views.formatting_workflow_editor import render_workflows
 
 DB_PATH = str(DEFAULT_DB_PATH)
-SECTIONS = ("workflows", "lists", "transfer", "general")
+SECTIONS = ("workflows", "lists", "templates", "layout", "transfer", "general")
 
 
 def _render_general():
@@ -72,6 +74,10 @@ def render():
         render_workflows(DB_PATH)
     elif section == "lists":
         render_lists(DB_PATH)
+    elif section == "templates":
+        render_templates(DB_PATH)
+    elif section == "layout":
+        render_layout(DB_PATH)
     elif section == "transfer":
         render_transfer(DB_PATH)
     else:

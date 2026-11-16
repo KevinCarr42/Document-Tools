@@ -1178,7 +1178,7 @@ workflow to a running app.
 Settings → Formatting (`src/views/settings_formatting.py`) has four sections,
 chosen at the top of the one screen instead of the five cards of §K.1:
 **Workflows**, **Lists**, **Export and import**, and **General**. Templates
-and Document layout come with step 8. Where the result differs from §K.2 to
+and Document layout came with step 8 (§K.7). Where the result differs from §K.2 to
 §K.5:
 
 - **Every save is a draft at once.** There is no separate "Save draft"
@@ -1212,9 +1212,74 @@ and Document layout come with step 8. Where the result differs from §K.2 to
   row at a time. The screen says which published workflows use the list.
   Columns are not editable yet.
 - **Export and import** also lists everything **waiting to be published**,
-  lists and layouts first, each with a Publish button. Until the
-  document-layout screen exists this is the only place an imported layout
-  can be published.
+  lists and layouts first, each with a Publish button.
+
+### K.7 As built in step 8
+
+Settings → Formatting now has six sections: Workflows, Lists, **Templates**,
+**Document layout**, Export and import, and General. The logic behind the
+new screens is in `src/formatting/creating.py` and
+`src/formatting/templates.py`.
+
+- **New workflow** (top of Workflows) offers the three starting points of
+  §K.4. A new workflow is saved as unpublished changes and shown to staff
+  only, so nobody is offered it until it is published. Its internal name is
+  made from its English name and is never shown.
+- **Import a checklist** reads a Word file: `Title` and `Heading` styles, and
+  short all-bold lines, become stages; every tick-box, numbered, or bulleted
+  line becomes a manual rule with the same words in both languages. Ordinary
+  paragraphs and tables are left out. A line over 200 characters becomes a
+  title (its first sentence) with the whole line as help text. All four
+  source documents import and validate. **Any line that looks like sign-in
+  details is left out** and the screen says how many were (§O.1); the How-To
+  guide loses two lines this way.
+- **Add a rule** asks *What should this item do?* The answers are those of
+  §K.2 plus two the plan did not list, so every rule type can be reached:
+  *Check the parts of the document, their order, or their length*
+  (`region_present`, `order`, `word_count`, `toc`) and *Show values to copy,
+  or include another workflow*. *Check tables, figures, or links* and *Ask
+  the AI* have no rule types until steps 9 and 10, and say so, suggesting a
+  manual item meanwhile. A new rule starts with a title and empty settings;
+  Publish stays blocked, naming what is missing, until it is filled in.
+- **Copy a rule from another workflow** copies it into the selected stage.
+  It is not checked against the publication type, so a rule copied across
+  types may point at parts the document layout does not have; it reports
+  that when run.
+- **Delete** removes a rule, or a stage that has no rules. Like every edit it
+  only changes the draft.
+- **A "for the row where" setting can gain or lose a column**, and a copy
+  sheet can gain or lose a value, which a new rule needs.
+- **Try this rule** runs the one rule, as last saved, on the document
+  uploaded under Test on a document, and shows the usual report for it.
+  Saved sample documents per publication type are not built; the maintainer
+  uploads one.
+- **Templates** are stored in a new `templates` table (as in §E, with
+  `language` constrained to `en`/`fr`). An upload names what it is for (the
+  series, taken from the layout's first confirmed value other than language)
+  and its language. On upload the app keeps the text of each region the
+  published layout finds, the paragraph styles in use, and a SHA-256
+  fingerprint of each image. The newest upload per series and language is in
+  use; earlier ones are kept and can be brought back. **No rule reads
+  `templates.derived` yet**: `matches_reference` still compares against a
+  list, so for now the derived text is shown in boxes with a copy button for
+  pasting into that list. Wiring rules to the stored templates belongs with
+  `image_matches` in step 9. The seed script does not load
+  `data/Templates2026/` yet either (§L); that also waits for step 9, which
+  defines the `csas` layout the derivation needs.
+- **Document layout** is marked Advanced. Regions and facts are added,
+  ordered, renamed, and deleted (only when no rule and no other region or
+  fact uses them). The method is a dropdown in plain words; **the rest of a
+  region's or fact's settings are edited as structured text (JSON)**. This
+  is the one place JSON appears on screen, against guiding rule 4, because
+  the methods have no declared settings the way rule types do. Giving
+  methods a `settings` list like §D.2 would let this form be generated too.
+  **Try on a document** shows what the layout finds in an uploaded file:
+  each region with its page and first words, and each value read. A new
+  kind of document can be created here; it starts empty and unpublished.
+- Still not built: creating a new list or changing a list's columns,
+  deleting a workflow, moving a rule to another stage, and changing a
+  workflow's inputs or options on screen. Each can be done today by
+  exporting, editing the file, and importing.
 
 ---
 
@@ -1275,7 +1340,7 @@ something that works. Effort is one developer, in working days, and rough.
 | 5 | **Author app:** `author_app.py`, the page, the on-screen report, the size prompt, Settings → Formatting → General | **First release: authors can check a document** | 3 to 4 |
 | 6 | **Staff Format page:** workflow dropdown, stage checkboxes, inputs, report, `format_runs`. `secondary_processing` with `include`, `show_facts`, `insert_value`, and the outcome banner | **Second release: the team's secondary process** | 5 to 6 |
 | 7 | **Settings, part 1 (maintain):** workflow editor for existing rules (wording, settings, order, switch off), History, Restore, Restore original, Test on a document, list editor, export and import screens. Then move today's Format options into the `cleanup` workflow. *Built; see §K.6 and §I* | A maintainer can change and restore everything shipped | 8 to 10 |
-| 8 | **Settings, part 2 (create):** add-a-rule flow, try-this-rule, duplicate, import a checklist, template upload with derivation, document-layout screen | A maintainer can build a new workflow | 8 to 10 |
+| 8 | **Settings, part 2 (create):** add-a-rule flow, try-this-rule, duplicate, import a checklist, template upload with derivation, document-layout screen. *Built; see §K.7* | A maintainer can build a new workflow | 8 to 10 |
 | 9 | **CSAS:** the `csas` layout (cover header and footer, running headers, RES front matter); second batch of rule types (`heading_structure`, `list_structure`, `element_property`, `set_property`, `image_matches`, `document_property`, `cross_document`); seed the three CSAS workflows and lists | **Third release: CSAS pre-translation and final** | 12 to 16 |
 | 10 | **AI checks:** `ai_check`, the prompts from Part II §7 as category `format`, the `format` model task, cost recording | Title case, author format, and address checks | 3 to 4 |
 | 11 | **DM Apps metadata** (Part II §3.1) filling the metadata facts | Metadata stage without typing | 3 to 5, plus the endpoint |

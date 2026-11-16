@@ -537,6 +537,67 @@ FormatRun = namedtuple("FormatRun", [
 ])
 
 
+# derived is the parsed JSON. docx is only loaded by get_docx.
+Template = namedtuple("Template", [
+    "id", "publication_type", "template_key", "language", "filename",
+    "derived", "active", "uploaded_by", "created_at",
+])
+
+
+class TemplateRepository:
+    _COLS = "id, publication_type, template_key, language, filename, derived, active, uploaded_by, created_at"
+
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+
+    def _template(self, row):
+        return Template(*row[:5], json.loads(row[5]) if row[5] else {}, bool(row[6]), *row[7:])
+
+    # The new upload becomes the one in use; what it replaces is kept.
+    def add(self, publication_type, template_key, language, filename, docx, derived, uploaded_by=None):
+        self._conn.execute(
+            "UPDATE templates SET active = 0 WHERE publication_type = ? AND template_key = ? AND language = ?",
+            (publication_type, template_key, language),
+        )
+        cursor = self._conn.execute(
+            "INSERT INTO templates (publication_type, template_key, language, filename, docx, derived, uploaded_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (publication_type, template_key, language, filename, docx,
+             json.dumps(derived, ensure_ascii=False), uploaded_by),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def get(self, template_id):
+        row = self._conn.execute(f"SELECT {self._COLS} FROM templates WHERE id = ?", (template_id,)).fetchone()
+        return self._template(row) if row else None
+
+    def get_docx(self, template_id):
+        row = self._conn.execute("SELECT docx FROM templates WHERE id = ?", (template_id,)).fetchone()
+        return bytes(row[0]) if row else None
+
+    def list(self, publication_type):
+        rows = self._conn.execute(
+            f"SELECT {self._COLS} FROM templates WHERE publication_type = ? "
+            "ORDER BY template_key, language, id DESC",
+            (publication_type,),
+        ).fetchall()
+        return [self._template(row) for row in rows]
+
+    # Bringing an earlier upload back into use retires the one that replaced it.
+    def set_active(self, template_id, active):
+        template = self.get(template_id)
+        if template is None:
+            return
+        if active:
+            self._conn.execute(
+                "UPDATE templates SET active = 0 WHERE publication_type = ? AND template_key = ? AND language = ?",
+                (template.publication_type, template.template_key, template.language),
+            )
+        self._conn.execute("UPDATE templates SET active = ? WHERE id = ?", (int(bool(active)), template_id))
+        self._conn.commit()
+
+
 class FormatRunRepository:
     _COLS = "id, workflow_slug, workflow_version, app, stages, document_name, results, usage_id, created_at"
 

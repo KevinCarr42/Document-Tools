@@ -48,8 +48,10 @@ def _button(view, label):
     return next(button for button in view.button if button.label == label)
 
 
+# The rule form is drawn last, so where a label is used twice (adding a rule
+# asks for titles too) the last box is the form's.
 def _input(view, label):
-    return next(box for box in view.text_input if box.label == label)
+    return [box for box in view.text_input if box.label == label][-1]
 
 
 def _shown(view):
@@ -316,7 +318,7 @@ class TestWorkflowScreen:
             assert not view.exception
         view = _view()
         assert "Published version 1." in _shown(view)
-        assert view.selectbox[0].label == "Workflow"
+        assert view.selectbox(key="fmt_workflow").label == "Workflow"
 
     def test_every_rule_form_draws(self, db_path):
         for slug in ("secondary_author", "secondary_processing"):
@@ -418,7 +420,7 @@ class TestWorkflowScreen:
 
     def test_empty_database(self, tmp_path, monkeypatch):
         monkeypatch.setattr("src.views.settings_formatting.DB_PATH", str(tmp_path / "empty.db"))
-        for section in ("workflows", "lists", "transfer", "general"):
+        for section in ("workflows", "lists", "templates", "layout", "transfer", "general"):
             view = _view(section)
             assert not view.exception
 
