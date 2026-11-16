@@ -6,6 +6,8 @@ from pathlib import Path
 from src.formatting.definitions import expand_includes, load_workflow
 from src.formatting.report import confirmed_facts, render_text, to_records
 from src.formatting.runner import run_workflow
+from src.formatting.templates import load_templates
+from src.repositories import WorkflowRepository
 from src.proofreader import DEFAULT_DB_PATH
 from src.utils import configure_logging
 
@@ -33,6 +35,7 @@ def main():
     parser.add_argument("--stages", default=None, help="comma-separated stage keys; default is every stage")
     parser.add_argument("--no-fixes", action="store_true")
     parser.add_argument("--inputs", default=None, help="JSON object of values the workflow asks the user for")
+    parser.add_argument("--second", default=None, help="the same publication in the other language")
     parser.add_argument("--lang", default="en", choices=["en", "fr"])
     parser.add_argument("--output", default=None)
     parser.add_argument("--results-out", default=None)
@@ -44,9 +47,15 @@ def main():
     else:
         definition, layout, lists = load_workflow(args.db, args.workflow)
 
+    # Templates are always read from the database, also for a bundle run.
+    header = WorkflowRepository(args.db).get(args.workflow) if Path(args.db).exists() else None
+    templates = load_templates(args.db, header.publication_type) if header is not None else {}
+
     docx_bytes, outcomes, context = run_workflow(
         definition, layout, Path(args.input).read_bytes(),
         lists=lists,
+        second_bytes=Path(args.second).read_bytes() if args.second else None,
+        templates=templates,
         inputs=json.loads(args.inputs) if args.inputs else None,
         stage_keys=args.stages.split(",") if args.stages else None,
         apply_fixes=not args.no_fixes,

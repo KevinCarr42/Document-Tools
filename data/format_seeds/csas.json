@@ -1,0 +1,2267 @@
+{
+  "format": 1,
+  "publication_types": [
+    {
+      "slug": "csas",
+      "name_en": "CSAS publications",
+      "name_fr": "Publications du SCAS",
+      "body": {
+        "regions": [
+          {
+            "key": "cover_header",
+            "label": {
+              "en": "Cover page header",
+              "fr": "En-tête de la page couverture"
+            },
+            "method": "header",
+            "page": "first",
+            "section": "first"
+          },
+          {
+            "key": "cover_footer",
+            "label": {
+              "en": "Cover page footer",
+              "fr": "Pied de page de la page couverture"
+            },
+            "method": "footer",
+            "page": "first",
+            "section": "first"
+          },
+          {
+            "key": "running_header",
+            "label": {
+              "en": "Header of the other pages",
+              "fr": "En-tête des autres pages"
+            },
+            "method": "header",
+            "page": "running",
+            "section": "first"
+          },
+          {
+            "key": "cover_page",
+            "label": {
+              "en": "Cover page",
+              "fr": "Page couverture"
+            },
+            "method": "first_page"
+          },
+          {
+            "key": "colophon",
+            "label": {
+              "en": "Colophon",
+              "fr": "Colophon"
+            },
+            "method": "page_containing",
+            "text": [
+              "© His Majesty",
+              "© Sa Majesté"
+            ]
+          },
+          {
+            "key": "table_of_contents",
+            "label": {
+              "en": "Table of contents",
+              "fr": "Table des matières"
+            },
+            "method": "between_headings",
+            "heading": [
+              "TABLE OF CONTENTS",
+              "TABLE DES MATIÈRES"
+            ]
+          },
+          {
+            "key": "references",
+            "label": {
+              "en": "References",
+              "fr": "Références"
+            },
+            "method": "between_headings",
+            "heading": [
+              "SOURCES OF INFORMATION",
+              "REFERENCES CITED",
+              "REFERENCES",
+              "SOURCES DE RENSEIGNEMENTS",
+              "RÉFÉRENCES CITÉES",
+              "RÉFÉRENCES"
+            ]
+          },
+          {
+            "key": "before_references",
+            "label": {
+              "en": "Text before the references",
+              "fr": "Texte précédant les références"
+            },
+            "method": "before",
+            "region": "references"
+          },
+          {
+            "key": "after_contents",
+            "label": {
+              "en": "Text after the table of contents",
+              "fr": "Texte suivant la table des matières"
+            },
+            "method": "after",
+            "regions": [
+              "table_of_contents"
+            ]
+          },
+          {
+            "key": "whole_document",
+            "label": {
+              "en": "Whole document",
+              "fr": "Document entier"
+            },
+            "method": "whole_document"
+          }
+        ],
+        "facts": [
+          {
+            "key": "document_type",
+            "name": {
+              "en": "Document type",
+              "fr": "Type de document"
+            },
+            "method": "list_scan",
+            "region": "cover_header",
+            "list": "csas_document_types",
+            "columns": [
+              "series_line"
+            ],
+            "followed_by": "\\s+\\d{4}/",
+            "returns": "key",
+            "confirm": true
+          },
+          {
+            "key": "language",
+            "name": {
+              "en": "Document language",
+              "fr": "Langue du document"
+            },
+            "method": "list_scan",
+            "region": "cover_header",
+            "list": "csas_document_types",
+            "columns": [
+              "series_line"
+            ],
+            "followed_by": "\\s+\\d{4}/",
+            "returns": "language",
+            "confirm": true
+          },
+          {
+            "key": "report_number",
+            "name": {
+              "en": "Report number",
+              "fr": "Numéro du rapport"
+            },
+            "method": "pattern",
+            "region": "cover_header",
+            "pattern": "(\\d{4}/(?:\\d{3}|nnn))"
+          },
+          {
+            "key": "lead_region_cover",
+            "name": {
+              "en": "Region on the cover page",
+              "fr": "Région sur la page couverture"
+            },
+            "method": "pattern",
+            "region": "cover_header",
+            "pattern": "^(.+?)\\s+(?:Science Advisory Report|Science Response|Avis scientifique|Réponse des Sciences)\\s+\\d{4}/"
+          },
+          {
+            "key": "lead_region_running",
+            "name": {
+              "en": "Region in the header of the other pages",
+              "fr": "Région dans l'en-tête des autres pages"
+            },
+            "method": "table_row",
+            "region": "running_header",
+            "row": 1,
+            "extract": "^([^\\n]+)"
+          },
+          {
+            "key": "title",
+            "name": {
+              "en": "Title",
+              "fr": "Titre"
+            },
+            "method": "paragraph_with_style",
+            "region": "cover_page",
+            "style": [
+              "Cover: Document title",
+              "Couverture : titre du document",
+              "Heading 1",
+              "Titre 1"
+            ]
+          },
+          {
+            "key": "release_date",
+            "name": {
+              "en": "Release date",
+              "fr": "Date de publication"
+            },
+            "method": "pattern",
+            "region": "cover_footer",
+            "pattern": "^(\\S.*)$"
+          },
+          {
+            "key": "issn",
+            "name": {
+              "en": "ISSN",
+              "fr": "ISSN"
+            },
+            "method": "pattern",
+            "region": "colophon",
+            "pattern": "ISSN\\s+(\\d{4}-\\d{3}[\\dXx])"
+          },
+          {
+            "key": "isbn",
+            "name": {
+              "en": "ISBN",
+              "fr": "ISBN"
+            },
+            "method": "pattern",
+            "region": "colophon",
+            "pattern": "ISBN\\s+([\\d-]{10,16}[\\dXx])"
+          },
+          {
+            "key": "catalogue_number",
+            "name": {
+              "en": "Catalogue number",
+              "fr": "Numéro de catalogue"
+            },
+            "method": "pattern",
+            "region": "colophon",
+            "pattern": "(?:Cat\\. No\\.|N° cat\\.)\\s*(Fs\\s?[\\w/-]+)"
+          },
+          {
+            "key": "copyright_year",
+            "name": {
+              "en": "Copyright year",
+              "fr": "Année du droit d'auteur"
+            },
+            "method": "pattern",
+            "region": "colophon",
+            "pattern": "(?:Fisheries and Oceans|Pêches et des Océans),?\\s*(\\d{4})"
+          },
+          {
+            "key": "citation",
+            "name": {
+              "en": "Citation",
+              "fr": "Citation"
+            },
+            "method": "paragraph_with_style",
+            "region": "colophon",
+            "style": [
+              "citation"
+            ]
+          },
+          {
+            "key": "citation_translated",
+            "name": {
+              "en": "Citation in the other language",
+              "fr": "Citation dans l'autre langue"
+            },
+            "method": "paragraph_with_style",
+            "region": "colophon",
+            "style": [
+              "citation - translated",
+              "citation - traduite"
+            ]
+          },
+          {
+            "key": "citation_title",
+            "name": {
+              "en": "Title in the citation",
+              "fr": "Titre dans la citation"
+            },
+            "method": "paragraph_with_style",
+            "region": "colophon",
+            "style": [
+              "citation"
+            ],
+            "extract": "\\d{4}\\.\\s+(.+?)\\.\\s+(?:DFO Can\\.|Secr\\. can\\.)"
+          },
+          {
+            "key": "citation_number",
+            "name": {
+              "en": "Report number in the citation",
+              "fr": "Numéro du rapport dans la citation"
+            },
+            "method": "paragraph_with_style",
+            "region": "colophon",
+            "style": [
+              "citation"
+            ],
+            "extract": "(\\d{4}/(?:\\d{3}|nnn))"
+          },
+          {
+            "key": "current_year",
+            "method": "today",
+            "part": "year"
+          },
+          {
+            "key": "report_number_input",
+            "method": "user_input",
+            "input": "report_number"
+          },
+          {
+            "key": "release_date_input",
+            "method": "user_input",
+            "input": "release_date"
+          },
+          {
+            "key": "isbn_input",
+            "method": "user_input",
+            "input": "isbn"
+          },
+          {
+            "key": "catalogue_number_input",
+            "method": "user_input",
+            "input": "catalogue_number"
+          }
+        ]
+      }
+    }
+  ],
+  "reference_lists": [
+    {
+      "slug": "csas_document_types",
+      "name_en": "CSAS document types",
+      "name_fr": "Types de documents du SCAS",
+      "description": "The three CSAS series in each language, with the series name as it appears in the cover header, the ISSN, and how the series is written in a citation.",
+      "publication_type": "csas",
+      "body": {
+        "columns": [
+          {
+            "key": "key",
+            "label": {
+              "en": "Document type code",
+              "fr": "Code du type de document"
+            },
+            "type": "text"
+          },
+          {
+            "key": "language",
+            "label": {
+              "en": "Language",
+              "fr": "Langue"
+            },
+            "type": "choice",
+            "choices": [
+              "en",
+              "fr"
+            ]
+          },
+          {
+            "key": "series_line",
+            "label": {
+              "en": "Series name (as in the cover header)",
+              "fr": "Nom de la série (comme dans l'en-tête de la page couverture)"
+            },
+            "type": "text"
+          },
+          {
+            "key": "issn",
+            "label": {
+              "en": "ISSN",
+              "fr": "ISSN"
+            },
+            "type": "text"
+          },
+          {
+            "key": "citation_series",
+            "label": {
+              "en": "Series in the citation",
+              "fr": "Série dans la citation"
+            },
+            "type": "text"
+          },
+          {
+            "key": "catalogue_prefix",
+            "label": {
+              "en": "Catalogue number prefix",
+              "fr": "Préfixe du numéro de catalogue"
+            },
+            "type": "text"
+          }
+        ],
+        "rows": [
+          {
+            "key": "sar",
+            "language": "en",
+            "series_line": "Science Advisory Report",
+            "issn": "1919-5087",
+            "citation_series": "Sci. Advis. Rep.",
+            "catalogue_prefix": "Fs70-6"
+          },
+          {
+            "key": "sar",
+            "language": "fr",
+            "series_line": "Avis scientifique",
+            "issn": "1919-5117",
+            "citation_series": "Avis sci.",
+            "catalogue_prefix": "Fs70-6"
+          },
+          {
+            "key": "srr",
+            "language": "en",
+            "series_line": "Science Response",
+            "issn": "1919-3769",
+            "citation_series": "Sci. Resp.",
+            "catalogue_prefix": "Fs70-7"
+          },
+          {
+            "key": "srr",
+            "language": "fr",
+            "series_line": "Réponse des Sciences",
+            "issn": "1919-3815",
+            "citation_series": "Rép. des Sci.",
+            "catalogue_prefix": "Fs70-7"
+          },
+          {
+            "key": "res",
+            "language": "en",
+            "series_line": "Research Document",
+            "issn": "1919-5044",
+            "citation_series": "Res. Doc.",
+            "catalogue_prefix": "Fs70-5"
+          },
+          {
+            "key": "res",
+            "language": "fr",
+            "series_line": "Document de recherche",
+            "issn": "2292-4272",
+            "citation_series": "Doc. de rech.",
+            "catalogue_prefix": "Fs70-5"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "csas_statements",
+      "name_en": "CSAS statements",
+      "name_fr": "Mentions du SCAS",
+      "description": "The copyright and licence statements on the colophon, one row per language. The year is checked separately, so it is left out here.",
+      "publication_type": "csas",
+      "body": {
+        "columns": [
+          {
+            "key": "language",
+            "label": {
+              "en": "Language",
+              "fr": "Langue"
+            },
+            "type": "choice",
+            "choices": [
+              "en",
+              "fr"
+            ]
+          },
+          {
+            "key": "copyright",
+            "label": {
+              "en": "Copyright statement (without the year)",
+              "fr": "Mention de droit d'auteur (sans l'année)"
+            },
+            "type": "text"
+          },
+          {
+            "key": "licence",
+            "label": {
+              "en": "Open Government Licence statement",
+              "fr": "Mention de la Licence du gouvernement ouvert"
+            },
+            "type": "text"
+          }
+        ],
+        "rows": [
+          {
+            "language": "en",
+            "copyright": "© His Majesty the King in Right of Canada, as represented by the Minister of the Department of Fisheries and Oceans,",
+            "licence": "This report is published under the Open Government Licence - Canada"
+          },
+          {
+            "language": "fr",
+            "copyright": "© Sa Majesté le Roi du chef du Canada, représenté par le ministre du ministère des Pêches et des Océans,",
+            "licence": "Ce rapport est publié sous la Licence du gouvernement ouvert – Canada"
+          }
+        ]
+      }
+    }
+  ],
+  "workflows": [
+    {
+      "slug": "csas_regional_copyedit",
+      "audience": "staff",
+      "publication_type": "csas",
+      "sort_order": 10,
+      "body": {
+        "name": {
+          "en": "CSAS: regional proofreading and copyediting checklist",
+          "fr": "SCAS : liste de vérification régionale de correction d'épreuves et de révision"
+        },
+        "description": {
+          "en": "The Regional CSAS Office Proofreading and Copyediting Checklist. Items the app can't check are ticked by hand.",
+          "fr": "La liste de vérification de correction d'épreuves et de révision des bureaux régionaux du SCAS. Les éléments que l'application ne peut pas vérifier sont cochés à la main."
+        },
+        "second_document": "none",
+        "options": {
+          "apply_fixes_default": true
+        },
+        "stages": [
+          {
+            "key": "general",
+            "name": {
+              "en": "General",
+              "fr": "Généralités"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_template",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The latest version of the correct template was used",
+                  "fr": "La version la plus récente du bon modèle a été utilisée"
+                },
+                "settings": {},
+                "help": {
+                  "en": "If Science Publications has updated the template since the start of the CSAS process, the latest and correct template styles have been imported.",
+                  "fr": "Si Publications scientifiques a mis à jour le modèle depuis le début du processus du SCAS, les styles du modèle le plus récent ont été importés."
+                }
+              },
+              {
+                "key": "rc_no_comments",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "There are no comments in the document",
+                  "fr": "Le document ne contient aucun commentaire"
+                },
+                "settings": {
+                  "check": "no_comments"
+                }
+              },
+              {
+                "key": "rc_no_tracked",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "There are no tracked changes in the document",
+                  "fr": "Le document ne contient aucune modification suivie"
+                },
+                "settings": {
+                  "check": "no_tracked_changes"
+                }
+              }
+            ]
+          },
+          {
+            "key": "title",
+            "name": {
+              "en": "Title (RES only)",
+              "fr": "Titre (RES seulement)"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_title_case",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Title case is used for English titles; sentence case is used for French titles",
+                  "fr": "Les titres anglais ont une majuscule à chaque mot important; les titres français ont une majuscule initiale seulement"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              }
+            ]
+          },
+          {
+            "key": "authors",
+            "name": {
+              "en": "Authors (RES only)",
+              "fr": "Auteurs (RES seulement)"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_author_spelling",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Author names are spelled correctly",
+                  "fr": "Les noms des auteurs sont bien orthographiés"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "rc_author_order",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Co-author names are ordered correctly",
+                  "fr": "Les noms des coauteurs sont dans le bon ordre"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "rc_author_commas",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Co-authors are separated by commas",
+                  "fr": "Les coauteurs sont séparés par des virgules"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "rc_author_and",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The last co-author is preceded by \"and\" in English and \"et\" in French",
+                  "fr": "Le dernier coauteur est précédé de « and » en anglais et de « et » en français"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              }
+            ]
+          },
+          {
+            "key": "addresses",
+            "name": {
+              "en": "Addresses (RES only)",
+              "fr": "Adresses (RES seulement)"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_address_spelling",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Mailing addresses are spelled and ordered correctly",
+                  "fr": "Les adresses postales sont bien orthographiées et dans le bon ordre"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "rc_address_markers",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Numbers are used after co-author names with a shared address",
+                  "fr": "Des chiffres suivent les noms des coauteurs qui partagent une adresse"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              }
+            ]
+          },
+          {
+            "key": "citation",
+            "name": {
+              "en": "Citation on the colophon page",
+              "fr": "Citation sur la page colophon"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_citation_case",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "In the citation, title case is used for English titles; sentence case is used for French titles",
+                  "fr": "Dans la citation, les titres anglais ont une majuscule à chaque mot important; les titres français ont une majuscule initiale seulement"
+                },
+                "settings": {}
+              },
+              {
+                "key": "rc_citation_authors",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Author names are written as \"Surname, initial of first name.\" (for example Doe, J.)",
+                  "fr": "Les noms des auteurs sont écrits « Nom, initiale du prénom. » (par exemple Doe, J.)"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "rc_citation_order",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The order of authors matches the cover page",
+                  "fr": "L'ordre des auteurs correspond à celui de la page couverture"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              }
+            ]
+          },
+          {
+            "key": "body",
+            "name": {
+              "en": "Body",
+              "fr": "Corps du texte"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_heading_punctuation",
+                "type": "heading_structure",
+                "mode": "check",
+                "title": {
+                  "en": "No colons, semicolons, or periods at the end of headings",
+                  "fr": "Aucun deux-points, point-virgule ou point à la fin des titres"
+                },
+                "settings": {
+                  "no_closing_punctuation": true,
+                  "no_skipped_levels": false,
+                  "no_empty": false,
+                  "except": "AVAILABLE FROM THE|DISPONIBLE AUPRÈS"
+                }
+              },
+              {
+                "key": "rc_heading_levels",
+                "type": "heading_structure",
+                "mode": "check",
+                "title": {
+                  "en": "Heading levels are not skipped",
+                  "fr": "Aucun niveau de titre n'est sauté"
+                },
+                "settings": {
+                  "no_empty": false
+                }
+              },
+              {
+                "key": "rc_list_levels",
+                "type": "list_structure",
+                "mode": "check",
+                "title": {
+                  "en": "List levels are not skipped",
+                  "fr": "Aucun niveau de liste n'est sauté"
+                },
+                "settings": {
+                  "no_mixed": false
+                }
+              },
+              {
+                "key": "rc_list_mixed",
+                "type": "list_structure",
+                "mode": "check",
+                "title": {
+                  "en": "Bulleted lists and numbered lists are not mixed",
+                  "fr": "Les listes à puces et les listes numérotées ne sont pas mélangées"
+                },
+                "settings": {
+                  "no_skipped_levels": false
+                }
+              },
+              {
+                "key": "rc_links_work",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Hyperlinks are functional and accurate",
+                  "fr": "Les hyperliens fonctionnent et sont exacts"
+                },
+                "settings": {}
+              },
+              {
+                "key": "rc_link_text",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "URLs are replaced with meaningful link text",
+                  "fr": "Les adresses URL sont remplacées par un texte de lien significatif"
+                },
+                "settings": {
+                  "check": "link.meaningful_text",
+                  "region": "before_references"
+                },
+                "skip_when_missing": "before_references"
+              }
+            ]
+          },
+          {
+            "key": "tables",
+            "name": {
+              "en": "Tables",
+              "fr": "Tableaux"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_table_blank",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Tables have no blank cells",
+                  "fr": "Les tableaux n'ont aucune cellule vide"
+                },
+                "settings": {
+                  "check": "table.no_blank_cells"
+                },
+                "help": {
+                  "en": "Fill blank cells with \"N/A\" or a dash.",
+                  "fr": "Remplissez les cellules vides avec « s.o. » ou un tiret."
+                }
+              },
+              {
+                "key": "rc_table_header",
+                "type": "set_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Header rows are set to repeat on every page",
+                  "fr": "Les lignes d'en-tête sont répétées sur chaque page"
+                },
+                "settings": {
+                  "change": "table.header_row_repeats"
+                },
+                "help": {
+                  "en": "Only the first row is set. A table with more than one header row needs the others set by hand.",
+                  "fr": "Seule la première ligne est définie. Dans un tableau à plusieurs lignes d'en-tête, les autres doivent être définies à la main."
+                }
+              },
+              {
+                "key": "rc_table_width",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Tables fit the width of the page (landscape for wide tables)",
+                  "fr": "Les tableaux tiennent dans la largeur de la page (orientation paysage pour les tableaux larges)"
+                },
+                "settings": {
+                  "check": "table.fits_text_width"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "rc_table_layout",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "No layout tables are used (every table has a caption)",
+                  "fr": "Aucun tableau de mise en page n'est utilisé (chaque tableau a une légende)"
+                },
+                "settings": {
+                  "check": "table.has_caption"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "rc_table_caption",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Captions are above tables",
+                  "fr": "Les légendes sont au-dessus des tableaux"
+                },
+                "settings": {
+                  "check": "table.caption_above"
+                }
+              },
+              {
+                "key": "rc_table_footnote",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Table footnotes are below the table, not in an extra row",
+                  "fr": "Les notes de tableau sont sous le tableau, et non dans une ligne supplémentaire"
+                },
+                "settings": {
+                  "check": "table.no_footnote_row"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "rc_table_wrapping",
+                "type": "set_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Table text wrapping is \"None\"",
+                  "fr": "L'habillage du texte des tableaux est « Aucun »"
+                },
+                "settings": {
+                  "change": "table.wrapping_none"
+                }
+              }
+            ]
+          },
+          {
+            "key": "figures",
+            "name": {
+              "en": "Figures",
+              "fr": "Figures"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_figure_single",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Each figure is one image file, with no floating objects",
+                  "fr": "Chaque figure est un seul fichier image, sans objet flottant"
+                },
+                "settings": {
+                  "check": "figure.single_image"
+                },
+                "help": {
+                  "en": "If a figure includes several images (for example Figure 1a and 1b), combine them into one file.",
+                  "fr": "Si une figure comprend plusieurs images (par exemple figure 1a et 1b), combinez-les en un seul fichier."
+                }
+              },
+              {
+                "key": "rc_figure_inline",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Figures are positioned in line with text",
+                  "fr": "Les figures sont alignées sur le texte"
+                },
+                "settings": {
+                  "check": "figure.inline"
+                }
+              },
+              {
+                "key": "rc_figure_orientation",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Portrait orientation is used for long figures and landscape orientation for wide figures",
+                  "fr": "L'orientation portrait est utilisée pour les figures longues et l'orientation paysage pour les figures larges"
+                },
+                "settings": {}
+              },
+              {
+                "key": "rc_figure_caption",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Captions are below figures",
+                  "fr": "Les légendes sont sous les figures"
+                },
+                "settings": {
+                  "check": "figure.caption_below"
+                }
+              }
+            ]
+          },
+          {
+            "key": "references",
+            "name": {
+              "en": "References",
+              "fr": "Références"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_reference_links",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Hyperlinks in the references are functional and accurate",
+                  "fr": "Les hyperliens des références fonctionnent et sont exacts"
+                },
+                "settings": {}
+              },
+              {
+                "key": "rc_reference_style",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Reference management tools use the Canadian Journal of Fisheries and Aquatic Sciences style",
+                  "fr": "Les outils de gestion des références utilisent le style du Journal canadien des sciences halieutiques et aquatiques"
+                },
+                "settings": {}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "csas_pre_translation",
+      "audience": "staff",
+      "publication_type": "csas",
+      "sort_order": 20,
+      "body": {
+        "name": {
+          "en": "CSAS: pre-translation formatting",
+          "fr": "SCAS : mise en forme avant la traduction"
+        },
+        "description": {
+          "en": "Checks a CSAS publication against its template before it goes to the Translation Bureau.",
+          "fr": "Vérifie une publication du SCAS par rapport à son modèle avant son envoi au Bureau de la traduction."
+        },
+        "second_document": "none",
+        "options": {
+          "apply_fixes_default": true
+        },
+        "stages": [
+          {
+            "key": "regional",
+            "name": {
+              "en": "Regional checklist",
+              "fr": "Liste de vérification régionale"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_regional",
+                "type": "include",
+                "mode": "check",
+                "title": {
+                  "en": "Regional proofreading and copyediting checklist",
+                  "fr": "Liste de vérification régionale de correction d'épreuves et de révision"
+                },
+                "settings": {
+                  "workflow": "csas_regional_copyedit"
+                }
+              }
+            ]
+          },
+          {
+            "key": "general",
+            "name": {
+              "en": "General",
+              "fr": "Généralités"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_watermark",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "There is no security designation watermark",
+                  "fr": "Il n'y a aucun filigrane de désignation de sécurité"
+                },
+                "settings": {
+                  "check": "no_watermark"
+                },
+                "help": {
+                  "en": "Remove it through Word's Sensitivity menu.",
+                  "fr": "Retirez-le à partir du menu Confidentialité de Word."
+                }
+              }
+            ]
+          },
+          {
+            "key": "cover",
+            "name": {
+              "en": "Cover page",
+              "fr": "Page couverture"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_cover_header_images",
+                "type": "image_matches",
+                "mode": "check",
+                "title": {
+                  "en": "The flag signature in the cover header matches the template, document language first",
+                  "fr": "La signature avec drapeau dans l'en-tête de la page couverture correspond au modèle, la langue du document en premier"
+                },
+                "settings": {
+                  "region": "cover_header",
+                  "template": "document_type"
+                }
+              },
+              {
+                "key": "pt_lead_region",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The region in the cover header matches the lead region in the CSAS App",
+                  "fr": "La région dans l'en-tête de la page couverture correspond à la région responsable dans l'application du SCAS"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pt_series_line",
+                "type": "text_present",
+                "mode": "check",
+                "title": {
+                  "en": "The cover header names the series",
+                  "fr": "L'en-tête de la page couverture nomme la série"
+                },
+                "settings": {
+                  "region": "cover_header",
+                  "list": "csas_document_types",
+                  "where": {
+                    "key": "document_type",
+                    "language": "language"
+                  },
+                  "column": "series_line"
+                }
+              },
+              {
+                "key": "pt_report_number",
+                "type": "value_is",
+                "mode": "check",
+                "title": {
+                  "en": "The cover header has the report number or its placeholder",
+                  "fr": "L'en-tête de la page couverture comporte le numéro du rapport ou son espace réservé"
+                },
+                "settings": {
+                  "value": "report_number",
+                  "pattern": "^\\d{4}/(?:\\d{3}|nnn)$",
+                  "when_missing": "problem"
+                }
+              },
+              {
+                "key": "pt_cover_footer_images",
+                "type": "image_matches",
+                "mode": "check",
+                "title": {
+                  "en": "The Canada wordmark in the cover footer matches the template",
+                  "fr": "Le mot-symbole « Canada » dans le pied de page de la page couverture correspond au modèle"
+                },
+                "settings": {
+                  "region": "cover_footer",
+                  "template": "document_type"
+                }
+              },
+              {
+                "key": "pt_release_date",
+                "type": "value_is",
+                "mode": "check",
+                "title": {
+                  "en": "The cover footer has the month and year of publication or their placeholder",
+                  "fr": "Le pied de page de la page couverture comporte le mois et l'année de publication ou leur espace réservé"
+                },
+                "settings": {
+                  "value": "release_date",
+                  "pattern": ".+",
+                  "when_missing": "problem"
+                }
+              },
+              {
+                "key": "pt_cover_number",
+                "type": "page_numbering",
+                "mode": "check",
+                "title": {
+                  "en": "The cover page is not numbered",
+                  "fr": "La page couverture n'est pas numérotée"
+                },
+                "settings": {
+                  "region": "cover_page",
+                  "shown": false
+                }
+              },
+              {
+                "key": "pt_explanatory_number",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The explanatory page is not numbered",
+                  "fr": "La page de notes explicatives n'est pas numérotée"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              }
+            ]
+          },
+          {
+            "key": "running",
+            "name": {
+              "en": "Headers and footers",
+              "fr": "En-têtes et pieds de page"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_running_region",
+                "type": "values_equal",
+                "mode": "check",
+                "title": {
+                  "en": "The region in the header of the other pages matches the cover page",
+                  "fr": "La région dans l'en-tête des autres pages correspond à la page couverture"
+                },
+                "settings": {
+                  "values": [
+                    "lead_region_cover",
+                    "lead_region_running"
+                  ],
+                  "ignore_case": true
+                },
+                "applies_when": {
+                  "document_type": [
+                    "sar",
+                    "srr"
+                  ]
+                }
+              },
+              {
+                "key": "pt_running_title",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The full or shortened title and the year in the header match the cover page",
+                  "fr": "Le titre complet ou abrégé et l'année dans l'en-tête correspondent à la page couverture"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": [
+                    "sar",
+                    "srr"
+                  ]
+                }
+              },
+              {
+                "key": "pt_running_border",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The header includes a border that matches the template",
+                  "fr": "L'en-tête comporte une bordure conforme au modèle"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "pt_numbered",
+                "type": "page_numbering",
+                "mode": "check",
+                "title": {
+                  "en": "Pages after the cover page are numbered, continuing from 2",
+                  "fr": "Les pages qui suivent la page couverture sont numérotées, à partir de 2"
+                },
+                "settings": {
+                  "region": "colophon",
+                  "shown": true,
+                  "continues": true
+                },
+                "applies_when": {
+                  "document_type": [
+                    "sar",
+                    "srr"
+                  ]
+                }
+              },
+              {
+                "key": "pt_roman",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The table of contents and abstract pages are numbered in lowercase roman numerals",
+                  "fr": "Les pages de la table des matières et du résumé sont numérotées en chiffres romains minuscules"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "pt_introduction_one",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The Introduction page is numbered 1, and every later page is numbered",
+                  "fr": "La page de l'introduction porte le numéro 1, et toutes les pages suivantes sont numérotées"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              }
+            ]
+          },
+          {
+            "key": "colophon",
+            "name": {
+              "en": "Address and colophon",
+              "fr": "Adresse et colophon"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_address_breaks",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Line breaks are used at the end of mailing address lines",
+                  "fr": "Des sauts de ligne terminent les lignes de l'adresse postale"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "pt_foreword",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The foreword text matches the latest version of the correct template",
+                  "fr": "Le texte de l'avant-propos correspond à la version la plus récente du bon modèle"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "pt_meeting_title",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The meeting title in the mandatory paragraph of the Context section matches the CSAS schedule exactly",
+                  "fr": "Le titre de la réunion dans le paragraphe obligatoire de la section Contexte correspond exactement au calendrier du SCAS"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": [
+                    "sar",
+                    "srr"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "key": "contents",
+            "name": {
+              "en": "Table of contents and navigation",
+              "fr": "Table des matières et navigation"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_toc",
+                "type": "toc",
+                "mode": "check",
+                "title": {
+                  "en": "Headings 1 to 3 are present in the table of contents",
+                  "fr": "Les titres 1 à 3 figurent dans la table des matières"
+                },
+                "settings": {
+                  "region": "table_of_contents",
+                  "headings_in": [
+                    "after_contents"
+                  ],
+                  "levels": 3
+                },
+                "skip_when_missing": "table_of_contents"
+              },
+              {
+                "key": "pt_empty_headings",
+                "type": "heading_structure",
+                "mode": "check",
+                "title": {
+                  "en": "There are no empty headings (empty bookmarks in the Navigation Pane)",
+                  "fr": "Il n'y a aucun titre vide (signets vides dans le volet de navigation)"
+                },
+                "settings": {
+                  "no_skipped_levels": false
+                }
+              },
+              {
+                "key": "pt_uppercase",
+                "type": "heading_structure",
+                "mode": "check",
+                "title": {
+                  "en": "Headings 1 and 2 are uppercase",
+                  "fr": "Les titres 1 et 2 sont en majuscules"
+                },
+                "settings": {
+                  "no_skipped_levels": false,
+                  "no_empty": false,
+                  "uppercase_levels": "1, 2"
+                }
+              }
+            ]
+          },
+          {
+            "key": "pagination",
+            "name": {
+              "en": "Pagination",
+              "fr": "Pagination"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_section_breaks",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Page numbers are correct after section breaks",
+                  "fr": "Les numéros de page sont exacts après les sauts de section"
+                },
+                "settings": {}
+              }
+            ]
+          },
+          {
+            "key": "body",
+            "name": {
+              "en": "Body clean-up",
+              "fr": "Nettoyage du corps du texte"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_cleanup",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Leftover formatting is cleaned up",
+                  "fr": "La mise en forme résiduelle est nettoyée"
+                },
+                "settings": {
+                  "pass": "cleanup"
+                }
+              },
+              {
+                "key": "pt_extra_spaces",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Extra spaces, tabs, and paragraph breaks are deleted",
+                  "fr": "Les espaces, tabulations et sauts de paragraphe superflus sont supprimés"
+                },
+                "settings": {}
+              }
+            ]
+          },
+          {
+            "key": "additional",
+            "name": {
+              "en": "Additional checks (from the earlier checklist)",
+              "fr": "Vérifications supplémentaires (de l'ancienne liste)"
+            },
+            "on_by_default": false,
+            "rules": [
+              {
+                "key": "ad_table_caption",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Every table has a caption",
+                  "fr": "Chaque tableau a une légende"
+                },
+                "settings": {
+                  "check": "table.has_caption"
+                }
+              },
+              {
+                "key": "ad_figure_caption",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Every figure has a caption",
+                  "fr": "Chaque figure a une légende"
+                },
+                "settings": {
+                  "check": "figure.caption_below"
+                }
+              },
+              {
+                "key": "ad_table_font",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Table text is at least 7 points",
+                  "fr": "Le texte des tableaux est d'au moins 7 points"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_numbering",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tables and figures are numbered in sequence",
+                  "fr": "Les tableaux et les figures sont numérotés dans l'ordre"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_caption_punctuation",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Caption punctuation is consistent",
+                  "fr": "La ponctuation des légendes est uniforme"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_caption_styles",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Captions use the caption styles",
+                  "fr": "Les légendes utilisent les styles de légende"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_csas_links",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Links to CSAS publications point to their HTML pages",
+                  "fr": "Les liens vers les publications du SCAS renvoient à leurs pages HTML"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_species_italics",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Species names are in italics",
+                  "fr": "Les noms d'espèces sont en italique"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_underline",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Underlining is used only for hyperlinks",
+                  "fr": "Le soulignement n'est utilisé que pour les hyperliens"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_mandatory_sections",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The mandatory sections of the template are present",
+                  "fr": "Les sections obligatoires du modèle sont présentes"
+                },
+                "settings": {}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "csas_final",
+      "audience": "staff",
+      "publication_type": "csas",
+      "sort_order": 30,
+      "body": {
+        "name": {
+          "en": "CSAS: post-translation, metadata, and accessibility",
+          "fr": "SCAS : après la traduction, métadonnées et accessibilité"
+        },
+        "description": {
+          "en": "Run on each language file after translation, with the other-language file beside it. Compares the two, adds the publication numbers, and checks accessibility.",
+          "fr": "À exécuter sur le fichier de chaque langue après la traduction, avec le fichier de l'autre langue. Compare les deux, ajoute les numéros de publication et vérifie l'accessibilité."
+        },
+        "second_document": "optional",
+        "options": {
+          "apply_fixes_default": true
+        },
+        "inputs": [
+          {
+            "key": "report_number",
+            "widget": "text",
+            "stages": [
+              "metadata"
+            ],
+            "label": {
+              "en": "Report number (leave empty if not yet assigned)",
+              "fr": "Numéro du rapport (laisser vide s'il n'est pas encore attribué)"
+            },
+            "help": {
+              "en": "For example 2026/012. It replaces the placeholder in the cover header and in both citations.",
+              "fr": "Par exemple 2026/012. Il remplace l'espace réservé dans l'en-tête de la page couverture et dans les deux citations."
+            }
+          },
+          {
+            "key": "release_date",
+            "widget": "text",
+            "stages": [
+              "metadata"
+            ],
+            "label": {
+              "en": "Month and year of publication",
+              "fr": "Mois et année de publication"
+            },
+            "help": {
+              "en": "For example June 2026. It replaces the placeholder in the cover footer.",
+              "fr": "Par exemple Juin 2026. Il remplace l'espace réservé dans le pied de page de la page couverture."
+            }
+          },
+          {
+            "key": "isbn",
+            "widget": "text",
+            "stages": [
+              "metadata"
+            ],
+            "label": {
+              "en": "ISBN of this language's document",
+              "fr": "ISBN du document dans cette langue"
+            },
+            "help": {
+              "en": "For example 978-0-660-12345-6. It replaces the placeholder on the colophon.",
+              "fr": "Par exemple 978-0-660-12345-6. Il remplace l'espace réservé dans le colophon."
+            }
+          },
+          {
+            "key": "catalogue_number",
+            "widget": "text",
+            "stages": [
+              "metadata"
+            ],
+            "label": {
+              "en": "Catalogue number of this language's document",
+              "fr": "Numéro de catalogue du document dans cette langue"
+            },
+            "help": {
+              "en": "For example Fs70-6/2026-012E-PDF. It replaces the placeholder on the colophon.",
+              "fr": "Par exemple Fs70-6/2026-012F-PDF. Il remplace l'espace réservé dans le colophon."
+            }
+          }
+        ],
+        "stages": [
+          {
+            "key": "post_translation",
+            "name": {
+              "en": "Post-translation formatting",
+              "fr": "Mise en forme après la traduction"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "ft_citation",
+                "type": "cross_document",
+                "mode": "check",
+                "title": {
+                  "en": "This document's citation matches the other-language citation in the other document",
+                  "fr": "La citation de ce document correspond à la citation dans l'autre langue de l'autre document"
+                },
+                "settings": {
+                  "value": "citation",
+                  "other_value": "citation_translated",
+                  "ignore_spaces": true
+                }
+              },
+              {
+                "key": "ft_citation_translated",
+                "type": "cross_document",
+                "mode": "check",
+                "title": {
+                  "en": "The other-language citation here matches the other document's own citation",
+                  "fr": "La citation dans l'autre langue correspond à la citation de l'autre document"
+                },
+                "settings": {
+                  "value": "citation_translated",
+                  "other_value": "citation",
+                  "ignore_spaces": true
+                }
+              },
+              {
+                "key": "ft_citation_title",
+                "type": "values_equal",
+                "mode": "check",
+                "title": {
+                  "en": "The title in the citation matches the title on the cover page",
+                  "fr": "Le titre dans la citation correspond au titre de la page couverture"
+                },
+                "settings": {
+                  "values": [
+                    "title",
+                    "citation_title"
+                  ],
+                  "ignore_case": true,
+                  "ignore_punctuation": true
+                }
+              },
+              {
+                "key": "ft_colophon_unchanged",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "No changes were made to the colophon page during translation",
+                  "fr": "Aucun changement n'a été apporté à la page colophon pendant la traduction"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ft_tables",
+                "type": "cross_document",
+                "mode": "check",
+                "title": {
+                  "en": "Both documents have the same number of tables",
+                  "fr": "Les deux documents ont le même nombre de tableaux"
+                },
+                "settings": {
+                  "count": "tables"
+                }
+              },
+              {
+                "key": "ft_figures",
+                "type": "cross_document",
+                "mode": "check",
+                "title": {
+                  "en": "Both documents have the same number of figures",
+                  "fr": "Les deux documents ont le même nombre de figures"
+                },
+                "settings": {
+                  "count": "figures"
+                }
+              },
+              {
+                "key": "ft_headings",
+                "type": "cross_document",
+                "mode": "check",
+                "title": {
+                  "en": "Both documents have the same number of headings",
+                  "fr": "Les deux documents ont le même nombre de titres"
+                },
+                "settings": {
+                  "count": "headings"
+                }
+              },
+              {
+                "key": "ft_finalize",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Fields are flagged to update when the document is opened",
+                  "fr": "Les champs sont marqués pour mise à jour à l'ouverture du document"
+                },
+                "settings": {
+                  "pass": "finalize"
+                }
+              },
+              {
+                "key": "ft_update_fields",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "\"Update All Fields\" was run on the table of contents of both documents",
+                  "fr": "« Mettre à jour tous les champs » a été exécuté sur la table des matières des deux documents"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ft_keep_figures",
+                "type": "set_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Figures stay on the same page as their captions",
+                  "fr": "Les figures restent sur la même page que leur légende"
+                },
+                "settings": {
+                  "change": "figure.keep_with_caption"
+                }
+              },
+              {
+                "key": "ft_keep_tables",
+                "type": "set_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Tables stay on the same page as their captions",
+                  "fr": "Les tableaux restent sur la même page que leur légende"
+                },
+                "settings": {
+                  "change": "table.keep_with_caption"
+                },
+                "help": {
+                  "en": "This keeps a caption with the start of its table. A long table can still run onto the next page.",
+                  "fr": "La légende reste avec le début de son tableau. Un long tableau peut tout de même se poursuivre sur la page suivante."
+                }
+              },
+              {
+                "key": "ft_floating_text",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Figures have no floating text",
+                  "fr": "Les figures n'ont aucun texte flottant"
+                },
+                "settings": {
+                  "check": "figure.no_text_boxes"
+                }
+              },
+              {
+                "key": "ft_link_language",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "CSAS and Government of Canada links point to pages in the document's language",
+                  "fr": "Les liens du SCAS et du gouvernement du Canada renvoient à des pages dans la langue du document"
+                },
+                "settings": {
+                  "check": "link.language_matches"
+                }
+              },
+              {
+                "key": "ft_reference_order",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The references are in alphabetical order, with the author as \"DFO\" in English and \"MPO\" in French",
+                  "fr": "Les références sont en ordre alphabétique, l'auteur étant « DFO » en anglais et « MPO » en français"
+                },
+                "settings": {}
+              }
+            ]
+          },
+          {
+            "key": "metadata",
+            "name": {
+              "en": "Metadata",
+              "fr": "Métadonnées"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "md_cover_number",
+                "type": "replace_text",
+                "mode": "fix",
+                "title": {
+                  "en": "The report number is added to the cover header",
+                  "fr": "Le numéro du rapport est ajouté à l'en-tête de la page couverture"
+                },
+                "settings": {
+                  "region": "cover_header",
+                  "pattern": "\\d{4}/nnn",
+                  "replace": "{report_number_input}",
+                  "in": "blocks"
+                },
+                "skip_without": "report_number_input"
+              },
+              {
+                "key": "md_release_date",
+                "type": "replace_text",
+                "mode": "fix",
+                "title": {
+                  "en": "The month and year of publication are added to the cover footer",
+                  "fr": "Le mois et l'année de publication sont ajoutés au pied de page de la page couverture"
+                },
+                "settings": {
+                  "region": "cover_footer",
+                  "pattern": "(?:Release date \\(Month Year\\)|Date de publication \\(mois,?\\s*année\\))",
+                  "replace": "{release_date_input}",
+                  "in": "blocks"
+                },
+                "skip_without": "release_date_input"
+              },
+              {
+                "key": "md_copyright",
+                "type": "text_present",
+                "mode": "check",
+                "title": {
+                  "en": "The copyright statement matches the template",
+                  "fr": "La mention de droit d'auteur correspond au modèle"
+                },
+                "settings": {
+                  "region": "colophon",
+                  "list": "csas_statements",
+                  "where": {
+                    "language": "language"
+                  },
+                  "column": "copyright"
+                }
+              },
+              {
+                "key": "md_copyright_year",
+                "type": "value_is",
+                "mode": "check",
+                "title": {
+                  "en": "The copyright year is the current year",
+                  "fr": "L'année du droit d'auteur est l'année en cours"
+                },
+                "settings": {
+                  "value": "copyright_year",
+                  "equals": "{current_year}",
+                  "when_missing": "problem"
+                }
+              },
+              {
+                "key": "md_licence",
+                "type": "text_present",
+                "mode": "check",
+                "title": {
+                  "en": "The Open Government Licence statement matches the template",
+                  "fr": "La mention de la Licence du gouvernement ouvert correspond au modèle"
+                },
+                "settings": {
+                  "region": "colophon",
+                  "list": "csas_statements",
+                  "where": {
+                    "language": "language"
+                  },
+                  "column": "licence"
+                }
+              },
+              {
+                "key": "md_issn",
+                "type": "lookup_match",
+                "mode": "check",
+                "title": {
+                  "en": "The ISSN matches the series and language",
+                  "fr": "L'ISSN correspond à la série et à la langue"
+                },
+                "settings": {
+                  "value": "issn",
+                  "list": "csas_document_types",
+                  "where": {
+                    "key": "document_type",
+                    "language": "language"
+                  },
+                  "column": "issn"
+                }
+              },
+              {
+                "key": "md_isbn",
+                "type": "replace_text",
+                "mode": "fix",
+                "title": {
+                  "en": "The ISBN is inserted on the colophon",
+                  "fr": "L'ISBN est inséré dans le colophon"
+                },
+                "settings": {
+                  "region": "colophon",
+                  "pattern": "978-0-660-xxxxx-x",
+                  "replace": "{isbn_input}",
+                  "in": "blocks"
+                },
+                "skip_without": "isbn_input"
+              },
+              {
+                "key": "md_catalogue",
+                "type": "replace_text",
+                "mode": "fix",
+                "title": {
+                  "en": "The catalogue number is inserted on the colophon",
+                  "fr": "Le numéro de catalogue est inséré dans le colophon"
+                },
+                "settings": {
+                  "region": "colophon",
+                  "pattern": "Fs\\s?70-\\d/\\d{4}-nnn[EF]-PDF",
+                  "replace": "{catalogue_number_input}",
+                  "in": "blocks"
+                },
+                "skip_without": "catalogue_number_input"
+              },
+              {
+                "key": "md_isbn_valid",
+                "type": "value_is",
+                "mode": "check",
+                "title": {
+                  "en": "The ISBN is a valid ISBN",
+                  "fr": "L'ISBN est un ISBN valide"
+                },
+                "settings": {
+                  "value": "isbn",
+                  "format": "isbn"
+                }
+              },
+              {
+                "key": "md_citation_number",
+                "type": "replace_text",
+                "mode": "fix",
+                "title": {
+                  "en": "The report number is added to the citations",
+                  "fr": "Le numéro du rapport est ajouté aux citations"
+                },
+                "settings": {
+                  "region": "colophon",
+                  "pattern": "\\d{4}/nnn",
+                  "replace": "{report_number_input}",
+                  "in": "blocks"
+                },
+                "skip_without": "report_number_input"
+              },
+              {
+                "key": "md_isbn_differs",
+                "type": "cross_document",
+                "mode": "check",
+                "title": {
+                  "en": "The two documents have different ISBNs",
+                  "fr": "Les deux documents ont des ISBN différents"
+                },
+                "settings": {
+                  "value": "isbn",
+                  "expect": "different"
+                }
+              },
+              {
+                "key": "md_number_same",
+                "type": "cross_document",
+                "mode": "check",
+                "title": {
+                  "en": "The two documents have the same report number",
+                  "fr": "Les deux documents ont le même numéro de rapport"
+                },
+                "settings": {
+                  "value": "report_number"
+                }
+              },
+              {
+                "key": "md_page_count",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The page count in the citation matches the length of the document",
+                  "fr": "Le nombre de pages dans la citation correspond à la longueur du document"
+                },
+                "settings": {},
+                "help": {
+                  "en": "Check after post-translation formatting is complete. It may differ between English and French.",
+                  "fr": "À vérifier une fois la mise en forme après la traduction terminée. Il peut différer entre l'anglais et le français."
+                },
+                "applies_when": {
+                  "document_type": "res"
+                }
+              }
+            ]
+          },
+          {
+            "key": "accessibility_word",
+            "name": {
+              "en": "Accessibility in Word",
+              "fr": "Accessibilité dans Word"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "ac_title",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "The document title is set in the document properties",
+                  "fr": "Le titre du document est défini dans les propriétés du document"
+                },
+                "settings": {
+                  "check": "title_set"
+                }
+              },
+              {
+                "key": "ac_author",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "The author is set in the document properties",
+                  "fr": "L'auteur est défini dans les propriétés du document"
+                },
+                "settings": {
+                  "check": "author_set"
+                }
+              },
+              {
+                "key": "ac_keywords",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "Keywords are set in the document properties",
+                  "fr": "Des mots-clés sont définis dans les propriétés du document"
+                },
+                "settings": {
+                  "check": "keywords_set"
+                }
+              },
+              {
+                "key": "ac_alt_text_set",
+                "type": "set_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Figure alt text is set to the figure number",
+                  "fr": "Le texte de remplacement des figures est défini au numéro de la figure"
+                },
+                "settings": {
+                  "change": "figure.alt_text_from_caption"
+                }
+              },
+              {
+                "key": "ac_alt_text",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Figures have alt text that gives only the figure number (for example Figure 1.)",
+                  "fr": "Le texte de remplacement des figures n'indique que le numéro de la figure (par exemple Figure 1.)"
+                },
+                "settings": {
+                  "check": "figure.alt_text_is_number"
+                }
+              },
+              {
+                "key": "ac_recycling",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The recycling logo's alt text is \"Please recycle\" in English and \"S'il vous plaît recycler\" in French",
+                  "fr": "Le texte de remplacement du logo de recyclage est « Please recycle » en anglais et « S'il vous plaît recycler » en français"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ac_no_alt",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The flag signature in the cover header and the Canada wordmark in the cover footer have no alt text",
+                  "fr": "La signature avec drapeau dans l'en-tête et le mot-symbole « Canada » dans le pied de page de la page couverture n'ont pas de texte de remplacement"
+                },
+                "settings": {}
+              }
+            ]
+          },
+          {
+            "key": "accessibility_pdf",
+            "name": {
+              "en": "Accessibility in the PDF",
+              "fr": "Accessibilité dans le PDF"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pdf_initial_view",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Initial View shows the bookmarks panel and the page",
+                  "fr": "La vue initiale affiche le panneau des signets et la page"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_magnification",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Magnification is 100%",
+                  "fr": "L'agrandissement est de 100 %"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_title",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Under Window Options, \"Show\" is set to Document Title",
+                  "fr": "Sous Options de fenêtre, « Afficher » est réglé à Titre du document"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_language",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Reading Options: the language is set to English or French (blank for Inuktitut)",
+                  "fr": "Options de lecture : la langue est réglée à anglais ou à français (vide pour l'inuktitut)"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_bookmarks",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Bookmarks match the table of contents",
+                  "fr": "Les signets correspondent à la table des matières"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_pages",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Pagination in the Pages pane matches the pagination in the document",
+                  "fr": "La pagination dans le volet Pages correspond à la pagination du document"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_reading_order",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: the reading order is correct",
+                  "fr": "Balises : l'ordre de lecture est correct"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_tags_fixed",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: incorrect tags are updated and their properties identify them correctly",
+                  "fr": "Balises : les balises incorrectes sont corrigées et leurs propriétés les identifient correctement"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_empty_paragraphs",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: empty paragraph breaks are deleted",
+                  "fr": "Balises : les sauts de paragraphe vides sont supprimés"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_caption_tags",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: caption tags are nested under their figure",
+                  "fr": "Balises : les balises de légende sont imbriquées sous leur figure"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_toc_tags",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: all table of contents tags are nested",
+                  "fr": "Balises : toutes les balises de la table des matières sont imbriquées"
+                },
+                "settings": {}
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -83,10 +83,10 @@ def render_confirmed(layout, lists, confirmed, key_prefix, disabled):
 # "staff" or "author". Returns what the page keeps in session state. The
 # document itself is never stored, and an author's run keeps what was found
 # in it only when the setting allows.
-def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes, inputs):
+def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes, inputs, second=None):
     checked_bytes, results = run_format(
         docx_bytes, name, workflow.slug, db_path,
-        stage_keys=stage_keys, apply_fixes=apply_fixes, inputs=inputs,
+        stage_keys=stage_keys, apply_fixes=apply_fixes, inputs=inputs, second=second,
     )
     keep_findings = app != "author" or AppSettingRepository(db_path).get("author_runs_keep_findings") == "yes"
     run_id = FormatRunRepository(db_path).record(

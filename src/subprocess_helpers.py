@@ -123,8 +123,9 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
 # {...}} as written by format_cli.
 # bundle, when given, is an export bundle to run the workflow from in place
 # of what is published (unpublished changes being tried out).
+# second, when given, is the same publication in the other language.
 def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_fixes=True, inputs=None,
-               bundle=None):
+               bundle=None, second=None):
     with tempfile.TemporaryDirectory(prefix="format_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / filename
@@ -149,6 +150,11 @@ def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_
             cmd.append("--no-fixes")
         if inputs:
             cmd.extend(["--inputs", json.dumps(inputs)])
+        if second is not None:
+            second_path = tmp / "second" / "other.docx"
+            second_path.parent.mkdir()
+            _write_source(second, second_path)
+            cmd.extend(["--second", str(second_path)])
         if bundle is not None:
             bundle_path = tmp / "bundle.json"
             bundle_path.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")

@@ -1,0 +1,517 @@
+import hashlib
+import re
+from collections import namedtuple
+
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+
+from src.formatting.snapshot import clean, fold, unaccent
+from src.ooxml import iter_header_footer_roots
+
+# Reading and changing the things in a document that are not plain text:
+# tables, figures, hyperlinks, lists, images, and document-wide properties.
+# Rule types (rule_types.py) decide what to report; this module only looks.
+
+_P = qn("w:p")
+_PPR = qn("w:pPr")
+_TBL = qn("w:tbl")
+_TBL_PR = qn("w:tblPr")
+_TBL_GRID = qn("w:tblGrid")
+_GRID_COL = qn("w:gridCol")
+_TBLP_PR = qn("w:tblpPr")
+_TR = qn("w:tr")
+_TR_PR = qn("w:trPr")
+_TBL_HEADER = qn("w:tblHeader")
+_TC = qn("w:tc")
+_TC_PR = qn("w:tcPr")
+_GRID_SPAN = qn("w:gridSpan")
+_SDT = qn("w:sdt")
+_SDT_CONTENT = qn("w:sdtContent")
+_SECT_PR = qn("w:sectPr")
+_PG_SZ = qn("w:pgSz")
+_PG_MAR = qn("w:pgMar")
+_W = qn("w:w")
+_LEFT = qn("w:left")
+_RIGHT = qn("w:right")
+_VAL = qn("w:val")
+_T = qn("w:t")
+_DRAWING = qn("w:drawing")
+_PICT = qn("w:pict")
+_INLINE = qn("wp:inline")
+_ANCHOR = qn("wp:anchor")
+_DOC_PR = qn("wp:docPr")
+_BLIP = qn("a:blip")
+_EMBED = qn("r:embed")
+_RID = qn("r:id")
+_HYPERLINK = qn("w:hyperlink")
+_KEEP_NEXT = qn("w:keepNext")
+_NUM_PR = qn("w:numPr")
+_NUM_ID = qn("w:numId")
+_ILVL = qn("w:ilvl")
+_NUM = qn("w:num")
+_ABSTRACT_NUM = qn("w:abstractNum")
+_ABSTRACT_NUM_ID = qn("w:abstractNumId")
+_LVL = qn("w:lvl")
+_NUM_FMT = qn("w:numFmt")
+_PSTYLE = qn("w:pStyle")
+_BASED_ON = qn("w:basedOn")
+_STYLE_ID = qn("w:styleId")
+_VML = "urn:schemas-microsoft-com:vml"
+_IMAGEDATA = f"{{{_VML}}}imagedata"
+_TEXTPATH = f"{{{_VML}}}textpath"
+_SHAPE = f"{{{_VML}}}shape"
+_TEXT_BOXES = (
+    "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}txbx",
+    f"{{{_VML}}}textbox",
+)
+_GROUPS = (
+    "{http://schemas.microsoft.com/office/word/2010/wordprocessingGroup}wgp",
+    "{http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas}wpc",
+)
+_TRACKED = (qn("w:ins"), qn("w:del"), qn("w:moveFrom"), qn("w:moveTo"))
+_COMMENTS = (qn("w:commentRangeStart"), qn("w:commentReference"))
+
+_CAPTION_STYLE = re.compile(r"caption|legende")
+_CAPTION_TEXT = {
+    "table": re.compile(r"^(?:table|tableau)\s*[a-z]?\.?\d", re.IGNORECASE),
+    "figure": re.compile(r"^figure\s*[a-z]?\.?\d", re.IGNORECASE),
+}
+_FIGURE_NUMBER = re.compile(r"^(figure\s*[\w.-]*\d[\w-]*)", re.IGNORECASE)
+_HEADING_STYLE = re.compile(r"^(?:heading|titre|annexe|appendix)")
+_EXTENT = qn("wp:extent")
+# Pictures smaller than this (in EMU, three quarters of an inch) are logos.
+_SMALLEST_FIGURE = 685800
+_URL_TEXT = re.compile(r"^(?:https?://|www\.)\S+$", re.IGNORECASE)
+_GOVERNMENT_HOST = re.compile(r"https?://[^/]*(?:gc\.ca|canada\.ca)(?:/|$)", re.IGNORECASE)
+_LINK_LANGUAGE = {
+    "en": re.compile(r"/eng?/|[-_]eng?\.|[?&]lang=eng?|/en$", re.IGNORECASE),
+    "fr": re.compile(r"/fra?/|[-_]fra?\.|[?&]lang=fra?|/fr$", re.IGNORECASE),
+}
+
+# blocks are the snapshot's blocks for the table, in order.
+Table = namedtuple("Table", ["number", "element", "blocks"])
+Figure = namedtuple("Figure", ["block"])
+Link = namedtuple("Link", ["text", "target", "block"])
+
+
+def _on(element):
+    return element is not None and element.get(_VAL) not in ("0", "false", "off")
+
+
+def _excerpt(text, width=80):
+    text = " ".join(clean(text).split())
+    return text if len(text) <= width else text[:width - 1].rstrip() + "…"
+
+
+# ---- Finding the elements ----
+
+def _top_level_tables(parent):
+    for child in parent:
+        if child.tag == _TBL:
+            yield child
+        elif child.tag == _SDT:
+            content = child.find(_SDT_CONTENT)
+            if content is not None:
+                yield from _top_level_tables(content)
+
+
+# The body's tables, numbered the way the snapshot numbers them. "blocks",
+# when given, keeps only the tables that have a paragraph among them.
+def tables(snapshot, blocks=None):
+    wanted = None if blocks is None else {block.table for block in blocks if block.table is not None}
+    by_table = {}
+    for block in snapshot.blocks:
+        if block.table is not None:
+            by_table.setdefault(block.table, []).append(block)
+    found = []
+    for number, element in enumerate(_top_level_tables(snapshot.document.element.body), start=1):
+        if wanted is None or number in wanted:
+            found.append(Table(number, element, by_table.get(number, [])))
+    return found
+
+
+def has_image(element):
+    return element.find(f".//{_DRAWING}") is not None or element.find(f".//{_PICT}") is not None
+
+
+def _is_logo(element):
+    extents = list(element.iter(_EXTENT))
+    return bool(extents) and all(
+        int(extent.get("cx") or 0) < _SMALLEST_FIGURE and int(extent.get("cy") or 0) < _SMALLEST_FIGURE
+        for extent in extents
+    )
+
+
+# A figure is a paragraph of the body that holds a picture.
+def figures(snapshot, blocks=None):
+    return [
+        Figure(block) for block in (snapshot.blocks if blocks is None else blocks)
+        if has_image(block.element) and not _is_logo(block.element)
+    ]
+
+
+def hyperlinks(snapshot, blocks=None):
+    relationships = snapshot.document.part.rels
+    links = []
+    for block in snapshot.blocks if blocks is None else blocks:
+        for element in block.element.iter(_HYPERLINK):
+            relationship = relationships.get(element.get(_RID))
+            if relationship is None or not relationship.is_external:
+                continue
+            text = "".join(node.text or "" for node in element.iter(_T))
+            links.append(Link(text, relationship.target_ref, block))
+    return links
+
+
+def _neighbour(snapshot, index, step):
+    position = index + step
+    while 0 <= position < len(snapshot.blocks):
+        if snapshot.blocks[position].text.strip():
+            return snapshot.blocks[position]
+        position += step
+    return None
+
+
+def is_caption(block, kind):
+    if block is None:
+        return False
+    text = clean(block.text)
+    if _CAPTION_TEXT[kind].match(text):
+        return True
+    other = "figure" if kind == "table" else "table"
+    return bool(_CAPTION_STYLE.search(unaccent(fold(block.style or "")))) and not _CAPTION_TEXT[other].match(text)
+
+
+def _table_label(table):
+    for block in table.blocks:
+        if block.text.strip():
+            return _excerpt(block.text)
+    return f"#{table.number}"
+
+
+# ---- Table properties: each returns None when it holds, or a short excerpt
+# of where it doesn't ----
+
+def table_header_row_repeats(snapshot, table):
+    first_row = table.element.find(_TR)
+    if first_row is None or len(table.element.findall(_TR)) < 2:
+        return None
+    properties = first_row.find(_TR_PR)
+    if properties is not None and _on(properties.find(_TBL_HEADER)):
+        return None
+    return _table_label(table)
+
+
+def table_no_blank_cells(snapshot, table):
+    for row in table.element.findall(_TR):
+        cells = row.findall(_TC)
+        texts = ["".join(node.text or "" for node in cell.iter(_T)).strip() for cell in cells]
+        if any(not text and not has_image(cell) for text, cell in zip(texts, cells)):
+            return _excerpt(" | ".join(text or "(blank)" for text in texts))
+    return None
+
+
+def table_wrapping_none(snapshot, table):
+    properties = table.element.find(_TBL_PR)
+    if properties is None or properties.find(_TBLP_PR) is None:
+        return None
+    return _table_label(table)
+
+
+def _caption_blocks(snapshot, table):
+    if not table.blocks:
+        return None, None
+    return _neighbour(snapshot, table.blocks[0].index, -1), _neighbour(snapshot, table.blocks[-1].index, 1)
+
+
+def table_has_caption(snapshot, table):
+    above, below = _caption_blocks(snapshot, table)
+    if is_caption(above, "table") or is_caption(below, "table"):
+        return None
+    return _table_label(table)
+
+
+def table_caption_above(snapshot, table):
+    above, below = _caption_blocks(snapshot, table)
+    # A table with no caption at all is table_has_caption's to report.
+    if not is_caption(above, "table") and is_caption(below, "table"):
+        return _excerpt(below.text)
+    return None
+
+
+def _text_width(body, element):
+    # The section an element is in ends at the next section break after it.
+    section = None
+    seen = False
+    for child in body.iter():
+        if child is element:
+            seen = True
+        if seen and child.tag == _SECT_PR:
+            section = child
+            break
+    if section is None:
+        return None
+    size = section.find(_PG_SZ)
+    margins = section.find(_PG_MAR)
+    if size is None or margins is None:
+        return None
+    return int(size.get(_W)) - int(margins.get(_LEFT) or 0) - int(margins.get(_RIGHT) or 0)
+
+
+def table_fits_text_width(snapshot, table):
+    grid = table.element.find(_TBL_GRID)
+    available = _text_width(snapshot.document.element.body, table.element)
+    if grid is None or available is None:
+        return None
+    width = sum(int(column.get(_W) or 0) for column in grid.findall(_GRID_COL))
+    # A little over is how Word lays out most tables set to the full width.
+    if width <= available * 1.03:
+        return None
+    return _table_label(table)
+
+
+def table_no_footnote_row(snapshot, table):
+    rows = table.element.findall(_TR)
+    grid = table.element.find(_TBL_GRID)
+    columns = len(grid.findall(_GRID_COL)) if grid is not None else 0
+    if len(rows) < 3 or columns < 2:
+        return None
+    cells = rows[-1].findall(_TC)
+    if len(cells) != 1:
+        return None
+    span = cells[0].find(f"{_TC_PR}/{_GRID_SPAN}")
+    if span is None or int(span.get(_VAL)) < columns:
+        return None
+    return _excerpt("".join(node.text or "" for node in cells[0].iter(_T)))
+
+
+# ---- Figure properties ----
+
+def _figure_label(snapshot, figure):
+    below = _neighbour(snapshot, figure.block.index, 1)
+    if figure.block.text.strip():
+        return _excerpt(figure.block.text)
+    if below is not None:
+        return _excerpt(below.text)
+    return f"p. {figure.block.page}"
+
+
+def figure_inline(snapshot, figure):
+    element = figure.block.element
+    if element.find(f".//{_ANCHOR}") is None and element.find(f".//{_PICT}") is None:
+        return None
+    return _figure_label(snapshot, figure)
+
+
+def figure_single_image(snapshot, figure):
+    element = figure.block.element
+    pictures = len(element.findall(f".//{_DRAWING}")) + len(element.findall(f".//{_PICT}"))
+    grouped = any(element.find(f".//{tag}") is not None for tag in _GROUPS)
+    if pictures == 1 and not grouped:
+        return None
+    return _figure_label(snapshot, figure)
+
+
+def figure_no_text_boxes(snapshot, figure):
+    if all(figure.block.element.find(f".//{tag}") is None for tag in _TEXT_BOXES):
+        return None
+    return _figure_label(snapshot, figure)
+
+
+def figure_caption_below(snapshot, figure):
+    below = _neighbour(snapshot, figure.block.index, 1)
+    if is_caption(below, "figure") or is_caption(figure.block, "figure"):
+        return None
+    return _figure_label(snapshot, figure)
+
+
+# "Figure 3." from the caption under a figure, or None when it has none.
+def figure_number_text(snapshot, figure):
+    for block in (figure.block, _neighbour(snapshot, figure.block.index, 1)):
+        match = _FIGURE_NUMBER.match(clean(block.text)) if block is not None else None
+        if match:
+            return match.group(1).rstrip(".") + "."
+    return None
+
+
+def _alt_texts(element):
+    return [(properties.get("descr") or "").strip() for properties in element.iter(_DOC_PR)]
+
+
+def figure_alt_text_is_number(snapshot, figure):
+    expected = figure_number_text(snapshot, figure)
+    alt_texts = _alt_texts(figure.block.element)
+    if expected is None or not alt_texts:
+        return None
+    if all(" ".join(alt_text.split()).casefold() == " ".join(expected.split()).casefold() for alt_text in alt_texts):
+        return None
+    return f"{expected} → {alt_texts[0] or '(none)'}"
+
+
+# ---- Hyperlink properties ----
+
+def link_meaningful_text(snapshot, link):
+    text = link.text.strip()
+    if link.target.startswith("mailto:") or not text:
+        return None
+    if _URL_TEXT.match(text) or text.rstrip("/") == link.target.rstrip("/"):
+        return _excerpt(text)
+    return None
+
+
+# Only links to Government of Canada pages are looked at; a page with no
+# language in its address passes.
+def link_language_matches(snapshot, link, language):
+    other = "fr" if language == "en" else "en"
+    if not _GOVERNMENT_HOST.match(link.target):
+        return None
+    if _LINK_LANGUAGE[other].search(link.target) and not _LINK_LANGUAGE[language].search(link.target):
+        return _excerpt(link.target)
+    return None
+
+
+# ---- Lists ----
+
+def _numbering_root(document):
+    for relationship in document.part.rels.values():
+        if relationship.reltype == RT.NUMBERING:
+            return relationship.target_part.element
+    return None
+
+
+def _style_num_pr(document, style_id):
+    styles = {style.get(_STYLE_ID): style for style in document.styles.element}
+    seen = set()
+    while style_id in styles and style_id not in seen:
+        seen.add(style_id)
+        style = styles[style_id]
+        num_pr = style.find(f"{_PPR}/{_NUM_PR}")
+        if num_pr is not None:
+            return num_pr
+        based_on = style.find(_BASED_ON)
+        style_id = based_on.get(_VAL) if based_on is not None else None
+    return None
+
+
+# (list id, level, "bullet" | "number") for a paragraph that is a list item,
+# else None. Numbered headings are not list items.
+def list_item(document, block):
+    if block.heading_level is not None or _HEADING_STYLE.match(unaccent(fold(block.style or ""))):
+        return None
+    properties = block.element.find(_PPR)
+    num_pr = properties.find(_NUM_PR) if properties is not None else None
+    style = properties.find(_PSTYLE) if properties is not None else None
+    style_num_pr = _style_num_pr(document, style.get(_VAL)) if style is not None else None
+    num_id = None
+    level = None
+    for source in (num_pr, style_num_pr):
+        if source is None:
+            continue
+        if num_id is None and source.find(_NUM_ID) is not None:
+            num_id = source.find(_NUM_ID).get(_VAL)
+        if level is None and source.find(_ILVL) is not None:
+            level = int(source.find(_ILVL).get(_VAL))
+    if num_id in (None, "0"):
+        return None
+    level = level or 0
+    kind = "number"
+    numbering = _numbering_root(document)
+    if numbering is not None:
+        number = next((item for item in numbering.findall(_NUM) if item.get(_NUM_ID) == num_id), None)
+        abstract_id = number.find(_ABSTRACT_NUM_ID).get(_VAL) if number is not None else None
+        abstract = next(
+            (item for item in numbering.findall(_ABSTRACT_NUM) if item.get(_ABSTRACT_NUM_ID) == abstract_id), None,
+        )
+        levels = abstract.findall(_LVL) if abstract is not None else []
+        definition = next((item for item in levels if item.get(_ILVL) == str(level)), None)
+        number_format = definition.find(_NUM_FMT) if definition is not None else None
+        if number_format is not None and number_format.get(_VAL) == "bullet":
+            kind = "bullet"
+    return num_id, level, kind
+
+
+# ---- Images ----
+
+def _parts_by_root(document):
+    parts = {id(document.part.element): document.part}
+    for part in document.part.package.parts:
+        element = getattr(part, "element", None)
+        if element is not None:
+            parts[id(element)] = part
+    return parts
+
+
+# The SHA-256 of each picture in the paragraphs, in the order they appear.
+def image_fingerprints(document, elements):
+    parts = _parts_by_root(document)
+    fingerprints = []
+    for element in elements:
+        part = parts.get(id(element.getroottree().getroot()))
+        if part is None:
+            continue
+        for node in element.iter(_BLIP, _IMAGEDATA):
+            relationship = part.rels.get(node.get(_EMBED) or node.get(_RID))
+            if relationship is not None and not relationship.is_external:
+                fingerprints.append(hashlib.sha256(relationship.target_part.blob).hexdigest())
+    return fingerprints
+
+
+# ---- Document-wide properties ----
+
+def has_comments(document):
+    return any(True for _ in document.element.body.iter(*_COMMENTS))
+
+
+def tracked_change_count(document):
+    return sum(1 for _ in document.element.body.iter(*_TRACKED))
+
+
+def has_watermark(document):
+    for root in iter_header_footer_roots(document):
+        if any(True for _ in root.iter(_TEXTPATH)):
+            return True
+        if any("watermark" in (shape.get("id") or "").casefold() for shape in root.iter(_SHAPE)):
+            return True
+        if any("watermark" in (properties.get("name") or "").casefold() for properties in root.iter(_DOC_PR)):
+            return True
+    return False
+
+
+# ---- Changes ----
+
+def set_header_row_repeats(table):
+    first_row = table.element.find(_TR)
+    properties = first_row.find(_TR_PR)
+    if properties is None:
+        properties = OxmlElement("w:trPr")
+        first_row.insert(0, properties)
+    for existing in properties.findall(_TBL_HEADER):
+        properties.remove(existing)
+    properties.append(OxmlElement("w:tblHeader"))
+
+
+def set_wrapping_none(table):
+    properties = table.element.find(_TBL_PR)
+    properties.remove(properties.find(_TBLP_PR))
+
+
+def set_alt_text(block, text):
+    for properties in block.element.iter(_DOC_PR):
+        properties.set("descr", text)
+
+
+# Returns whether the paragraph was changed.
+def set_keep_with_next(element):
+    properties = element.find(_PPR)
+    if properties is None:
+        properties = OxmlElement("w:pPr")
+        element.insert(0, properties)
+    if _on(properties.find(_KEEP_NEXT)):
+        return False
+    for existing in properties.findall(_KEEP_NEXT):
+        properties.remove(existing)
+    # keepNext sits near the start of the paragraph properties.
+    position = 1 if properties.find(_PSTYLE) is not None else 0
+    properties.insert(position, OxmlElement("w:keepNext"))
+    return True

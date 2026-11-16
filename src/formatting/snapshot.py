@@ -228,6 +228,31 @@ def _pages(blocks, sections):
     return pages
 
 
+def _style_and_alignment(paragraph, styles):
+    properties = paragraph.find(_PPR)
+    style_name, alignment = None, None
+    if properties is not None:
+        style_element = properties.find(_PSTYLE)
+        if style_element is not None:
+            style_name = styles.get(style_element.get(_VAL), (style_element.get(_VAL), None))[0]
+        alignment_element = properties.find(_JC)
+        if alignment_element is not None:
+            alignment = alignment_element.get(_VAL)
+    return style_name, alignment
+
+
+# Blocks for a story other than the body (a header or a footer). They are not
+# among Snapshot.blocks, so their index is -1 and they carry no heading level.
+def story_blocks(document, root, page=None, section=0):
+    styles = _style_lookup(document)
+    blocks = []
+    for paragraph, table, row in _iter_paragraphs(root, itertools.count(1)):
+        text = "".join(token for token in _tokens(paragraph) if token is not _PAGE_BREAK)
+        style_name, alignment = _style_and_alignment(paragraph, styles)
+        blocks.append(Block(-1, text, style_name, None, alignment, page, section, table, row, paragraph))
+    return blocks
+
+
 def build_snapshot(docx_bytes):
     document = Document(io.BytesIO(docx_bytes))
     body = document.element.body

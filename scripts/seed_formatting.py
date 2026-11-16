@@ -5,10 +5,38 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.formatting.definitions import DefinitionError, seed_bundle
+from src.formatting.definitions import DefinitionError, DefinitionRepository, seed_bundle
+from src.formatting.templates import derive
+from src.repositories import TemplateRepository
 
 DB_PATH = ROOT / "data" / "document_tools.db"
 SEED_DIR = ROOT / "data" / "format_seeds"
+TEMPLATE_DIR = ROOT / "data" / "Templates2026"
+# publication type -> template key -> start of the file name; the files end
+# in -eng.docx and -fra.docx. The fisheries templates (FSAR, FSRR) have the
+# same cover header as SAR and SRR, so they are not loaded.
+TEMPLATES = {"csas": {"sar": "SAR-AS2026", "srr": "SRR-RS2026", "res": "RES2026"}}
+LANGUAGE_SUFFIXES = {"en": "eng", "fr": "fra"}
+
+
+# A template is loaded only when that type and language has none yet, so an
+# upload made in Settings is never replaced.
+def seed_templates():
+    definitions = DefinitionRepository(str(DB_PATH))
+    templates = TemplateRepository(str(DB_PATH))
+    for publication_type, stems in TEMPLATES.items():
+        layout = definitions.live("publication_type", publication_type)
+        if layout is None:
+            continue
+        existing = {(template.template_key, template.language) for template in templates.list(publication_type)}
+        for template_key, stem in stems.items():
+            for language, suffix in LANGUAGE_SUFFIXES.items():
+                path = TEMPLATE_DIR / f"{stem}-{suffix}.docx"
+                if (template_key, language) in existing or not path.exists():
+                    continue
+                docx_bytes = path.read_bytes()
+                templates.add(publication_type, template_key, language, path.name, docx_bytes, derive(docx_bytes, layout.body), "seed")
+                print(f"{path.name}: loaded as the {template_key} template ({language})")
 
 
 # Safe to run again: an item whose shipped original hasn't changed is left
@@ -22,6 +50,7 @@ def main():
             print(f"{seed_path.name}: nothing new")
         for kind, slug, version in added:
             print(f"{seed_path.name}: seeded {kind} {slug} v{version}")
+    seed_templates()
 
 
 if __name__ == "__main__":

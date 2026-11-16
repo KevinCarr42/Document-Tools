@@ -12,6 +12,8 @@ from src.doc_finalizer import finalize_document_bytes
 from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes
+from src.formatting import elements
+from src.formatting.elements import list_item
 from src.formatting.methods import heading_key, is_heading_like
 from src.formatting.snapshot import clean
 
@@ -40,7 +42,12 @@ Finding = namedtuple("Finding", ["message", "params", "excerpt"])
 RuleResult = namedtuple("RuleResult", ["status", "findings"])
 
 # labels — region key -> {"en", "fr"} label, for messages.
-Context = namedtuple("Context", ["snapshot", "regions", "facts", "lists", "labels", "docx_bytes"])
+# second is the Context of the same publication in the other language, or
+# None; templates is {template key: {language: what was read from it}}.
+Context = namedtuple(
+    "Context", ["snapshot", "regions", "facts", "lists", "labels", "docx_bytes", "second", "templates"],
+    defaults=(None, None),
+)
 
 MAX_FINDINGS = 10
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -550,7 +557,10 @@ def fix_replace_text(context, settings):
         blocks.append(region.heading)
     if where in ("blocks", "both"):
         blocks.extend(region.blocks)
-    replacement = str(settings.get("replace") or "")
+    # The replacement may hold values ("{report_number_input}").
+    replacement, missing = _fill(str(settings.get("replace") or ""), context)
+    if missing:
+        return _facts_missing(missing), None
     count = sum(_replace_in_paragraph(block.element, pattern, replacement) for block in blocks)
     if count == 0:
         return _passed(), None
@@ -726,6 +736,301 @@ def run_include(context, settings):
     return RuleResult("skipped", [Finding("formatting.include_missing", {"workflow": settings.get("workflow")}, None)])
 
 
+# ---- Structure of headings and lists ----
+
+def _blocks_in(context, settings):
+    key = settings.get("region")
+    if not key:
+        return context.snapshot.blocks, None
+    region = _region(context, key)
+    if region is None:
+        return None, _region_missing(context, key)
+    return region.blocks, None
+
+
+def _levels(text):
+    return {int(level) for level in re.findall(r"\d", str(text or ""))}
+
+
+def check_heading_structure(context, settings):
+    blocks, problem = _blocks_in(context, settings)
+    if problem is not None:
+        return problem
+    leave_out = _text_pattern({"pattern": settings.get("except"), "ignore_case": True})
+    headings = [
+        block for block in blocks
+        if block.heading_level is not None and (leave_out is None or not leave_out.search(clean(block.text)))
+    ]
+    uppercase_levels = _levels(settings.get("uppercase_levels"))
+    findings = []
+    empty = [block for block in headings if not block.text.strip()]
+    if settings.get("no_empty", True) and empty:
+        findings.append(Finding("formatting.heading_empty", {"count": len(empty)}, None))
+    previous = None
+    for block in headings:
+        text = _tidy(block.text)
+        if not text:
+            continue
+        if settings.get("no_skipped_levels", True) and previous is not None and block.heading_level > previous + 1:
+            findings.append(Finding(
+                "formatting.heading_skips_level", {"from": previous, "to": block.heading_level}, _excerpt(text),
+            ))
+        previous = block.heading_level
+        if settings.get("no_closing_punctuation") and text.endswith((".", ":", ";", ",")):
+            findings.append(Finding("formatting.heading_punctuation", {}, _excerpt(text)))
+        if block.heading_level in uppercase_levels and text != text.upper():
+            findings.append(Finding("formatting.heading_not_uppercase", {"level": block.heading_level}, _excerpt(text)))
+    if findings:
+        return _failed(findings)
+    return _passed()
+
+
+def check_list_structure(context, settings):
+    blocks, problem = _blocks_in(context, settings)
+    if problem is not None:
+        return problem
+    findings = []
+    # One list is a run of list items with no ordinary paragraph between them.
+    previous_level = None
+    kinds = {}
+    for block in blocks:
+        if not block.text.strip():
+            continue
+        item = list_item(context.snapshot.document, block)
+        if item is None:
+            previous_level = None
+            kinds = {}
+            continue
+        _, level, kind = item
+        if settings.get("no_skipped_levels", True) and level > (-1 if previous_level is None else previous_level) + 1:
+            findings.append(Finding("formatting.list_skips_level", {}, _excerpt(block.text)))
+        if settings.get("no_mixed", True) and kinds.setdefault(level, kind) != kind:
+            findings.append(Finding("formatting.list_mixed", {}, _excerpt(block.text)))
+        previous_level = level
+    if findings:
+        return _failed(findings)
+    return _passed()
+
+
+# ---- Tables, figures, and links ----
+
+# check -> (kind of element, function(snapshot, element) -> None or excerpt,
+# message when it doesn't hold).
+ELEMENT_CHECKS = {
+    "table.header_row_repeats": ("table", elements.table_header_row_repeats, "formatting.el_table_header_row"),
+    "table.no_blank_cells": ("table", elements.table_no_blank_cells, "formatting.el_table_blank_cells"),
+    "table.wrapping_none": ("table", elements.table_wrapping_none, "formatting.el_table_wrapping"),
+    "table.has_caption": ("table", elements.table_has_caption, "formatting.el_table_no_caption"),
+    "table.caption_above": ("table", elements.table_caption_above, "formatting.el_table_caption_below"),
+    "table.fits_text_width": ("table", elements.table_fits_text_width, "formatting.el_table_too_wide"),
+    "table.no_footnote_row": ("table", elements.table_no_footnote_row, "formatting.el_table_footnote_row"),
+    "figure.inline": ("figure", elements.figure_inline, "formatting.el_figure_floating"),
+    "figure.single_image": ("figure", elements.figure_single_image, "formatting.el_figure_several_images"),
+    "figure.no_text_boxes": ("figure", elements.figure_no_text_boxes, "formatting.el_figure_text_box"),
+    "figure.caption_below": ("figure", elements.figure_caption_below, "formatting.el_figure_no_caption"),
+    "figure.alt_text_is_number": ("figure", elements.figure_alt_text_is_number, "formatting.el_figure_alt_text"),
+    "link.meaningful_text": ("link", elements.link_meaningful_text, "formatting.el_link_url_text"),
+    "link.language_matches": ("link", elements.link_language_matches, "formatting.el_link_language"),
+}
+
+_ELEMENT_FINDERS = {"table": elements.tables, "figure": elements.figures, "link": elements.hyperlinks}
+
+
+def _elements_of(context, settings, kind):
+    blocks = None
+    if settings.get("region"):
+        blocks, problem = _blocks_in(context, settings)
+        if problem is not None:
+            return None, problem
+    return _ELEMENT_FINDERS[kind](context.snapshot, blocks), None
+
+
+def check_element_property(context, settings):
+    check = settings.get("check")
+    if check not in ELEMENT_CHECKS:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "check"}, None)])
+    kind, holds, message = ELEMENT_CHECKS[check]
+    found, problem = _elements_of(context, settings, kind)
+    if problem is not None:
+        return problem
+    findings = []
+    for element in found:
+        if check == "link.language_matches":
+            excerpt = holds(context.snapshot, element, _language(context))
+        else:
+            excerpt = holds(context.snapshot, element)
+        if excerpt is not None:
+            findings.append(Finding(message, {}, excerpt))
+    if findings:
+        return _failed(findings)
+    return _passed()
+
+
+def _set_header_rows(context, found):
+    changed = [table for table in found if elements.table_header_row_repeats(context.snapshot, table) is not None]
+    for table in changed:
+        elements.set_header_row_repeats(table)
+    return len(changed)
+
+
+def _set_wrapping(context, found):
+    changed = [table for table in found if elements.table_wrapping_none(context.snapshot, table) is not None]
+    for table in changed:
+        elements.set_wrapping_none(table)
+    return len(changed)
+
+
+def _set_alt_text(context, found):
+    changed = [figure for figure in found if elements.figure_alt_text_is_number(context.snapshot, figure) is not None]
+    for figure in changed:
+        elements.set_alt_text(figure.block, elements.figure_number_text(context.snapshot, figure))
+    return len(changed)
+
+
+def _keep_figure_with_caption(context, found):
+    blocks = context.snapshot.blocks
+    count = 0
+    for figure in found:
+        following = next((block for block in blocks[figure.block.index + 1:] if block.text.strip()), None)
+        if elements.is_caption(following, "figure"):
+            # Every paragraph from the figure to its caption stays together.
+            for block in blocks[figure.block.index:following.index]:
+                count += int(elements.set_keep_with_next(block.element))
+    return count
+
+
+def _keep_table_with_caption(context, found):
+    blocks = context.snapshot.blocks
+    count = 0
+    for table in found:
+        if not table.blocks:
+            continue
+        first = table.blocks[0].index
+        above = next((block for block in reversed(blocks[:first]) if block.text.strip()), None)
+        if elements.is_caption(above, "table"):
+            for block in blocks[above.index:first]:
+                count += int(elements.set_keep_with_next(block.element))
+    return count
+
+
+# change -> (kind of element, function(context, elements) -> number changed,
+# message when something changed).
+ELEMENT_CHANGES = {
+    "table.header_row_repeats": ("table", _set_header_rows, "formatting.set_table_header_row"),
+    "table.wrapping_none": ("table", _set_wrapping, "formatting.set_table_wrapping"),
+    "table.keep_with_caption": ("table", _keep_table_with_caption, "formatting.set_table_keep"),
+    "figure.alt_text_from_caption": ("figure", _set_alt_text, "formatting.set_figure_alt_text"),
+    "figure.keep_with_caption": ("figure", _keep_figure_with_caption, "formatting.set_figure_keep"),
+}
+
+
+def fix_set_property(context, settings):
+    change = settings.get("change")
+    if change not in ELEMENT_CHANGES:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "change"}, None)]), None
+    kind, apply, message = ELEMENT_CHANGES[change]
+    found, problem = _elements_of(context, settings, kind)
+    if problem is not None:
+        return problem, None
+    count = apply(context, found)
+    if count == 0:
+        return _passed(), None
+    return RuleResult("fixed", [Finding(message, {"count": count}, None)]), None
+
+
+# ---- Images and document-wide properties ----
+
+def check_image_matches(context, settings):
+    key = settings.get("region")
+    region = _region(context, key)
+    if region is None:
+        return _region_missing(context, key)
+    template_key = _fact_value(context, settings.get("template"))
+    if template_key is None:
+        return _facts_missing([settings.get("template")])
+    derived = (context.templates.get(template_key) or {}).get(_language(context))
+    label = _region_label(context, key)
+    if derived is None or key not in (derived.get("region_images") or {}):
+        return _unsure("formatting.no_template", region=label)
+    expected = derived["region_images"][key]
+    found = elements.image_fingerprints(context.snapshot.document, [block.element for block in region.blocks])
+    if not settings.get("order_matters", True):
+        expected, found = sorted(expected), sorted(found)
+    if expected == found:
+        return _passed()
+    message = "formatting.images_order" if sorted(expected) == sorted(found) else "formatting.images_differ"
+    return _failed([Finding(message, {"region": label, "expected": len(expected), "found": len(found)}, None)])
+
+
+def _core_property_set(name):
+    def holds(document):
+        return bool((getattr(document.core_properties, name) or "").strip())
+    return holds
+
+
+def _title_set(document):
+    title = (document.core_properties.title or "").strip()
+    # A title left over from the template is not the document's title.
+    return bool(title) and "template" not in title.casefold() and "modèle" not in title.casefold()
+
+
+# check -> (function(document) -> whether it holds, message when it doesn't).
+DOCUMENT_CHECKS = {
+    "no_comments": (lambda document: not elements.has_comments(document), "formatting.doc_comments"),
+    "no_tracked_changes": (lambda document: elements.tracked_change_count(document) == 0, "formatting.doc_tracked_changes"),
+    "no_watermark": (lambda document: not elements.has_watermark(document), "formatting.doc_watermark"),
+    "title_set": (_title_set, "formatting.doc_no_title"),
+    "author_set": (_core_property_set("author"), "formatting.doc_no_author"),
+    "keywords_set": (_core_property_set("keywords"), "formatting.doc_no_keywords"),
+}
+
+
+def check_document_property(context, settings):
+    check = settings.get("check")
+    if check not in DOCUMENT_CHECKS:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "check"}, None)])
+    holds, message = DOCUMENT_CHECKS[check]
+    if holds(context.snapshot.document):
+        return _passed()
+    return _failed([Finding(message, {}, None)])
+
+
+# ---- Two documents ----
+
+_COUNTS = {
+    "tables": lambda snapshot: len(elements.tables(snapshot)),
+    "figures": lambda snapshot: len(elements.figures(snapshot)),
+    "headings": lambda snapshot: sum(1 for block in snapshot.blocks if block.heading_level is not None and block.text.strip()),
+}
+
+
+# Compares this document with the same publication in the other language: a
+# value of this one with a value of the other ("other_value", the same value
+# when not given), or how many tables, figures, or headings each has.
+def check_cross_document(context, settings):
+    other = context.second
+    expect_same = settings.get("expect", "same") != "different"
+    if settings.get("count") in _COUNTS:
+        what = {"en": settings["count"], "fr": settings["count"]}
+        this_value = str(_COUNTS[settings["count"]](context.snapshot))
+        other_value = str(_COUNTS[settings["count"]](other.snapshot))
+    else:
+        key = settings.get("value")
+        other_key = settings.get("other_value") or key
+        this_value = _fact_value(context, key)
+        other_value = _fact_value(other, other_key)
+        if this_value is None:
+            return _facts_missing([key])
+        if other_value is None:
+            return _unsure("formatting.fact_not_found_other", fact=_fact_label(other_key))
+        what = {"en": _fact_label(key), "fr": _fact_label(key)}
+    same = _normalise(this_value, settings) == _normalise(other_value, settings)
+    if same == expect_same:
+        return _passed()
+    message = "formatting.cross_differs" if expect_same else "formatting.cross_same"
+    return _failed([Finding(message, {"what": what, "this": _excerpt(this_value, 120), "other": _excerpt(other_value, 120)}, None)])
+
+
 def save_document(context):
     buffer = io.BytesIO()
     context.snapshot.document.save(buffer)
@@ -889,6 +1194,64 @@ RULE_TYPES = {
         ],
         set(), fix_insert_value,
     ),
+    "heading_structure": RuleType(
+        "heading_structure", ("check",),
+        [
+            Setting("region", "region", False, None),
+            Setting("no_skipped_levels", "yes_no", False, True),
+            Setting("no_empty", "yes_no", False, True),
+            Setting("no_closing_punctuation", "yes_no", False, False),
+            Setting("uppercase_levels", "text", False, None),
+            Setting("except", "text", False, None),
+        ],
+        set(), check_heading_structure,
+    ),
+    "list_structure": RuleType(
+        "list_structure", ("check",),
+        [
+            Setting("region", "region", False, None),
+            Setting("no_skipped_levels", "yes_no", False, True),
+            Setting("no_mixed", "yes_no", False, True),
+        ],
+        set(), check_list_structure,
+    ),
+    "element_property": RuleType(
+        "element_property", ("check",),
+        [Setting("check", "choice", True, None), Setting("region", "region", False, None)],
+        set(), check_element_property,
+    ),
+    "set_property": RuleType(
+        "set_property", ("fix",),
+        [Setting("change", "choice", True, None), Setting("region", "region", False, None)],
+        set(), fix_set_property,
+    ),
+    "image_matches": RuleType(
+        "image_matches", ("check",),
+        [
+            Setting("region", "region", True, None),
+            Setting("template", "fact", True, None),
+            Setting("order_matters", "yes_no", False, True),
+        ],
+        {"template"}, check_image_matches,
+    ),
+    "document_property": RuleType(
+        "document_property", ("check",),
+        [Setting("check", "choice", True, None)],
+        set(), check_document_property,
+    ),
+    "cross_document": RuleType(
+        "cross_document", ("check",),
+        [
+            Setting("value", "fact", False, None),
+            Setting("other_value", "fact", False, None),
+            Setting("count", "choice", False, None),
+            Setting("expect", "choice", False, "same"),
+            Setting("ignore_case", "yes_no", False, False),
+            Setting("ignore_punctuation", "yes_no", False, False),
+            Setting("ignore_spaces", "yes_no", False, False),
+        ],
+        {"second_document"}, check_cross_document,
+    ),
     "show_facts": RuleType(
         "show_facts", ("manual",),
         [Setting("items", "labelled_texts", True, None)],
@@ -915,6 +1278,11 @@ SETTING_CHOICES = {
     ("run_pass", "language"): ("en", "fr"),
     ("insert_value", "placement"): ("append", "line_after"),
     ("insert_value", "format"): tuple(_FORMATS),
+    ("element_property", "check"): tuple(ELEMENT_CHECKS),
+    ("set_property", "change"): tuple(ELEMENT_CHANGES),
+    ("document_property", "check"): tuple(DOCUMENT_CHECKS),
+    ("cross_document", "count"): tuple(_COUNTS),
+    ("cross_document", "expect"): ("same", "different"),
 }
 
 

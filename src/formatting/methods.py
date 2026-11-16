@@ -3,7 +3,7 @@ from collections import namedtuple
 from datetime import date
 
 from src.doc_finalizer import detect_language
-from src.formatting.snapshot import clean, fold, unaccent
+from src.formatting.snapshot import clean, fold, story_blocks, unaccent
 
 # heading — for a region found by its heading, the heading's Block (the
 #           region's blocks are what follows it); otherwise None.
@@ -131,13 +131,52 @@ def region_paragraphs_with_style(snapshot, definition, regions):
     return [block for block in snapshot.blocks if block.style and fold(block.style) in styles], None
 
 
+# Everything before the named region (the text of a report before its
+# references).
+def region_before(snapshot, definition, regions):
+    other = regions.get(definition.get("region"))
+    if other is None or not other.found:
+        return [], None
+    first = other.heading if other.heading is not None else other.blocks[0]
+    return _trim([block for block in snapshot.blocks if block.index < first.index]), None
+
+
+# A header or footer of the first or the last section: the one printed on the
+# section's first page ("page": "first") or on its other pages ("running").
+def _story_region(snapshot, definition, kind):
+    sections = snapshot.document.sections
+    position = len(sections) - 1 if definition.get("section") == "last" else 0
+    section = sections[position]
+    first_page = definition.get("page", "first") == "first"
+    if first_page and section.different_first_page_header_footer:
+        story = section.first_page_header if kind == "header" else section.first_page_footer
+    else:
+        story = section.header if kind == "header" else section.footer
+    # Asking the first section for a story it doesn't have would create one.
+    if story.is_linked_to_previous and position == 0:
+        return [], None
+    # Not trimmed: a logo sits in a paragraph with no text.
+    return story_blocks(snapshot.document, story._element, 1 if first_page and position == 0 else None, position), None
+
+
+def region_header(snapshot, definition, regions):
+    return _story_region(snapshot, definition, "header")
+
+
+def region_footer(snapshot, definition, regions):
+    return _story_region(snapshot, definition, "footer")
+
+
 REGION_METHODS = {
+    "header": region_header,
+    "footer": region_footer,
     "whole_document": region_whole_document,
     "first_page": region_first_page,
     "page_containing": region_page_containing,
     "page_after": region_page_after,
     "between_headings": region_between_headings,
     "after": region_after,
+    "before": region_before,
     "paragraphs_with_style": region_paragraphs_with_style,
 }
 
@@ -246,11 +285,16 @@ def fact_list_scan(context, definition, blocks):
         return None, None
     columns = _as_list(definition.get("columns") or definition.get("column"))
     text = fold(" ".join(block.text for block in blocks))
+    # "followed_by" is a pattern that must come straight after the text: the
+    # series name before a report number, and not inside the Secretariat's name.
+    followed_by = compile_pattern(definition.get("followed_by"))
     best = None
     for row in reference_list.get("rows") or []:
         for column in columns:
             candidate = fold(str(row.get(column) or ""))
             position = text.find(candidate) if candidate else -1
+            while position >= 0 and followed_by is not None and not followed_by.match(text, position + len(candidate)):
+                position = text.find(candidate, position + 1)
             if position >= 0 and (best is None or (position, -len(candidate)) < best[0]):
                 best = ((position, -len(candidate)), row)
     if best is None:

@@ -301,8 +301,22 @@ def _render_workflow(page_state, running, workflow):
         key="format_uploader",
         disabled=running,
     )
+    second = None
+    second_wanted = definition.get("second_document", "none")
+    if second_wanted != "none":
+        second = st.file_uploader(
+            t("format.second_file"),
+            type=["docx"],
+            help=t("format.second_file_help"),
+            key="format_second_uploader",
+            disabled=running,
+        )
+    second_id = second.file_id if second is not None else None
     result = st.session_state.format_result
-    if result is not None and (uploaded is None or result["file_id"] != uploaded.file_id or result["slug"] != workflow.slug):
+    if result is not None and (
+            uploaded is None or result["file_id"] != uploaded.file_id or result["slug"] != workflow.slug
+            or result.get("second_id") != second_id
+    ):
         st.session_state.format_result = None
         result = None
     if uploaded is None:
@@ -315,7 +329,7 @@ def _render_workflow(page_state, running, workflow):
     if st.button(
             t("format.check_button") if result is None else t("format.check_again"),
             type="primary",
-            disabled=running or not stage_keys,
+            disabled=running or not stage_keys or (second_wanted == "required" and second is None),
     ):
         inputs = dict(result["selections"]) if result is not None else {}
         inputs.update(typed)
@@ -333,11 +347,13 @@ def _render_workflow(page_state, running, workflow):
                 checked = run_check(
                     DB_PATH, "staff", workflow, document_bytes, uploaded.name,
                     stage_keys, apply_fixes, inputs,
+                    second=second.getvalue() if second is not None else None,
                 )
             except Exception as e:
                 page_state.report("error", t("format.failed", error=str(e)))
         if checked is not None:
             checked["file_id"] = uploaded.file_id
+            checked["second_id"] = second_id
             checked["reduced"] = reduce_images
             st.session_state.format_result = checked
         page_state.finish_job()

@@ -1283,6 +1283,65 @@ new screens is in `src/formatting/creating.py` and
 
 ---
 
+### K.8 As built in step 9 (CSAS)
+
+Seeded by `data/format_seeds/csas.json`: the `csas` publication type, two
+lists, and three staff workflows. `scripts/seed_formatting.py` also loads the
+SAR, SRR, and RES templates from `data/Templates2026/` when that folder is
+present and the type and language has no template yet.
+
+- **Layout.** New region methods `header` and `footer` (the first page's or
+  the running one, of the first or last section) and `before` (everything
+  ahead of another region). The document type and language are read from the
+  series name in the cover header; `list_scan` gained `followed_by` so that
+  "Avis scientifique" inside "Secrétariat canadien des avis scientifiques" is
+  not taken for the series. Both are shown to the user for confirmation.
+- **Lists.** `csas_document_types` (series name, ISSN, citation abbreviation,
+  and catalogue prefix per type and language) and `csas_statements`
+  (copyright and licence wording per language).
+- **Rule types** (`src/formatting/rule_types.py`, with the reading and
+  changing of Word's XML in `src/formatting/elements.py`):
+  `heading_structure`, `list_structure`, `element_property` (fourteen checks
+  on tables, figures, and links), `set_property` (five changes),
+  `image_matches`, `document_property` (six checks), and `cross_document`.
+  All are offered under "What should this item do?".
+- **Second document.** A workflow whose `second_document` is `optional` or
+  `required` shows a second upload on the Format page. It is read with the
+  same layout and never changed. Rules that need it are reported as skipped,
+  with the reason, when it is absent.
+- **Templates in rules.** `image_matches` compares the pictures of a region,
+  in order, with those of the template in use for the document's type and
+  language. With no template it reports "check this" and never passes.
+- **Workflows.** `csas_regional_copyedit` (32 items), `csas_pre_translation`
+  (includes the regional checklist; 35 items of its own, with "Additional
+  checks" switched off by default), and `csas_final` (post-translation,
+  metadata, accessibility in Word, accessibility in the PDF; 45 items). The
+  metadata stage asks for the report number, release date, ISBN, and
+  catalogue number and writes each over its placeholder; an empty box leaves
+  that item out. Items the app cannot judge are tick boxes.
+
+Known gaps:
+
+- The workflow editor has no control for `second_document`; it can only be
+  set in a seed or an imported file.
+- The fisheries templates (FSAR, FSRR) carry the same cover header as SAR and
+  SRR, so they are treated as SAR and SRR and their templates are not loaded.
+- "Header rows repeat" sets the first row only. "Keep with caption" keeps a
+  caption with the start of its table; a long table still breaks.
+- Word's "List Bullet 2" style indents without changing the list level, so a
+  list nested by style alone is not seen as nested.
+- A picture under three quarters of an inch is treated as a logo, not a
+  figure.
+- Link language is judged from the address (`-eng`, `/fr/`, and so on) of
+  Government of Canada pages only; links are not opened.
+- RES items on roman numbering, the foreword, authors, and addresses are
+  tick boxes. Nothing compares text with `templates.derived["regions"]` yet.
+- The second upload and the template screens are not covered by screen
+  tests (AppTest cannot upload files); the engine paths are.
+- `data/Templates2026/` is matched by the `temp*` line in `.gitignore`, so
+  the templates are not in the repository and the tests that need them are
+  skipped where the folder is missing.
+
 ## L. Seeding and the shipped originals
 
 - Definitions ship as JSON files in the repository, in the export format:
