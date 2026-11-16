@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from src.formatting.definitions import load_workflow
+from src.formatting.definitions import expand_includes, load_workflow
 from src.formatting.report import confirmed_facts, render_text, to_records
 from src.formatting.runner import run_workflow
 from src.proofreader import DEFAULT_DB_PATH
@@ -19,7 +19,8 @@ def _from_bundle(bundle_path, slug):
         raise ValueError(f"'{slug}' is not in {bundle_path}")
     layouts = {item["slug"]: item["body"] for item in bundle.get("publication_types", [])}
     lists = {item["slug"]: item["body"] for item in bundle.get("reference_lists", [])}
-    return workflow["body"], layouts.get(workflow.get("publication_type"), {}), lists
+    bodies = {item["slug"]: item["body"] for item in bundle.get("workflows", [])}
+    return expand_includes(workflow["body"], bodies.get), layouts.get(workflow.get("publication_type"), {}), lists
 
 
 def main():

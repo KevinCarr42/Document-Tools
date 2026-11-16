@@ -77,7 +77,17 @@
           {"key": "abstract_heading", "method": "heading_text", "region": "abstract"},
           {"key": "resume_heading", "method": "heading_text", "region": "resume"},
           {"key": "citation_abstract", "method": "pattern", "region": "abstract", "pattern": ".+"},
-          {"key": "citation_resume", "method": "pattern", "region": "resume", "pattern": ".+"}
+          {"key": "citation_resume", "method": "pattern", "region": "resume", "pattern": ".+"},
+
+          {"key": "series_name", "method": "lookup", "list": "secondary_series",
+           "where": {"key": "series", "language": "language"}, "column": "series_name"},
+          {"key": "doi_required", "method": "lookup", "list": "secondary_series",
+           "where": {"key": "series", "language": "language"}, "column": "doi_required"},
+          {"key": "first_author", "method": "table_row", "region": "cover_page", "row": 2,
+           "extract": "^\\s*(.+?)\\s*(?:[,;&*\\d]| and | et |$)"},
+          {"key": "first_author_surname", "method": "table_row", "region": "cover_page", "row": 2,
+           "extract": "^[^,;&*\\d]*?(\\S+?)\\s*(?:[,;&*\\d]| and | et |$)"},
+          {"key": "doi_input", "method": "user_input", "input": "doi"}
         ]
       }
     }
@@ -501,6 +511,144 @@
               {"key": "content_starts_at_one", "type": "page_numbering", "mode": "check", "skip_when_missing": "report_content",
                "title": {"en": "The first page of the content has a visible page number starting at \"1\"", "fr": "La première page du contenu porte un numéro de page visible commençant à « 1 »"},
                "settings": {"region": "report_content", "shown": true, "label": "1", "format": "arabic"}}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "secondary_processing",
+      "audience": "staff",
+      "publication_type": "secondary",
+      "sort_order": 20,
+      "body": {
+        "name": {"en": "Secondary publications: processing",
+                 "fr": "Publications secondaires : traitement"},
+        "description": {"en": "Reviews a submitted secondary publication against the author checklist, then helps with the DOI and the submission to the DFO Library.",
+                        "fr": "Vérifie une publication secondaire soumise par rapport à la liste de vérification des auteurs, puis aide pour le DOI et la soumission à la Bibliothèque du MPO."},
+        "second_document": "none",
+        "inputs": [
+          {"key": "doi", "widget": "text", "stages": ["doi"],
+           "label": {"en": "DOI (leave empty if none has been created yet)", "fr": "DOI (laisser vide si aucun n'a encore été créé)"},
+           "help": {"en": "Paste the whole DOI from DataCite Fabrica, including https://doi.org/. It is added to the colophon page and to the three citations.", "fr": "Collez le DOI complet de DataCite Fabrica, y compris https://doi.org/. Il est ajouté à la page colophon et aux trois citations."}}
+        ],
+        "options": {"apply_fixes_default": true, "return_threshold": 3},
+        "stages": [
+          {
+            "key": "receiving",
+            "name": {"en": "Receiving the submission", "fr": "Réception de la soumission"},
+            "on_by_default": true,
+            "rules": [
+              {"key": "receiving_publication_numbers", "type": "order", "mode": "check", "severity": "check_this",
+               "title": {"en": "The Word version includes its publication numbers (catalogue number, ISBN, and ISSN)", "fr": "La version Word comprend ses numéros de publication (numéro de catalogue, ISBN et ISSN)"},
+               "help": {"en": "If the publication was submitted without its publication numbers, ask the author to resubmit using the email template \"Incomplete Submission Package\".", "fr": "Si la publication a été soumise sans ses numéros de publication, demandez à l'auteur de la soumettre de nouveau à l'aide du modèle de courriel « Incomplete Submission Package »."},
+               "settings": {"facts": ["catalogue_number", "isbn", "issn"], "skip_missing": false}},
+              {"key": "receiving_package_complete", "type": "manual", "mode": "manual",
+               "title": {"en": "The submission package includes the signed Manuscript Record Form and the signed Formatting Checklist", "fr": "La trousse de soumission comprend le formulaire d'enregistrement de manuscrit signé et la liste de vérification de la mise en forme signée"},
+               "help": {"en": "For a submission through the Open Science Portal, both are stored in the portal. If anything is missing, ask the author to resubmit using the email template \"Incomplete Submission Package\", and only proceed once everything is received.", "fr": "Pour une soumission par le Portail de la science ouverte, les deux sont conservés dans le portail. S'il manque quoi que ce soit, demandez à l'auteur de soumettre de nouveau à l'aide du modèle de courriel « Incomplete Submission Package », et ne poursuivez qu'une fois tout reçu."},
+               "settings": {}},
+              {"key": "receiving_outlook", "type": "manual", "mode": "manual",
+               "title": {"en": "In Outlook, the submission email has a red flag and the \"MAIL IN PROGRESS\" tag", "fr": "Dans Outlook, le courriel de soumission porte un indicateur rouge et l'étiquette « MAIL IN PROGRESS »"},
+               "settings": {}},
+              {"key": "receiving_tasking", "type": "show_facts", "mode": "manual",
+               "title": {"en": "A tasking has been created in the Secondary Publications Queue in SharePoint", "fr": "Une tâche a été créée dans la file « Secondary Publications Queue » de SharePoint"},
+               "help": {"en": "Use Microsoft Edge. Set the Status to \"1. Initial Review\" and the Progress to \"In Prog\", and note in the Comments whether the publication came through the generic inbox or the Open Science Portal. The values below are read from the document, ready to copy.", "fr": "Utilisez Microsoft Edge. Réglez l'état à « 1. Initial Review » et la progression à « In Prog », et indiquez dans les commentaires si la publication est arrivée par la boîte de réception générique ou par le Portail de la science ouverte. Les valeurs ci-dessous sont lues dans le document, prêtes à copier."},
+               "settings": {"items": [
+                 {"label": {"en": "Title", "fr": "Titre"}, "text": "{title_cover}"},
+                 {"label": {"en": "Alternative text", "fr": "Texte de remplacement"}, "text": "{first_author_surname} {current_year}"},
+                 {"label": {"en": "First author", "fr": "Premier auteur"}, "text": "{first_author}"},
+                 {"label": {"en": "Address on the cover page (for the Region)", "fr": "Adresse sur la page couverture (pour la région)"}, "text": "{address_cover}"},
+                 {"label": {"en": "Series", "fr": "Collection"}, "text": "{series_name}"},
+                 {"label": {"en": "Report number", "fr": "Numéro du rapport"}, "text": "{report_number_cover}"}
+               ]}},
+              {"key": "receiving_folder", "type": "show_facts", "mode": "manual",
+               "title": {"en": "A submission folder has been created in SharePoint and the files uploaded to it", "fr": "Un dossier de soumission a été créé dans SharePoint et les fichiers y ont été téléversés"},
+               "help": {"en": "Upload the Word version, the signed Manuscript Record Form, the signed Formatting Checklist, and a copy of the submission email. For a submission through the Open Science Portal, upload only the Word version. Then paste the link to the folder into the tasking under \"Submission Folder\". If the first author is listed as DFO, use the contact's last name in the folder name.", "fr": "Téléversez la version Word, le formulaire d'enregistrement de manuscrit signé, la liste de vérification de la mise en forme signée et une copie du courriel de soumission. Pour une soumission par le Portail de la science ouverte, téléversez seulement la version Word. Collez ensuite le lien vers le dossier dans la tâche, sous « Submission Folder ». Si le premier auteur indiqué est le MPO, utilisez le nom de famille de la personne-ressource dans le nom du dossier."},
+               "settings": {"items": [
+                 {"label": {"en": "Suggested folder name", "fr": "Nom de dossier suggéré"}, "text": "{first_author_surname} {current_year} - {report_number_cover}"}
+               ]}},
+              {"key": "receiving_confirmation", "type": "manual", "mode": "manual",
+               "title": {"en": "The author has been sent the \"Confirmation of Receipt\" email", "fr": "Le courriel « Confirmation of Receipt » a été envoyé à l'auteur"},
+               "help": {"en": "Not needed for a submission through the Open Science Portal, which sends it automatically.", "fr": "Inutile pour une soumission par le Portail de la science ouverte, qui l'envoie automatiquement."},
+               "settings": {}}
+            ]
+          },
+          {
+            "key": "format_review",
+            "name": {"en": "Format review", "fr": "Révision de la mise en forme"},
+            "on_by_default": true,
+            "rules": [
+              {"key": "format_review_checklist", "type": "include", "mode": "check",
+               "title": {"en": "Go through the formatting checklist for authors", "fr": "Passer en revue la liste de vérification de la mise en forme pour les auteurs"},
+               "settings": {"workflow": "secondary_author"}},
+              {"key": "format_review_template_comparison", "type": "manual", "mode": "manual",
+               "title": {"en": "The publication has been compared side by side with the correct template for the series", "fr": "La publication a été comparée côte à côte avec le bon gabarit de la collection"},
+               "settings": {}},
+              {"key": "format_review_status", "type": "manual", "mode": "manual",
+               "title": {"en": "The status of the SharePoint tasking is set to \"2. For Final Review\"", "fr": "L'état de la tâche SharePoint est réglé à « 2. For Final Review »"},
+               "help": {"en": "If the publication is being returned to the author instead, use the email template \"Formatting or Metadata Corrections Required\" and leave the status as it is.", "fr": "Si la publication est plutôt retournée à l'auteur, utilisez le modèle de courriel « Formatting or Metadata Corrections Required » et laissez l'état tel quel."},
+               "settings": {}}
+            ]
+          },
+          {
+            "key": "doi",
+            "name": {"en": "DOI", "fr": "DOI"},
+            "on_by_default": true,
+            "rules": [
+              {"key": "doi_created", "type": "manual", "mode": "manual",
+               "title": {"en": "If the publication needs a DOI, it has been created in DataCite Fabrica", "fr": "Si la publication a besoin d'un DOI, il a été créé dans DataCite Fabrica"},
+               "help": {"en": "Technical Reports and Manuscript Reports of Fisheries and Aquatic Sciences require a DOI; other series get one only at the author's request. Create it from the DOI template for the report's language, leave the State as Draft, and copy the whole DOI, including https://doi.org/.", "fr": "Les rapports techniques et les rapports manuscrits des sciences halieutiques et aquatiques exigent un DOI; les autres collections n'en reçoivent un qu'à la demande de l'auteur. Créez-le à partir du modèle de DOI correspondant à la langue du rapport, laissez l'état à « Draft » et copiez le DOI complet, y compris https://doi.org/."},
+               "settings": {}},
+              {"key": "doi_well_formed", "type": "value_is", "mode": "check", "skip_without": "doi_input",
+               "title": {"en": "The DOI typed in above is complete, with no extra characters at the end", "fr": "Le DOI saisi ci-dessus est complet, sans caractères supplémentaires à la fin"},
+               "help": {"en": "It should look like https://doi.org/10.82785/e9nr-2x91. If extra characters were added when pasting, copy it again from DataCite Fabrica.", "fr": "Il devrait ressembler à https://doi.org/10.82785/e9nr-2x91. Si des caractères ont été ajoutés au collage, copiez-le de nouveau à partir de DataCite Fabrica."},
+               "settings": {"value": "doi_input", "format": "doi"}},
+              {"key": "doi_colophon_line", "type": "insert_value", "mode": "fix", "skip_without": "doi_input",
+               "title": {"en": "Add the DOI to the colophon page, on the line below the publication numbers", "fr": "Ajouter le DOI à la page colophon, sur la ligne sous les numéros de publication"},
+               "settings": {"region": "colophon_page", "text": "{doi_input}", "anchor": "ISSN\\s+\\d{4}-\\d{3}[\\dXx]", "placement": "line_after", "placeholder": "DOI", "conflict": "doi\\.org/", "format": "doi"}},
+              {"key": "doi_colophon_citation", "type": "insert_value", "mode": "fix", "skip_without": "doi_input",
+               "title": {"en": "Add the DOI to the end of the citation on the colophon page", "fr": "Ajouter le DOI à la fin de la citation de la page colophon"},
+               "settings": {"region": "colophon_page", "text": "{doi_input}", "anchor": "(?:Can\\. \\w+\\. Rep\\.|Rapp\\. )", "placement": "append", "placeholder": "DOI", "conflict": "doi\\.org/", "format": "doi"}},
+              {"key": "doi_abstract_citation", "type": "insert_value", "mode": "fix", "skip_without": "doi_input", "skip_when_missing": "abstract",
+               "title": {"en": "Add the DOI to the end of the citation under the abstract heading", "fr": "Ajouter le DOI à la fin de la citation sous le titre de l'abstract"},
+               "settings": {"region": "abstract", "text": "{doi_input}", "anchor": "(?:Can\\. \\w+\\. Rep\\.|Rapp\\. )", "placement": "append", "placeholder": "DOI", "conflict": "doi\\.org/", "format": "doi"}},
+              {"key": "doi_resume_citation", "type": "insert_value", "mode": "fix", "skip_without": "doi_input", "skip_when_missing": "resume",
+               "title": {"en": "Add the DOI to the end of the citation under the résumé heading", "fr": "Ajouter le DOI à la fin de la citation sous le titre du résumé"},
+               "settings": {"region": "resume", "text": "{doi_input}", "anchor": "(?:Can\\. \\w+\\. Rep\\.|Rapp\\. )", "placement": "append", "placeholder": "DOI", "conflict": "doi\\.org/", "format": "doi"}},
+              {"key": "doi_required_present", "type": "value_is", "mode": "check", "applies_when": {"doi_required": [true]},
+               "title": {"en": "This series requires a DOI, and the colophon page has one", "fr": "Cette collection exige un DOI, et la page colophon en porte un"},
+               "help": {"en": "Create the DOI in DataCite Fabrica, paste it in the DOI box above, and check again.", "fr": "Créez le DOI dans DataCite Fabrica, collez-le dans la case DOI ci-dessus et vérifiez de nouveau."},
+               "settings": {"value": "doi", "format": "doi", "when_missing": "problem"}},
+              {"key": "doi_link_checked", "type": "manual", "mode": "manual",
+               "title": {"en": "Pasted into a web browser, the DOI leads to a \"DOI Not Found\" page", "fr": "Collé dans un navigateur Web, le DOI mène à une page « DOI Not Found »"},
+               "help": {"en": "That page is expected until the DFO Library has catalogued the publication.", "fr": "Cette page est normale tant que la Bibliothèque du MPO n'a pas catalogué la publication."},
+               "settings": {}}
+            ]
+          },
+          {
+            "key": "library",
+            "name": {"en": "Submitting to the DFO Library", "fr": "Soumission à la Bibliothèque du MPO"},
+            "on_by_default": true,
+            "rules": [
+              {"key": "library_pdf_created", "type": "manual", "mode": "manual",
+               "title": {"en": "The PDF has been created with Foxit PDF from a copy saved to the Desktop, and moved to the submission folder", "fr": "Le PDF a été créé avec Foxit PDF à partir d'une copie enregistrée sur le Bureau, puis déplacé dans le dossier de soumission"},
+               "help": {"en": "Foxit does not work on a document opened from SharePoint.", "fr": "Foxit ne fonctionne pas avec un document ouvert à partir de SharePoint."},
+               "settings": {}},
+              {"key": "library_pdf_checked", "type": "manual", "mode": "manual",
+               "title": {"en": "The PDF has no blank pages added, and the links in the table of contents, list of tables, and list of figures work", "fr": "Le PDF ne contient aucune page blanche ajoutée, et les liens de la table des matières, de la liste des tableaux et de la liste des figures fonctionnent"},
+               "help": {"en": "If there are errors in the PDF, create it again with Foxit.", "fr": "Si le PDF contient des erreurs, créez-le de nouveau avec Foxit."},
+               "settings": {}},
+              {"key": "library_submitted", "type": "manual", "mode": "manual",
+               "title": {"en": "The PDF has been sent to the DFO Library from the Science Publications generic inbox, using the email template \"Submitting to the DFO Library\"", "fr": "Le PDF a été envoyé à la Bibliothèque du MPO à partir de la boîte de réception générique de Publications scientifiques, à l'aide du modèle de courriel « Submitting to the DFO Library »"},
+               "help": {"en": "For a submission through the generic inbox, copy the contact and anyone who was copied on the submission email. For a submission through the Open Science Portal, copy only the contact who submitted the publication.", "fr": "Pour une soumission par la boîte de réception générique, mettez en copie la personne-ressource et toute personne qui était en copie du courriel de soumission. Pour une soumission par le Portail de la science ouverte, mettez en copie seulement la personne-ressource qui a soumis la publication."},
+               "settings": {}},
+              {"key": "library_status_released", "type": "manual", "mode": "manual",
+               "title": {"en": "The status of the SharePoint tasking is set to \"3. Released\"", "fr": "L'état de la tâche SharePoint est réglé à « 3. Released »"},
+               "settings": {}},
+              {"key": "library_published", "type": "manual", "mode": "manual",
+               "title": {"en": "Once the DFO Library has catalogued the publication, the tasking has the link to it and its publication date, and the status is updated", "fr": "Une fois la publication cataloguée par la Bibliothèque du MPO, la tâche contient le lien vers celle-ci et sa date de publication, et l'état est mis à jour"},
+               "help": {"en": "Set the status to \"5. Published\" for a submission through the generic inbox. For a submission through the Open Science Portal, select MARK AS PUBLISHED and SAVE in the portal, then set the status to \"6. Published and OSP\".", "fr": "Réglez l'état à « 5. Published » pour une soumission par la boîte de réception générique. Pour une soumission par le Portail de la science ouverte, sélectionnez MARK AS PUBLISHED et SAVE dans le portail, puis réglez l'état à « 6. Published and OSP »."},
+               "settings": {}}
             ]
           }
         ]

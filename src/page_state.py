@@ -32,6 +32,8 @@ PAGE_RESULT_KEYS = {
         "formatted_name",
         "formatted_file_id",
         "formatted_pipeline_results",
+        "format_inputs",
+        "format_result",
         "format_job",
         "format_job_messages",
     ],
@@ -59,6 +61,7 @@ DOWNLOAD_KEYS = {
     "proofread_result",
     "shrunk_bytes",
     "formatted_bytes",
+    "format_result",
     "summary_result",
 }
 

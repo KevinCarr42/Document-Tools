@@ -3,67 +3,19 @@ from pathlib import Path
 
 import streamlit as st
 
-from src.formatting.definitions import DefinitionRepository, load_workflow
-from src.formatting.report import confirm_choices, outcomes_from_records, pick, render_text
+from src.formatting.report import pick, render_text
 from src.i18n import get_lang, t, toggle_lang
 from src.page_state import PageState
 from src.proofreader import DEFAULT_DB_PATH
-from src.repositories import AppSettingRepository, WorkflowRepository
-from src.subprocess_helpers import run_format, run_shrink
+from src.repositories import AppSettingRepository
+from src.subprocess_helpers import run_shrink
 from src.utils import mb
-from src.views.format_report import render_report
+from src.views.format_check import offered_workflows, render_result, render_stage_choices, run_check
 
 logger = logging.getLogger("doc_tools.author")
 
 DB_PATH = str(DEFAULT_DB_PATH)
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-LANGUAGES = ("en", "fr")
-
-
-# slug -> (definition, layout, lists) for every published workflow offered to authors.
-def _author_workflows():
-    definitions = DefinitionRepository(DB_PATH)
-    workflows = {}
-    for workflow in WorkflowRepository(DB_PATH).list_active(task="format"):
-        if workflow.audience in ("author", "both") and definitions.live("workflow", workflow.slug) is not None:
-            workflows[workflow.slug] = load_workflow(DB_PATH, workflow.slug)
-    return workflows
-
-
-def _choice_label(labels, value):
-    if value in LANGUAGES:
-        return t(f"author.language_{value}")
-    return labels.get(value, value)
-
-
-# What the document was checked as (series, language), each in a box the
-# author can correct. Returns the current selections, key -> value.
-def _render_confirmed(layout, lists, confirmed, key_prefix, disabled):
-    facts = [fact for fact in layout.get("facts") or [] if fact.get("confirm") and fact.get("key") in confirmed]
-    if not facts:
-        return {}
-    language = get_lang()
-    if any(confirmed[fact["key"]] is None for fact in facts):
-        st.warning(t("author.confirm_missing"))
-    else:
-        st.caption(t("author.confirm_caption"))
-    selections = {}
-    for fact, column in zip(facts, st.columns(len(facts))):
-        labels = dict(confirm_choices(fact, lists, language))
-        options = list(labels)
-        detected = confirmed[fact["key"]]
-        with column:
-            selections[fact["key"]] = st.selectbox(
-                pick(fact.get("name"), language) or fact["key"],
-                options=options,
-                index=options.index(detected) if detected in options else None,
-                format_func=lambda value, labels=labels: _choice_label(labels, value),
-                placeholder=t("author.confirm_placeholder"),
-                key=f"{key_prefix}_confirm_{fact['key']}",
-                disabled=disabled,
-            )
-    return selections
-
 
 _, col, _ = st.columns([1, 6, 1])
 with col:
@@ -81,7 +33,7 @@ with col:
             st.rerun()
     st.write(t("author.intro"))
 
-    workflows = _author_workflows()
+    workflows = offered_workflows(DB_PATH, ("author", "both"))
     if not workflows:
         st.info(t("author.no_checklists"))
         st.stop()
@@ -89,11 +41,12 @@ with col:
     slug = st.selectbox(
         t("author.checklist_label"),
         options=list(workflows),
-        format_func=lambda option: pick(workflows[option][0].get("name"), language),
+        format_func=lambda option: pick(workflows[option].definition.get("name"), language),
         key="author_workflow",
         disabled=running,
     )
-    definition, layout, lists = workflows[slug]
+    workflow = workflows[slug]
+    definition = workflow.definition
     description = pick(definition.get("description"), language)
     if description:
         st.caption(description)
@@ -143,15 +96,7 @@ with col:
                 page_state.start_job("shrink")
 
         with st.expander(t("author.choose_sections")):
-            stage_keys = [
-                stage["key"] for stage in definition.get("stages") or []
-                if st.checkbox(
-                    pick(stage.get("name"), language),
-                    value=stage.get("on_by_default", True),
-                    key=f"author_stage_{slug}_{stage['key']}",
-                    disabled=running,
-                )
-            ]
+            stage_keys = render_stage_choices(definition, f"author_stage_{slug}", running)
         apply_fixes = st.checkbox(
             t("author.apply_fixes"),
             value=(definition.get("options") or {}).get("apply_fixes_default", True),
@@ -185,40 +130,27 @@ with col:
             page_state.finish_job()
 
         if page_state.job_running("check"):
-            results = None
+            checked = None
             inputs = {key: value for key, value in (st.session_state.author_inputs or {}).items() if value}
             with st.spinner(t("author.checking")):
                 try:
-                    checked_bytes, results = run_format(
+                    checked = run_check(
+                        DB_PATH, "author", workflow,
                         shrunk_bytes if shrunk_bytes is not None else uploaded.getvalue(),
-                        name, slug, DB_PATH,
-                        stage_keys=stage_keys, apply_fixes=apply_fixes, inputs=inputs,
+                        name, stage_keys, apply_fixes, inputs,
                     )
                 except Exception as error:
                     logger.error("author check failed: %s", error)
                     page_state.report("error", t("author.failed"))
-            if results is not None:
-                st.session_state.author_result = {
-                    "slug": slug,
-                    "docx": checked_bytes,
-                    "records": results["records"],
-                    "confirmed": results["confirmed"],
-                    "selections": results["confirmed"],
-                }
+            if checked is not None:
+                st.session_state.author_result = checked
             page_state.finish_job()
 
         page_state.show_job_messages()
 
         if result is not None:
             st.divider()
-            outcomes = outcomes_from_records(definition, result["records"])
-            # Kept on the result so the "Check again" button, drawn above on
-            # the next run, sends what is selected here.
-            result["selections"] = _render_confirmed(layout, lists, result["confirmed"], key_prefix, running)
-            if result["selections"] != result["confirmed"]:
-                st.info(t("author.confirm_changed"))
-
-            ticked = render_report(outcomes, key_prefix)
+            outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
 
             st.divider()
             if any(outcome.status == "fixed" for outcome in outcomes) or shrunk_bytes is not None:

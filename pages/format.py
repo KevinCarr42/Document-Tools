@@ -6,13 +6,21 @@ from src.doc_finalizer import finalize_document_bytes
 from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes, available_templates
-from src.i18n import t
+from src.formatting.report import pick, render_text
+from src.i18n import get_lang, t
 from src.page_state import PageState
 from src.pipeline import Step, run_pipeline
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
+from src.views.format_check import offered_workflows, render_result, render_stage_choices, run_check
+
+DB_PATH = str(DEFAULT_DB_PATH)
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# The choice in the workflow box that is not a workflow: the page's own
+# clean-up options.
+CLEANUP = "cleanup"
 
 _REPORT_LINES = [
     ("smart_tags", "format.report_smart_tags"),
@@ -114,13 +122,8 @@ def _build_steps(format_template, localize_target):
     return steps
 
 
-_, col, _ = st.columns([1, 8, 1])
-with col:
+def _render_cleanup(page_state, running):
     st.caption(t("format.caption"))
-    
-    page_state = PageState("format")
-    page_state.init()
-    running = page_state.job_running()
     
     reduce_images = st.toggle(t("format.reduce_images"), value=False, disabled=running)
     
@@ -232,5 +235,131 @@ with col:
                 mime="text/plain",
                 type="tertiary",
             )
+
+
+def _render_workflow(page_state, running, workflow):
+    language = get_lang()
+    definition = workflow.definition
+    description = pick(definition.get("description"), language)
+    if description:
+        st.caption(description)
+
+    st.markdown(f"**{t('format.stages_label')}**")
+    stage_keys = render_stage_choices(definition, f"format_stage_{workflow.slug}", running)
+    apply_fixes = st.checkbox(
+        t("format.apply_fixes"),
+        value=(definition.get("options") or {}).get("apply_fixes_default", True),
+        help=t("format.apply_fixes_help"),
+        disabled=running,
+    )
+    # Only what the ticked stages ask for is shown.
+    typed = {}
+    for item in definition.get("inputs") or []:
+        if not item.get("stages") or set(item["stages"]) & set(stage_keys):
+            typed[item["key"]] = st.text_input(
+                pick(item.get("label"), language),
+                help=pick(item.get("help"), language) or None,
+                key=f"format_input_{workflow.slug}_{item['key']}",
+                disabled=running,
+            ).strip()
+
+    uploaded = st.file_uploader(
+        t("format.uploader"),
+        type=["docx"],
+        label_visibility="collapsed",
+        key="format_uploader",
+        disabled=running,
+    )
+    result = st.session_state.format_result
+    if result is not None and (uploaded is None or result["file_id"] != uploaded.file_id or result["slug"] != workflow.slug):
+        st.session_state.format_result = None
+        result = None
+    if uploaded is None:
+        return
+
+    st.write(f"**{uploaded.name}** — {mb(uploaded.size)}")
+    stem = Path(uploaded.name).stem
+    key_prefix = f"format_{uploaded.file_id}"
+
+    if st.button(
+            t("format.check_button") if result is None else t("format.check_again"),
+            type="primary",
+            disabled=running or not stage_keys,
+    ):
+        inputs = dict(result["selections"]) if result is not None else {}
+        inputs.update(typed)
+        st.session_state.format_inputs = inputs
+        page_state.start_job("check")
+
+    if page_state.job_running("check"):
+        checked = None
+        inputs = {key: value for key, value in (st.session_state.format_inputs or {}).items() if value}
+        with st.spinner(t("format.checking")):
+            try:
+                checked = run_check(
+                    DB_PATH, "staff", workflow, uploaded.getvalue(), uploaded.name,
+                    stage_keys, apply_fixes, inputs,
+                )
+            except Exception as e:
+                page_state.report("error", t("format.failed", error=str(e)))
+        if checked is not None:
+            checked["file_id"] = uploaded.file_id
+            st.session_state.format_result = checked
+        page_state.finish_job()
+
+    page_state.show_job_messages()
+
+    if result is not None:
+        st.divider()
+        outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
+
+        st.divider()
+        if any(outcome.status == "fixed" for outcome in outcomes):
+            st.download_button(
+                label=t("format.download_document", filename=f"{stem}_checked.docx"),
+                data=result["docx"],
+                file_name=f"{stem}_checked.docx",
+                mime=DOCX_MIME,
+                type="tertiary",
+                key="format_download_document",
+                disabled=running,
+            )
+        st.download_button(
+            label=t("format.download_report", filename=f"{stem}_report.txt"),
+            data=(uploaded.name + "\n" + render_text(definition, outcomes, language, ticked)).encode("utf-8"),
+            file_name=f"{stem}_report.txt",
+            mime="text/plain",
+            type="tertiary",
+            key="format_download_report",
+            disabled=running,
+        )
+
+
+_, col, _ = st.columns([1, 8, 1])
+with col:
+    page_state = PageState("format")
+    page_state.init()
+    running = page_state.job_running()
+
+    # With no formatting workflow published, the page is its clean-up options
+    # alone, as it was before workflows existed.
+    workflows = offered_workflows(DB_PATH, ("staff", "both"))
+    language = get_lang()
+    choice = CLEANUP
+    if workflows:
+        choice = st.selectbox(
+            t("format.workflow_label"),
+            options=[CLEANUP, *workflows],
+            format_func=lambda option: (
+                t("format.workflow_cleanup") if option == CLEANUP
+                else pick(workflows[option].definition.get("name"), language)
+            ),
+            key="format_workflow",
+            disabled=running,
+        )
+    if choice == CLEANUP:
+        _render_cleanup(page_state, running)
+    else:
+        _render_workflow(page_state, running, workflows[choice])
 
 page_state.finish_job()

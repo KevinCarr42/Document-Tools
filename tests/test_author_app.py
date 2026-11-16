@@ -1,4 +1,5 @@
 import io
+import json
 
 import pytest
 from docx import Document
@@ -9,7 +10,7 @@ from src.formatting.report import (
     confirm_choices, confirmed_facts, outcomes_from_records, render_text, to_records,
 )
 from src.formatting.runner import build_context, run_workflow
-from src.repositories import AppSettingRepository
+from src.repositories import AppSettingRepository, FormatRunRepository
 from src.subprocess_helpers import run_format
 from tests.test_formatting_layout import (
     CITATION_EN, FILL_EN, LAYOUT, LISTS, ROOT, SEED, _fill, _save, _template,
@@ -236,6 +237,41 @@ class TestAuthorPage:
         assert page.session_state["author_result"] is None
         assert page.session_state["author_name"] == "memo.docx"
 
+    def test_run_is_recorded_without_what_was_found(self, author_db, filled_bytes):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _button(page, "Check my document").click().run()
+        run = FormatRunRepository(author_db).recent()[0]
+        assert (run.workflow_slug, run.workflow_version, run.app, run.document_name) == ("secondary_author", 1, "author", "report.docx")
+        assert len(run.stages) == 8
+        isbn = next(record for record in run.results["records"] if record["rule"] == "isbn_valid")
+        assert isbn["status"] == "problem"
+        assert isbn["findings"] == [{"message": "formatting.value_wrong_form", "params": {}, "excerpt": None}]
+        assert "978-0-660-12345-6" not in json.dumps(run.results)
+
+    def test_run_keeps_what_was_found_when_the_setting_is_on(self, author_db, filled_bytes):
+        AppSettingRepository(author_db).set("author_runs_keep_findings", "yes")
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _button(page, "Check my document").click().run()
+        run = FormatRunRepository(author_db).recent()[0]
+        isbn = next(record for record in run.results["records"] if record["rule"] == "isbn_valid")
+        assert isbn["findings"][0]["excerpt"] == "978-0-660-12345-6"
+
+    def test_ticked_items_are_saved_with_the_run(self, author_db, filled_bytes):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _button(page, "Check my document").click().run()
+        next(box for box in page.checkbox if box.key and box.key.endswith("_tick_isbn_unique")).check().run()
+        assert FormatRunRepository(author_db).recent()[0].results["ticked"] == ["isbn_unique"]
+
+    def test_checklist_has_no_outcome_banner(self, author_db, filled_bytes):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _button(page, "Check my document").click().run()
+        assert not page.success
+        assert "Return to author" not in _text(page)
+
 
 class TestEntryPoint:
     def test_author_app_shows_the_page_and_no_navigation(self, author_db, monkeypatch):
@@ -268,6 +304,22 @@ class TestFormattingSettings:
         _button(view, "Save").click().run()
         assert AppSettingRepository(db_path).max_document_mb() == 25
         assert view.success[0].value == "Saved."
+
+    def test_keeping_what_authors_runs_found(self, tmp_path, monkeypatch):
+        db_path = str(tmp_path / "settings.db")
+        monkeypatch.setattr("src.views.settings_formatting.DB_PATH", db_path)
+        view = AppTest.from_function(_render_formatting_settings, default_timeout=60).run()
+        assert view.checkbox[0].value is False
+        view.checkbox[0].check()
+        _button(view, "Save").click().run()
+        assert AppSettingRepository(db_path).get("author_runs_keep_findings") == "yes"
+        assert AppSettingRepository(db_path).max_document_mb() == 10
+        # The next draw of the page shows the box ticked, as saved.
+        view.run()
+        assert view.checkbox[0].value is True
+        view.checkbox[0].uncheck()
+        _button(view, "Save").click().run()
+        assert AppSettingRepository(db_path).get("author_runs_keep_findings") == "no"
 
 
 class TestSizePrompt:

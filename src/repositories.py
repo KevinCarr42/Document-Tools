@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import threading
 from collections import namedtuple
@@ -25,7 +26,7 @@ ORDER_MAX = 9999
 VALID_STEP_KINDS = ("prompt", "lexical")
 
 # Used when app_settings has no row for the key. Values are stored as text.
-APP_SETTING_DEFAULTS = {"max_document_mb": "10"}
+APP_SETTING_DEFAULTS = {"max_document_mb": "10", "author_runs_keep_findings": "no"}
 
 
 class OrderCollisionError(ValueError):
@@ -520,6 +521,60 @@ class AppSettingRepository:
         if not str(value).isdigit() or int(value) < 1:
             return int(APP_SETTING_DEFAULTS["max_document_mb"])
         return int(value)
+
+
+# One row per formatting run. results is JSON: {"records": [...], "ticked":
+# [...]} — what each rule reported and which manual items were ticked. The
+# document itself is never stored.
+FormatRun = namedtuple("FormatRun", [
+    "id", "workflow_slug", "workflow_version", "app", "stages",
+    "document_name", "results", "usage_id", "created_at",
+])
+
+
+class FormatRunRepository:
+    _COLS = "id, workflow_slug, workflow_version, app, stages, document_name, results, usage_id, created_at"
+
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+
+    def record(self, workflow_slug, workflow_version, app, stages, document_name, records, usage_id=None):
+        cursor = self._conn.execute(
+            "INSERT INTO format_runs (workflow_slug, workflow_version, app, stages, document_name, results, usage_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                workflow_slug, workflow_version, app, json.dumps(stages), document_name,
+                json.dumps({"records": records, "ticked": []}, ensure_ascii=False), usage_id,
+            ),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def set_ticked(self, run_id, ticked):
+        run = self.get(run_id)
+        if run is None:
+            return
+        results = dict(run.results, ticked=sorted(ticked))
+        self._conn.execute(
+            "UPDATE format_runs SET results = ? WHERE id = ?",
+            (json.dumps(results, ensure_ascii=False), run_id),
+        )
+        self._conn.commit()
+
+    def get(self, run_id):
+        row = self._conn.execute(
+            f"SELECT {self._COLS} FROM format_runs WHERE id = ?", (run_id,),
+        ).fetchone()
+        return self._run(row) if row else None
+
+    def recent(self, limit=50):
+        rows = self._conn.execute(
+            f"SELECT {self._COLS} FROM format_runs ORDER BY created_at DESC, id DESC LIMIT ?", (limit,),
+        ).fetchall()
+        return [self._run(row) for row in rows]
+
+    def _run(self, row):
+        return FormatRun(*row[:4], json.loads(row[4]), row[5], json.loads(row[6]), *row[7:])
 
 
 class UsageRepository:

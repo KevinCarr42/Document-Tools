@@ -12,7 +12,8 @@ Region = namedtuple("Region", ["key", "found", "blocks", "heading", "note"])
 # block — where the value was found, when it came from a single paragraph.
 Fact = namedtuple("Fact", ["key", "value", "found", "block", "note"])
 
-FactContext = namedtuple("FactContext", ["snapshot", "regions", "lists", "inputs", "metadata"])
+# facts — the facts found so far; a fact can build on those defined before it.
+FactContext = namedtuple("FactContext", ["snapshot", "regions", "lists", "inputs", "metadata", "facts"])
 
 _TRAILING_BRACKETS = re.compile(r"\s*\([^)]*\)\s*$")
 
@@ -257,6 +258,20 @@ def fact_list_scan(context, definition, blocks):
     return best[1].get(definition.get("returns") or columns[0]), None
 
 
+# The row of a reference list whose columns match facts defined earlier in the
+# layout ("where": column -> fact), and that row's value in "column". Unlike
+# list_scan it follows a series or language the user has corrected.
+def fact_lookup(context, definition, blocks):
+    reference_list = context.lists.get(definition.get("list")) or {}
+    wanted = {column: context.facts.get(key) for column, key in (definition.get("where") or {}).items()}
+    if any(fact is None or not fact.found for fact in wanted.values()):
+        return None, None
+    for row in reference_list.get("rows") or []:
+        if all(fold(str(row.get(column, ""))) == fold(str(fact.value)) for column, fact in wanted.items()):
+            return row.get(definition.get("column")), None
+    return None, None
+
+
 def fact_detected_language(context, definition, blocks):
     language, _ = detect_language(" ".join(block.text for block in blocks))
     return language, None
@@ -285,6 +300,7 @@ FACT_METHODS = {
     "paragraph_with_style": fact_paragraph_with_style,
     "heading_text": fact_heading_text,
     "list_scan": fact_list_scan,
+    "lookup": fact_lookup,
     "detected_language": fact_detected_language,
     "user_input": fact_user_input,
     "metadata": fact_metadata,
@@ -293,8 +309,8 @@ FACT_METHODS = {
 
 
 def find_facts(snapshot, regions, layout, lists=None, inputs=None, metadata=None):
-    context = FactContext(snapshot, regions, lists or {}, inputs or {}, metadata or {})
     facts = {}
+    context = FactContext(snapshot, regions, lists or {}, inputs or {}, metadata or {}, facts)
     for definition in layout.get("facts") or []:
         key = definition.get("key")
         # A fact marked "confirm" is shown to the user, who can correct it;
@@ -315,5 +331,11 @@ def find_facts(snapshot, regions, layout, lists=None, inputs=None, metadata=None
                 continue
             blocks = region.blocks
         value, block = method(context, definition, blocks)
+        # "extract" keeps part of what the method found (the first author
+        # from the line of authors).
+        extract = compile_pattern(definition.get("extract"))
+        if extract is not None and value not in (None, ""):
+            match = extract.search(str(value))
+            value = (match.group(1) if match.groups() else match.group(0)).strip() if match else None
         facts[key] = Fact(key, value, value not in (None, ""), block, None)
     return facts

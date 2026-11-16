@@ -1,9 +1,11 @@
+import copy
 import difflib
 import io
 import re
 import string
 from collections import namedtuple
 
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from src.doc_finalizer import finalize_document_bytes
@@ -44,6 +46,10 @@ MAX_FINDINGS = 10
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 _PUNCTUATION = str.maketrans("", "", string.punctuation + "«»“”‘’–—")
 _HYPERLINK = qn("w:hyperlink")
+_R = qn("w:r")
+_RPR = qn("w:rPr")
+_PPR = qn("w:pPr")
+_SECT_PR = qn("w:sectPr")
 _INSTR_TEXT = qn("w:instrText")
 _T = qn("w:t")
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
@@ -593,6 +599,123 @@ def fix_run_pass(context, settings):
     return RuleResult("fixed", [Finding("formatting.pass_changes", {"count": changes}, None)]), docx_bytes
 
 
+def _set_paragraph_text(paragraph, text):
+    nodes = list(paragraph.iter(_T))
+    nodes[0].text = text
+    nodes[0].set(_XML_SPACE, "preserve")
+    for node in nodes[1:]:
+        node.text = ""
+
+
+def _text_run(text, like=None):
+    # A new run holding only text, with the character formatting of "like".
+    run = copy.deepcopy(like) if like is not None else OxmlElement("w:r")
+    for child in list(run):
+        if child.tag != _RPR:
+            run.remove(child)
+    node = OxmlElement("w:t")
+    node.text = text
+    node.set(_XML_SPACE, "preserve")
+    run.append(node)
+    return run
+
+
+def _append_to_paragraph(paragraph, text):
+    nodes = list(paragraph.iter(_T))
+    if nodes:
+        nodes[-1].text = (nodes[-1].text or "") + text
+        nodes[-1].set(_XML_SPACE, "preserve")
+        return
+    paragraph.append(_text_run(text.strip()))
+
+
+def _add_paragraph_after(paragraph, text):
+    # Same paragraph formatting as the line above it. A section break lives in
+    # paragraph properties and must not be copied with them.
+    new = copy.deepcopy(paragraph)
+    first_run = next((child for child in new if child.tag == _R), None)
+    for child in list(new):
+        if child.tag != _PPR:
+            new.remove(child)
+    for properties in new.iter(_PPR):
+        for section in properties.findall(_SECT_PR):
+            properties.remove(section)
+    new.append(_text_run(text, first_run))
+    paragraph.addnext(new)
+
+
+# Writes a value at an anchor: the paragraph in the region that matches
+# "anchor". "placement" is "append" (at the end of that paragraph) or
+# "line_after" (as the next line). A "placeholder" left over from the template
+# is replaced; a different value already there ("conflict") is never touched,
+# and a value that is not in the expected "format" is never written.
+def fix_insert_value(context, settings):
+    key = settings.get("region")
+    region = _region(context, key)
+    if region is None:
+        return _region_missing(context, key), None
+    value, missing = _fill(str(settings.get("text") or ""), context)
+    if missing:
+        return _facts_missing(missing), None
+    if settings.get("format") in _FORMATS and not _FORMATS[settings["format"]](_tidy(value)):
+        return _unsure("formatting.insert_wrong_form", value=value), None
+    anchor = _text_pattern({"pattern": settings.get("anchor")})
+    if anchor is None:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "anchor"}, None)]), None
+    label = _region_label(context, key)
+    blocks = [block for block in region.blocks if block.text.strip()]
+    position = next((index for index, block in enumerate(blocks) if anchor.search(clean(block.text))), None)
+    if position is None:
+        return _unsure("formatting.anchor_not_found", region=label, value=value), None
+
+    line_after = settings.get("placement") == "line_after"
+    target = blocks[position]
+    if line_after:
+        target = blocks[position + 1] if position + 1 < len(blocks) else None
+    placeholder = str(settings.get("placeholder") or "")
+    conflict = _text_pattern({"pattern": settings.get("conflict")})
+    target_text = _tidy(target.text) if target is not None else ""
+
+    if value in target_text:
+        return _passed(), None
+    if conflict is not None and conflict.search(target_text):
+        return RuleResult("check_this", [
+            Finding("formatting.insert_conflict", {"value": value, "region": label}, _excerpt(target_text, 300)),
+        ]), None
+
+    if line_after and placeholder and target_text == placeholder:
+        _set_paragraph_text(target.element, value)
+    elif line_after:
+        _add_paragraph_after(blocks[position].element, value)
+    elif placeholder and re.search(rf"(?<!\w){re.escape(placeholder)}\s*$", target_text):
+        _replace_in_paragraph(target.element, re.compile(rf"(?<!\w){re.escape(placeholder)}(?=\s*$)"), value)
+    else:
+        _append_to_paragraph(target.element, " " + value)
+    return RuleResult("fixed", [Finding("formatting.inserted", {"value": value, "region": label}, None)]), None
+
+
+# ---- Manual items that show values, and includes ----
+
+# A tick box with values to copy beneath it. Each item has a label and a text
+# that may contain facts ("{first_author_surname} {current_year}").
+def run_show_facts(context, settings):
+    findings = []
+    for item in settings.get("items") or []:
+        text, missing = _fill(str(item.get("text") or ""), context)
+        if missing:
+            findings.append(Finding("formatting.copy_missing", {"label": item.get("label") or ""}, None))
+        else:
+            findings.append(Finding("formatting.copy_value", {"label": item.get("label") or ""}, _tidy(text)))
+    return RuleResult("manual", findings)
+
+
+# An include is replaced by the other workflow's stages before the run
+# (definitions.expand_includes). One that is still here names a workflow that
+# is missing, unpublished, or itself included from somewhere.
+def run_include(context, settings):
+    return RuleResult("skipped", [Finding("formatting.include_missing", {"workflow": settings.get("workflow")}, None)])
+
+
 def save_document(context):
     buffer = io.BytesIO()
     context.snapshot.document.save(buffer)
@@ -742,6 +865,29 @@ RULE_TYPES = {
             Setting("language", "choice", False, None),
         ],
         set(), fix_run_pass,
+    ),
+    "insert_value": RuleType(
+        "insert_value", ("fix",),
+        [
+            Setting("region", "region", True, None),
+            Setting("text", "text", True, None),
+            Setting("anchor", "pattern", True, None),
+            Setting("placement", "choice", False, "append"),
+            Setting("placeholder", "text", False, None),
+            Setting("conflict", "pattern", False, None),
+            Setting("format", "choice", False, None),
+        ],
+        set(), fix_insert_value,
+    ),
+    "show_facts": RuleType(
+        "show_facts", ("manual",),
+        [Setting("items", "labelled_texts", True, None)],
+        set(), run_show_facts,
+    ),
+    "include": RuleType(
+        "include", ("check",),
+        [Setting("workflow", "workflow", True, None)],
+        set(), run_include,
     ),
 }
 

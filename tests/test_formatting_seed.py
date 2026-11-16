@@ -306,13 +306,18 @@ class TestSeeding:
             ("reference_list", "secondary_series", 1),
             ("reference_list", "secondary_statements", 1),
             ("workflow", "secondary_author", 1),
+            ("workflow", "secondary_processing", 1),
         ]
         definitions = DefinitionRepository(db_path)
         live = definitions.live("workflow", "secondary_author")
         assert (live.body, live.is_original) == (AUTHOR, 1)
         header = WorkflowRepository(db_path).get("secondary_author")
         assert (header.task, header.audience, header.publication_type) == ("format", "both", "secondary")
-        assert [workflow.slug for workflow in WorkflowRepository(db_path).list_active(task="format")] == ["secondary_author"]
+        assert [workflow.slug for workflow in WorkflowRepository(db_path).list_active(task="format")] == [
+            "secondary_author", "secondary_processing",
+        ]
+        processing = WorkflowRepository(db_path).get("secondary_processing")
+        assert (processing.task, processing.audience, processing.publication_type) == ("format", "staff", "secondary")
 
     def test_seeding_again_changes_nothing(self, tmp_path):
         db_path = str(tmp_path / "seed.db")

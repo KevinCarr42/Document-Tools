@@ -443,21 +443,73 @@ class DefinitionRepository:
 # workflows it includes, their publication types, and the reference lists any
 # of them point at.
 
-# Everything a run needs: the live workflow, its publication type's layout,
-# and every published list. Returns (definition, layout, lists) as bodies.
+# An "include" rule is replaced by the stages of the workflow it names, at the
+# place the rule stands. Each of those stages keeps its own name and rules,
+# and remembers the stage it was included into ("parent"), which is what the
+# user ticks. find_body(slug) returns a workflow body, or None; an include it
+# can't resolve is left as a rule and reports itself when run. Included
+# workflows are not expanded again, so includes go one level deep.
+def expand_includes(body, find_body):
+    stages = []
+    for stage in body.get("stages") or []:
+        rules = []
+        for rule in stage.get("rules") or []:
+            slug = (rule.get("settings") or {}).get("workflow")
+            included = find_body(slug) if rule.get("type") == "include" and not rule.get("off") else None
+            if included is None:
+                rules.append(rule)
+                continue
+            if rules:
+                stages.append(dict(stage, rules=rules))
+                rules = []
+            for child in included.get("stages") or []:
+                stages.append(dict(
+                    child,
+                    key=f"{stage.get('key')}.{child.get('key')}",
+                    parent=stage.get("key"),
+                    parent_name=stage.get("name"),
+                    included_from=slug,
+                    rules=[item for item in child.get("rules") or [] if item.get("type") != "include"],
+                ))
+        if rules:
+            stages.append(dict(stage, rules=rules))
+    return dict(body, stages=stages)
+
+
+# The stages the user can tick, in order: [(key, name, on_by_default)].
+# Stages brought in by an include are represented by their parent.
+def top_level_stages(body):
+    stages = {}
+    for stage in body.get("stages") or []:
+        key = stage.get("parent") or stage.get("key")
+        if key not in stages:
+            name = stage.get("parent_name") if stage.get("parent") else stage.get("name")
+            stages[key] = (key, name, stage.get("on_by_default", True) if not stage.get("parent") else True)
+    return list(stages.values())
+
+
+# Everything a run needs: the live workflow (with its includes expanded), its
+# publication type's layout, and every published list. Returns (definition,
+# layout, lists) as bodies.
 def load_workflow(db_path, slug):
     header = WorkflowRepository(db_path).get(slug)
     definitions = DefinitionRepository(db_path)
     workflow = definitions.live("workflow", slug)
     if header is None or workflow is None:
         raise ValueError(f"'{slug}' is not a published formatting workflow")
+    body = expand_includes(workflow.body, lambda other: _live_body(definitions, other))
     layout = definitions.live("publication_type", header.publication_type)
     lists = {}
     for reference_list in definitions.list_reference_lists():
         live = definitions.live("reference_list", reference_list.slug)
         if live is not None:
             lists[reference_list.slug] = live.body
-    return workflow.body, layout.body if layout else {}, lists
+    return body, layout.body if layout else {}, lists
+
+
+def _live_body(definitions, slug):
+    live = definitions.live("workflow", slug) if slug else None
+    return live.body if live is not None else None
 
 
 def export_workflow(db_path, slug):

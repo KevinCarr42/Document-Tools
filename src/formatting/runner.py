@@ -41,7 +41,8 @@ def _applies(rule, context):
 
 def _selected_rules(definition, stage_keys, modes):
     for stage in definition.get("stages") or []:
-        if stage_keys is not None and stage.get("key") not in stage_keys:
+        # A stage brought in by an include is selected through its parent.
+        if stage_keys is not None and stage.get("key") not in stage_keys and stage.get("parent") not in stage_keys:
             continue
         for rule in stage.get("rules") or []:
             if not rule.get("off") and rule.get("mode") in modes:
@@ -66,6 +67,13 @@ def _run_rule(stage, rule, context):
         label = context.labels.get(optional[0]) or {"en": optional[0], "fr": optional[0]}
         return _skipped("formatting.stage_region_missing", region=label), None
     if rule.get("skip_when_missing") and not _found(context, rule["skip_when_missing"]):
+        return None, None
+    # "skip_without" does the same for facts: a rule that writes the DOI is
+    # left out until a DOI has been given.
+    without = rule.get("skip_without") or []
+    if not isinstance(without, list):
+        without = [without]
+    if any(context.facts.get(key) is None or not context.facts[key].found for key in without):
         return None, None
     applies = _applies(rule, context)
     if applies is None:

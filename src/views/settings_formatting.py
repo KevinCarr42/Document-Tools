@@ -39,6 +39,12 @@ def render():
             step=1,
             help=t("settings.formatting.max_document_mb_help"),
         )
+        keep_author_findings = st.checkbox(
+            t("settings.formatting.keep_author_findings"),
+            value=settings_repo.get("author_runs_keep_findings") == "yes",
+            help=t("settings.formatting.keep_author_findings_help"),
+        )
         if st.form_submit_button(t("settings.formatting.save"), type="primary"):
             settings_repo.set("max_document_mb", int(max_document_mb))
+            settings_repo.set("author_runs_keep_findings", "yes" if keep_author_findings else "no")
             st.success(t("settings.formatting.saved"))

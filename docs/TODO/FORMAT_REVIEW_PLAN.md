@@ -305,7 +305,12 @@ layout: `header` and `footer` (first page or running).
 table), `heading_text`, `paragraph_with_style`, `list_scan` (which row of a
 reference list appears in a region; this is how the series is recognised),
 `detected_language` (already in `doc_finalizer.detect_language`),
-`user_input`, `metadata` (from an adapter), and `today`.
+`user_input`, `metadata` (from an adapter), and `today`. Added in step 6:
+`lookup` (the row of a reference list that matches facts defined earlier,
+such as the series and language, and one column of it; unlike `list_scan` it
+follows a series the user has corrected), and an optional `extract` pattern
+on any fact that keeps part of what the method found (the first author from
+the line of authors).
 
 The secondary templates use no heading styles at all: every heading is a
 centred, upper-case Normal paragraph. So a "heading" is recognised by a
@@ -531,6 +536,12 @@ because it is the contract between the editor, the seed files, and the runner.
 - `second_document` is `none`, `optional`, or `required`.
 - `inputs` lists what to ask the user before the run (a DOI, a report number,
   a Process ID), each with a label, a widget type, and the fact it fills.
+  As built: `{"key", "label", "help", "widget", "stages"}`. The input is
+  shown only while one of its `stages` is ticked, and a layout fact with the
+  method `user_input` and `"input": <key>` reads what was typed.
+- `skip_without` on a rule names a fact, or several; the rule is left out of
+  the report until all of them have a value. The rules that write the DOI
+  use it, so they don't appear until a DOI is typed in.
 - `applies_when` is a plain list of fact conditions, all of which must hold:
   `{"document_type": ["RES"]}`, `{"language": "en"}`. This covers the
   checklists' "for RES only", "for SAR/SR", and "in English reports". There is
@@ -744,6 +755,33 @@ The outcome banner is the one piece of workflow-level logic: when the count of
 report opens with "Return to author" and a ready-to-paste list of the
 problems for the email. Otherwise it opens with "Ready for final review".
 
+**As seeded in step 6** (`secondary_processing` in
+`data/format_seeds/secondary.json`): 22 rules of its own (3 checks, 4 fixes,
+14 manual items, and the include), plus the 63 of the author checklist.
+Where the seed differs from the table above:
+
+- **Three outcomes, not two.** Below the threshold, a problem in an
+  `essential` item opens the report with "Not ready", because the guide says
+  that information must be completely accurate. Only problems found by the
+  included checklist are counted; "check this" results are not.
+- **Publication numbers present** is an `order` check on the catalogue
+  number, ISBN, and ISSN, reported as "check this".
+- **The copy sheet is two items:** the SharePoint tasking (title, alternative
+  text, first author, cover address for the Region, series, report number)
+  and the submission folder (suggested name, `Greenan 2026 - 3245`). The
+  Region itself is not read; the cover address is shown instead.
+- **"Series requires a DOI"** is a `value_is` check that applies only when
+  the series list says a DOI is required, and passes when the colophon page
+  has a well-formed one.
+- **The four `insert_value` rules** replace the template's `DOI` placeholder
+  when it is still there, add the DOI otherwise, and never touch a different
+  DOI that is already in place (reported as "check this"). A DOI that is not
+  well formed is reported and not written.
+- **Side-by-side comparison with the template** and the DOI's "DOI Not Found"
+  browser check are added as manual items.
+- **No sign-in details.** The DataCite Fabrica steps are a single manual
+  item; a test fails if a seed file ever contains a password or username.
+
 ### H.3 Regional CSAS Office Checklist (`csas_regional_copyedit`)
 
 | Stage | Item | Rule type | Mode |
@@ -870,6 +908,26 @@ and the existing controls stay until then, so nothing regresses on the way.
 The Translate-page hooks from Part II §3 (offer a workflow before
 translating and after proofreading) still apply and come last.
 
+**As built in step 6** (`pages/format.py`, `src/views/format_check.py`),
+where it differs from the list above:
+
+- **The first choice in the dropdown is "Clean up and apply a template"**,
+  which is today's page, unchanged. It is the default, and with no workflow
+  published the dropdown is not shown at all.
+- **Series and language are confirmed after the run**, as on the author page
+  (§J.2), and **Check again** re-runs with a correction.
+- **No "Select all | none" links** and **no second-document upload** yet. The
+  secondary workflows use neither a long stage list nor a second file; both
+  come with CSAS in step 9.
+- **Copy-sheet values are drawn in boxes with a copy button**, and the
+  outcome banner has the problem list for the email folded beneath it.
+- **A run is written to `format_runs` when it finishes**, and its ticked
+  manual items are saved as they are ticked. Each **Check again** is a new
+  row.
+- `src/views/format_check.py` holds what the staff page and the author page
+  share: which workflows a page offers, the stage tick boxes, the run, the
+  run record, the confirm boxes, and the report.
+
 ---
 
 ## J. The author app
@@ -932,10 +990,13 @@ differs from the list above:
   offered for download only when something was corrected or shrunk.
 - **The language starts from the browser's language**, with the toggle in the
   header.
-- **Runs are not recorded yet.** `format_runs` is written from step 6, for
-  both apps, once the excerpts question in §O.3 is answered.
+- **Runs are recorded from step 6.** An author's run keeps the checklist, the
+  file name, and the result of each item. What was found in the document
+  (the short quotes) is kept only when **Settings → Formatting → General →
+  Keep what was found in authors' documents** is on; it is off by default
+  (§O.3).
 - The report widget is `src/views/format_report.py`, shared with the staff
-  page in step 6.
+  page since step 6.
 
 ### J.3 The size prompt
 
@@ -1250,7 +1311,9 @@ of real submissions (§O.2).
 - **Should `csas_regional_copyedit` be offered on the author app** to
   regional offices once it exists?
 - **Author-run records:** keep short excerpts with the findings, or counts
-  only?
+  only? Built in step 6 as a setting that is off by default (results only),
+  so this is now a choice to make in Settings, not in code. The file name is
+  kept either way; say if that should also be dropped.
 - **Hosting for the author app:** a second container or service on the same
   host is assumed. Note that the current `Dockerfile` copies `i18n.py`,
   `styles.py`, and `utils.py` from the repository root, where they no longer
