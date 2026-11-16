@@ -111,6 +111,7 @@ def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes,
         "records": results["records"],
         "confirmed": results["confirmed"],
         "selections": results["confirmed"],
+        "metadata": results.get("metadata"),
         "run_id": run_id,
         "ticked": set(),
     }

@@ -3,6 +3,7 @@ import json
 import sys
 from pathlib import Path
 
+from src.dmapps import DmAppsError, as_values, fetch_publication_metadata
 from src.formatting.ai import MODEL_TASK, make_asker
 from src.formatting.definitions import expand_includes, load_workflow
 from src.formatting.report import confirmed_facts, render_text, to_records
@@ -25,6 +26,21 @@ def _from_bundle(bundle_path, slug):
     lists = {item["slug"]: item["body"] for item in bundle.get("reference_lists", [])}
     bodies = {item["slug"]: item["body"] for item in bundle.get("workflows", [])}
     return expand_includes(workflow["body"], bodies.get), layouts.get(workflow.get("publication_type"), {}), lists
+
+
+# Publication details for the Process ID the user typed, when the workflow
+# takes them from DM Apps. Returns (values, what happened); a lookup that
+# fails never stops the run, and the items that need the values fall back to
+# what was typed.
+def _metadata(definition, inputs):
+    process_id = str(inputs.get("process_id") or "").strip()
+    if (definition.get("options") or {}).get("metadata_source") != "dmapps" or not process_id:
+        return {}, None
+    try:
+        payload = fetch_publication_metadata(process_id)
+    except DmAppsError as error:
+        return {}, {"status": error.reason, "process_id": process_id}
+    return as_values(payload), {"status": "ok", "process_id": process_id}
 
 
 def main():
@@ -57,6 +73,8 @@ def main():
     header = WorkflowRepository(args.db).get(args.workflow) if Path(args.db).exists() else None
     templates = load_templates(args.db, header.publication_type) if header is not None else {}
 
+    inputs = json.loads(args.inputs) if args.inputs else {}
+    metadata, metadata_status = _metadata(definition, inputs)
     ai = make_asker(args.db, args.model_mode) if args.ai else None
     # A run that makes no model calls writes nothing to the runs table.
     with track_run(MODEL_TASK, args.db, args.model_mode, args.usage_id):
@@ -65,7 +83,8 @@ def main():
             lists=lists,
             second_bytes=Path(args.second).read_bytes() if args.second else None,
             templates=templates,
-            inputs=json.loads(args.inputs) if args.inputs else None,
+            inputs=inputs,
+            metadata=metadata,
             stage_keys=args.stages.split(",") if args.stages else None,
             apply_fixes=not args.no_fixes,
             ai=ai,
@@ -74,7 +93,10 @@ def main():
     if args.output:
         Path(args.output).write_bytes(docx_bytes)
     if args.results_out:
-        results = {"records": to_records(outcomes), "confirmed": confirmed_facts(layout, context)}
+        results = {
+            "records": to_records(outcomes), "confirmed": confirmed_facts(layout, context),
+            "metadata": metadata_status,
+        }
         Path(args.results_out).write_text(json.dumps(results, ensure_ascii=False), encoding="utf-8")
     report = render_text(definition, outcomes, args.lang)
     if args.report_out:

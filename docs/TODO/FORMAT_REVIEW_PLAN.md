@@ -1387,6 +1387,56 @@ Known gaps:
   cover page is not ended by a page break, "cover page" is much longer than
   the cover, and only its start is sent.
 
+### K.10 As built in step 11 (DM Apps metadata)
+
+The DM Apps endpoint does not exist yet. What is built is the consumer,
+written against the contract proposed in Part II §3.1, and it does nothing
+until the endpoint's address is put in `.env`.
+
+- **`src/dmapps.py`** is the only module that knows the endpoint.
+  `DMAPPS_METADATA_URL` is the address with `{process_id}` where the number
+  goes; `DMAPPS_API_TOKEN`, when set, is sent as `Authorization: Token …`
+  and is never stored in the database, a seed, or an export. Only digits are
+  accepted as a Process ID and only an http or https address is called. The
+  call uses the standard library and times out after 10 seconds.
+- **The Process ID box** is an input of `csas_pre_translation` and
+  `csas_final` marked `"needs": "dmapps"`. The Format page shows it only
+  when the address is set, so nothing changes for users until then. A
+  workflow looks details up when its option `metadata_source` is `dmapps`.
+- **Filling.** The four typed values of the metadata stage (report number,
+  release date, ISBN, catalogue number) fall back to DM Apps when their box
+  is empty (`or_metadata` on a `user_input` fact). What is typed always
+  wins. The ISBN, catalogue number, region, and title are taken for the
+  document's own language (`isbn_{language}`), and the posting date is
+  written the way the cover footer shows it ("June 2026", "Juin 2026").
+- **Verifying.** Values are only ever written over a placeholder, never over
+  a value already in the document. New checks compare what the document
+  holds with DM Apps: report number, ISBN, catalogue number, lead region in
+  the cover header, and title (the last as "Check this"). They are left out
+  of the report when no Process ID was given. The lead-region check is also
+  in the pre-translation Cover stage, beside the tick box it can replace.
+- **When the lookup fails** (no such process, DM Apps unreachable, not a
+  number), the run carries on without the values and the page says what
+  happened above the report.
+- **`scripts/dmapps_stub.py`** serves the contract on `127.0.0.1:8765` for
+  trying the box before the real endpoint exists.
+
+To be settled with the endpoint (Part II §11):
+
+- The address, the field names, and the authentication scheme. Field names
+  appear only in the `csas` layout's facts, so a renamed field is a change
+  in Settings → Formatting → Document layout, not in code. A different
+  authorisation header is a one-line change in `src/dmapps.py`.
+- Whether `lead_region_en` is "Pacific" or "Pacific Region". The check looks
+  for the DM Apps value inside the cover header, so either works.
+- `document_type` and `issn` are not compared: the codes DM Apps uses for
+  each series are not known, and one ISSN field cannot hold both languages'
+  numbers.
+- The answer is not cached; each run with a Process ID makes one call.
+- The pre-translation tick box "matches the lead region in the CSAS App" is
+  still shown when the automatic check ran.
+- Secondary publications have no metadata source (Part II §12).
+
 ## L. Seeding and the shipped originals
 
 - Definitions ship as JSON files in the repository, in the export format:
@@ -1447,7 +1497,7 @@ something that works. Effort is one developer, in working days, and rough.
 | 8 | **Settings, part 2 (create):** add-a-rule flow, try-this-rule, duplicate, import a checklist, template upload with derivation, document-layout screen. *Built; see §K.7* | A maintainer can build a new workflow | 8 to 10 |
 | 9 | **CSAS:** the `csas` layout (cover header and footer, running headers, RES front matter); second batch of rule types (`heading_structure`, `list_structure`, `element_property`, `set_property`, `image_matches`, `document_property`, `cross_document`); seed the three CSAS workflows and lists | **Third release: CSAS pre-translation and final** | 12 to 16 |
 | 10 | **AI checks:** `ai_check`, the prompts from Part II §7 as category `format`, the `format` model task, cost recording. *Built; see §K.9* | Title case, author format, and address checks | 3 to 4 |
-| 11 | **DM Apps metadata** (Part II §3.1) filling the metadata facts | Metadata stage without typing | 3 to 5, plus the endpoint |
+| 11 | **DM Apps metadata** (Part II §3.1) filling the metadata facts. *Consumer built against the proposed contract; see §K.10* | Metadata stage without typing | 3 to 5, plus the endpoint |
 | 12 | **Later:** Translate-page hooks; reopening a saved run; findings as Word comments; the curated CSAS style spec moved into `templates.derived` | | as needed |
 
 About 9 to 11 weeks through step 9, in line with the ROADMAP's estimate for

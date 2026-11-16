@@ -11,6 +11,7 @@ from src.i18n import get_lang, t
 from src.page_state import PageState
 from src.pipeline import Step, run_pipeline
 from src.proofreader import DEFAULT_DB_PATH
+from src import dmapps
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
@@ -266,6 +267,9 @@ def _render_workflow(page_state, running, workflow):
     for item in definition.get("inputs") or []:
         if item.get("stages") and not set(item["stages"]) & set(stage_keys):
             continue
+        # The Process ID box appears once the DM Apps address is set up.
+        if item.get("needs") == "dmapps" and not dmapps.is_configured():
+            continue
         if item.get("widget") == "choice":
             choice_labels = {"": pick(item.get("empty_label"), language)}
             for choice in item.get("choices") or []:
@@ -372,6 +376,11 @@ def _render_workflow(page_state, running, workflow):
 
     if result is not None:
         st.divider()
+        looked_up = result.get("metadata")
+        if looked_up is not None and looked_up["status"] == "ok":
+            st.caption(t("format.metadata_ok", process_id=looked_up["process_id"]))
+        elif looked_up is not None:
+            st.warning(t(f"format.metadata_{looked_up['status']}", process_id=looked_up["process_id"]))
         outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
 
         st.divider()

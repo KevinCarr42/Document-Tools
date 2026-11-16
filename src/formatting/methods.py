@@ -15,6 +15,7 @@ Fact = namedtuple("Fact", ["key", "value", "found", "block", "note"])
 # facts — the facts found so far; a fact can build on those defined before it.
 FactContext = namedtuple("FactContext", ["snapshot", "regions", "lists", "inputs", "metadata", "facts"])
 
+_FIELD_PART = re.compile(r"\{(\w+)\}")
 _TRAILING_BRACKETS = re.compile(r"\s*\([^)]*\)\s*$")
 
 
@@ -321,12 +322,26 @@ def fact_detected_language(context, definition, blocks):
     return language, None
 
 
+# The name of a metadata field can use a value read earlier in the layout:
+# "isbn_{language}" is isbn_en in an English document.
+def _metadata_value(context, field):
+    def earlier(match):
+        fact = context.facts.get(match.group(1))
+        return str(fact.value) if fact is not None and fact.found else ""
+    return context.metadata.get(_FIELD_PART.sub(earlier, str(field or "")))
+
+
+# What the user typed; "or_metadata" names the metadata field to use when the
+# box was left empty, so what is typed always wins.
 def fact_user_input(context, definition, blocks):
-    return context.inputs.get(definition.get("input") or definition.get("key")), None
+    value = context.inputs.get(definition.get("input") or definition.get("key"))
+    if value in (None, "") and definition.get("or_metadata"):
+        value = _metadata_value(context, definition["or_metadata"])
+    return value, None
 
 
 def fact_metadata(context, definition, blocks):
-    return context.metadata.get(definition.get("field") or definition.get("key")), None
+    return _metadata_value(context, definition.get("field") or definition.get("key")), None
 
 
 def fact_today(context, definition, blocks):

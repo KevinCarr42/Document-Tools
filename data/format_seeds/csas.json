@@ -302,22 +302,71 @@
           {
             "key": "report_number_input",
             "method": "user_input",
-            "input": "report_number"
+            "input": "report_number",
+            "or_metadata": "publication_number"
           },
           {
             "key": "release_date_input",
             "method": "user_input",
-            "input": "release_date"
+            "input": "release_date",
+            "or_metadata": "release_date_{language}"
           },
           {
             "key": "isbn_input",
             "method": "user_input",
-            "input": "isbn"
+            "input": "isbn",
+            "or_metadata": "isbn_{language}"
           },
           {
             "key": "catalogue_number_input",
             "method": "user_input",
-            "input": "catalogue_number"
+            "input": "catalogue_number",
+            "or_metadata": "catalog_number_{language}"
+          },
+          {
+            "key": "dm_report_number",
+            "name": {
+              "en": "Report number in DM Apps",
+              "fr": "Numéro du rapport dans DM Apps"
+            },
+            "method": "metadata",
+            "field": "publication_number"
+          },
+          {
+            "key": "dm_isbn",
+            "name": {
+              "en": "ISBN in DM Apps",
+              "fr": "ISBN dans DM Apps"
+            },
+            "method": "metadata",
+            "field": "isbn_{language}"
+          },
+          {
+            "key": "dm_catalogue_number",
+            "name": {
+              "en": "Catalogue number in DM Apps",
+              "fr": "Numéro de catalogue dans DM Apps"
+            },
+            "method": "metadata",
+            "field": "catalog_number_{language}"
+          },
+          {
+            "key": "dm_lead_region",
+            "name": {
+              "en": "Lead region in DM Apps",
+              "fr": "Région responsable dans DM Apps"
+            },
+            "method": "metadata",
+            "field": "lead_region_{language}"
+          },
+          {
+            "key": "dm_title",
+            "name": {
+              "en": "Title in DM Apps",
+              "fr": "Titre dans DM Apps"
+            },
+            "method": "metadata",
+            "field": "title_{language}"
           }
         ]
       }
@@ -1068,7 +1117,8 @@
         },
         "second_document": "none",
         "options": {
-          "apply_fixes_default": true
+          "apply_fixes_default": true,
+          "metadata_source": "dmapps"
         },
         "stages": [
           {
@@ -1149,6 +1199,27 @@
                   "fr": "La région dans l'en-tête de la page couverture correspond à la région responsable dans l'application du SCAS"
                 },
                 "settings": {}
+              },
+              {
+                "key": "pt_lead_region_dm",
+                "type": "text_present",
+                "mode": "check",
+                "title": {
+                  "en": "The region in the cover header is the lead region in DM Apps",
+                  "fr": "La région dans l'en-tête de la page couverture est la région responsable dans DM Apps"
+                },
+                "settings": {
+                  "region": "cover_header",
+                  "text": [
+                    "{dm_lead_region}"
+                  ],
+                  "ignore_case": true
+                },
+                "skip_without": "dm_lead_region",
+                "help": {
+                  "en": "Checked only when a Process ID is given.",
+                  "fr": "Vérifié seulement lorsqu'un numéro de processus est fourni."
+                }
               },
               {
                 "key": "pt_series_line",
@@ -1615,6 +1686,24 @@
               }
             ]
           }
+        ],
+        "inputs": [
+          {
+            "key": "process_id",
+            "widget": "text",
+            "needs": "dmapps",
+            "label": {
+              "en": "DM Apps Process ID (optional)",
+              "fr": "Numéro de processus dans DM Apps (facultatif)"
+            },
+            "help": {
+              "en": "The lead region is read from DM Apps and compared with the cover header.",
+              "fr": "La région responsable est lue dans DM Apps et comparée à l'en-tête de la page couverture."
+            },
+            "stages": [
+              "cover"
+            ]
+          }
         ]
       }
     },
@@ -1634,9 +1723,26 @@
         },
         "second_document": "optional",
         "options": {
-          "apply_fixes_default": true
+          "apply_fixes_default": true,
+          "metadata_source": "dmapps"
         },
         "inputs": [
+          {
+            "key": "process_id",
+            "widget": "text",
+            "needs": "dmapps",
+            "label": {
+              "en": "DM Apps Process ID (optional)",
+              "fr": "Numéro de processus dans DM Apps (facultatif)"
+            },
+            "help": {
+              "en": "The publication's details are read from DM Apps and used wherever a box below is left empty. What you type in a box always wins.",
+              "fr": "Les détails de la publication sont lus dans DM Apps et utilisés partout où une case ci-dessous est laissée vide. Ce que vous saisissez dans une case a toujours priorité."
+            },
+            "stages": [
+              "metadata"
+            ]
+          },
           {
             "key": "report_number",
             "widget": "text",
@@ -2075,6 +2181,93 @@
                 "settings": {
                   "value": "report_number"
                 }
+              },
+              {
+                "key": "md_dm_number",
+                "type": "values_equal",
+                "mode": "check",
+                "title": {
+                  "en": "The report number matches DM Apps",
+                  "fr": "Le numéro du rapport correspond à DM Apps"
+                },
+                "settings": {
+                  "values": [
+                    "report_number",
+                    "dm_report_number"
+                  ]
+                },
+                "skip_without": "dm_report_number"
+              },
+              {
+                "key": "md_dm_isbn",
+                "type": "values_equal",
+                "mode": "check",
+                "title": {
+                  "en": "The ISBN matches DM Apps",
+                  "fr": "L'ISBN correspond à DM Apps"
+                },
+                "settings": {
+                  "values": [
+                    "isbn",
+                    "dm_isbn"
+                  ],
+                  "ignore_spaces": true
+                },
+                "skip_without": "dm_isbn"
+              },
+              {
+                "key": "md_dm_catalogue",
+                "type": "values_equal",
+                "mode": "check",
+                "title": {
+                  "en": "The catalogue number matches DM Apps",
+                  "fr": "Le numéro de catalogue correspond à DM Apps"
+                },
+                "settings": {
+                  "values": [
+                    "catalogue_number",
+                    "dm_catalogue_number"
+                  ],
+                  "ignore_spaces": true,
+                  "ignore_case": true
+                },
+                "skip_without": "dm_catalogue_number"
+              },
+              {
+                "key": "md_dm_region",
+                "type": "text_present",
+                "mode": "check",
+                "title": {
+                  "en": "The region in the cover header is the lead region in DM Apps",
+                  "fr": "La région dans l'en-tête de la page couverture est la région responsable dans DM Apps"
+                },
+                "settings": {
+                  "region": "cover_header",
+                  "text": [
+                    "{dm_lead_region}"
+                  ],
+                  "ignore_case": true
+                },
+                "skip_without": "dm_lead_region"
+              },
+              {
+                "key": "md_dm_title",
+                "type": "values_equal",
+                "mode": "check",
+                "title": {
+                  "en": "The title matches the title in DM Apps",
+                  "fr": "Le titre correspond au titre dans DM Apps"
+                },
+                "settings": {
+                  "values": [
+                    "title",
+                    "dm_title"
+                  ],
+                  "ignore_case": true,
+                  "ignore_punctuation": true
+                },
+                "skip_without": "dm_title",
+                "severity": "check_this"
               },
               {
                 "key": "md_page_count",

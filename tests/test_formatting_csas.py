@@ -448,7 +448,9 @@ class TestSeed:
     def test_final_asks_for_the_other_language_and_the_numbers(self):
         final = WORKFLOWS["csas_final"]
         assert final["second_document"] == "optional"
-        assert [item["key"] for item in final["inputs"]] == ["report_number", "release_date", "isbn", "catalogue_number"]
+        assert [item["key"] for item in final["inputs"]] == [
+            "process_id", "report_number", "release_date", "isbn", "catalogue_number",
+        ]
 
     def test_no_sign_in_details(self):
         text = (ROOT / "data" / "format_seeds" / "csas.json").read_text(encoding="utf-8").casefold()
