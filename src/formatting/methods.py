@@ -168,9 +168,9 @@ def region_footer(snapshot, definition, regions):
 
 
 REGION_METHODS = {
+    "whole_document": region_whole_document,
     "header": region_header,
     "footer": region_footer,
-    "whole_document": region_whole_document,
     "first_page": region_first_page,
     "page_containing": region_page_containing,
     "page_after": region_page_after,
