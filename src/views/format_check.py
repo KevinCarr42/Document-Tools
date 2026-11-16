@@ -3,7 +3,8 @@ from collections import namedtuple
 import streamlit as st
 
 from src.formatting.definitions import DefinitionRepository, load_workflow, top_level_stages
-from src.formatting.report import confirm_choices, outcomes_from_records, pick, run_record
+from src.formatting.editing import expanded
+from src.formatting.report import confirm_choices, outcomes_from_records, pick, render_text, run_record
 from src.i18n import get_lang, t
 from src.repositories import AppSettingRepository, FormatRunRepository, WorkflowRepository
 from src.subprocess_helpers import run_format
@@ -132,3 +133,59 @@ def render_result(db_path, workflow, result, key_prefix, disabled):
         FormatRunRepository(db_path).set_ticked(result["run_id"], ticked)
         result["ticked"] = ticked
     return outcomes, ticked
+
+
+# The earlier runs made from this browser, newest first. The document of a
+# run is never kept, so a reopened run is its report and its tick boxes.
+def render_saved_runs(db_path, app, disabled):
+    usage_id = st.session_state.get("usage_id")
+    if not usage_id:
+        return
+    runs = {run.id: run for run in FormatRunRepository(db_path).recent_for(app, usage_id)}
+    if not runs:
+        return
+    language = get_lang()
+    definitions = DefinitionRepository(db_path)
+    versions = {
+        run.id: definitions.get_version("workflow", run.workflow_slug, run.workflow_version) for run in runs.values()
+    }
+    labels = {}
+    for run in runs.values():
+        version = versions[run.id]
+        name = pick(version.body.get("name"), language) if version is not None else run.workflow_slug
+        labels[run.id] = f"{run.created_at} UTC — {run.document_name or '?'} — {name}"
+    with st.expander(t("format.saved_runs", count=len(runs))):
+        st.caption(t("format.saved_runs_help"))
+        run_id = st.selectbox(
+            t("format.saved_runs_pick"),
+            options=list(labels),
+            index=None,
+            format_func=lambda option: labels[option],
+            key="format_saved_run",
+            disabled=disabled,
+        )
+        if run_id is None:
+            return
+        run = runs[run_id]
+        if versions[run_id] is None:
+            st.info(t("format.saved_run_gone"))
+            return
+        definition = expanded(db_path, versions[run_id].body)
+        outcomes = outcomes_from_records(definition, run.results["records"])
+        saved_ticks = set(run.results.get("ticked") or [])
+        key_prefix = f"format_saved_{run_id}"
+        for rule_key in saved_ticks:
+            st.session_state.setdefault(f"{key_prefix}_tick_{rule_key}", True)
+        ticked = render_report(outcomes, key_prefix, definition)
+        if ticked != saved_ticks:
+            FormatRunRepository(db_path).set_ticked(run_id, ticked)
+        report_name = f"{(run.document_name or 'document').rsplit('.', 1)[0]}_report.txt"
+        st.download_button(
+            label=t("format.download_report", filename=report_name),
+            data=((run.document_name or "") + "\n" + render_text(definition, outcomes, language, ticked)).encode("utf-8"),
+            file_name=report_name,
+            mime="text/plain",
+            type="tertiary",
+            key=f"{key_prefix}_download",
+            disabled=disabled,
+        )

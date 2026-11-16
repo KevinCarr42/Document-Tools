@@ -14,6 +14,7 @@ from src.page_state import PageState
 from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
+from src.views.translate_format import render_format_check
 
 MAX_BYTES = SYNC_DOCUMENT_TRANSLATION_MAX_BYTES
 
@@ -60,6 +61,7 @@ with col:
             st.info(t("translate.shrink_info"))
         
         if st.session_state.translated_bytes is None:
+            render_format_check(page_state, running, "format_before", uploaded.getvalue, uploaded.name)
             if st.button(t("translate.button"), type="primary", disabled=running):
                 page_state.start_job("translate")
         
@@ -230,6 +232,15 @@ with col:
                 on_click="ignore",
             )
     
+        # The newest version of the translation, with the original beside it.
+        latest = st.session_state.translate_proofread_result
+        render_format_check(
+            page_state, running, "format_after",
+            lambda: latest["docx_bytes"] if latest is not None else st.session_state.translated_bytes,
+            latest["docx_name"] if latest is not None else st.session_state.translated_name,
+            second=st.session_state.translate_source_bytes,
+        )
+
     # Translation errors land under the translate button and proofreading errors
     # under the proofread button: whichever section is last on the page.
     page_state.show_job_messages()

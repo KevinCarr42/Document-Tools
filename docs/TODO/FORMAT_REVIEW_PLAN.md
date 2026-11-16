@@ -1437,6 +1437,56 @@ To be settled with the endpoint (Part II §11):
   still shown when the automatic check ran.
 - Secondary publications have no metadata source (Part II §12).
 
+### K.11 As built in step 12 (later items)
+
+Three of the four items are built. The fourth is proposed, not built.
+
+- **Reopening a saved run.** The staff Format page ends with "Earlier
+  checks": the runs made from this browser (its anonymous usage ID), newest
+  first. Opening one shows its report against the version of the workflow it
+  ran with, and its tick boxes, which can go on being ticked and are saved.
+  The document is never kept, so there is no document to download again.
+  A browser with no usage ID, or with no runs, sees nothing.
+- **Findings as Word comments.** When a run has problems or items to check,
+  the Format page offers a second download: a copy of the checked document
+  with each finding as a comment on the paragraph it is about
+  (`src/formatting/comments.py`). A finding carries the words it quoted, not
+  a position, so its paragraph is found again by those words. What can't be
+  placed (no quote, a quote under 8 characters, or words not found) is
+  listed in one comment at the top. The copy is built when the button is
+  clicked. A check for "no comments" run on that copy would report them, and
+  the button's help text says to delete them before the document goes on.
+- **Translate-page hooks** (`src/views/translate_format.py`). Before
+  translating, "Check the formatting before translating" offers the
+  workflows that need one document. After translating (and after
+  proofreading, when that was run), "Compare the formatting of the two
+  language versions" offers the workflows that take a second document and
+  runs them on the newest translation with the original beside it. Both
+  only report: no fixes, no AI, no typed values, default stages. Each run
+  is recorded like one from the Format page.
+
+Not built, and proposed for discussion first: **moving the curated CSAS
+style spec into `templates.derived`.** `data/format_specs/csas_publication.json`
+drives the working "Template styles" pass (`src/doc_styler.py`). It was
+derived from the templates and then curated by hand into two families, and
+`derive()` reads no style properties today. Moving it means: reading fonts,
+sizes, spacing, and page setup from an uploaded template; deciding what
+happens to the hand-made choices (the two families, the neutralised
+non-spec styles, the fixed theme); and pointing `doc_styler` at the active
+template. The gain is that a new template version updates the styles with
+no code change. The risk is a regression in a pass that works. It should be
+its own step, with the current spec kept as the fallback and a comparison
+of derived against curated for all ten templates before switching.
+
+Known gaps:
+
+- Earlier checks are tied to the browser, not to a person: clearing cookies
+  or using another machine starts an empty list.
+- A comment is placed on the first paragraph that contains the quote, which
+  can be the wrong one when the same words appear twice.
+- The Translate-page checks were tested through their view with the test
+  harness, not by uploading on the real page.
+
 ## L. Seeding and the shipped originals
 
 - Definitions ship as JSON files in the repository, in the export format:
@@ -1498,7 +1548,7 @@ something that works. Effort is one developer, in working days, and rough.
 | 9 | **CSAS:** the `csas` layout (cover header and footer, running headers, RES front matter); second batch of rule types (`heading_structure`, `list_structure`, `element_property`, `set_property`, `image_matches`, `document_property`, `cross_document`); seed the three CSAS workflows and lists | **Third release: CSAS pre-translation and final** | 12 to 16 |
 | 10 | **AI checks:** `ai_check`, the prompts from Part II §7 as category `format`, the `format` model task, cost recording. *Built; see §K.9* | Title case, author format, and address checks | 3 to 4 |
 | 11 | **DM Apps metadata** (Part II §3.1) filling the metadata facts. *Consumer built against the proposed contract; see §K.10* | Metadata stage without typing | 3 to 5, plus the endpoint |
-| 12 | **Later:** Translate-page hooks; reopening a saved run; findings as Word comments; the curated CSAS style spec moved into `templates.derived` | | as needed |
+| 12 | **Later:** Translate-page hooks; reopening a saved run; findings as Word comments; the curated CSAS style spec moved into `templates.derived`. *First three built, the last proposed; see §K.11* | | as needed |
 
 About 9 to 11 weeks through step 9, in line with the ROADMAP's estimate for
 the full formatting pipeline. Steps 7 and 8 are the No-Code Extensibility

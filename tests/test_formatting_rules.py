@@ -572,7 +572,10 @@ class TestReport:
 class TestTranslations:
     def _used(self):
         used = set()
-        for name in ("formatting/rule_types.py", "formatting/runner.py", "formatting/report.py", "views/format_report.py"):
+        for name in (
+                "formatting/rule_types.py", "formatting/runner.py", "formatting/report.py",
+                "formatting/comments.py", "views/format_report.py",
+        ):
             source = (ROOT / "src" / name).read_text(encoding="utf-8")
             used.update(re.findall(r"""["'](formatting\.\w+)["']""", source))
         return used

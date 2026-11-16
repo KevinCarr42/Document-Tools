@@ -639,6 +639,16 @@ class FormatRunRepository:
         ).fetchall()
         return [self._run(row) for row in rows]
 
+    # usage_id is the anonymous ID of a browser (src/access.py), so these are
+    # the runs made from it.
+    def recent_for(self, app, usage_id, limit=20):
+        rows = self._conn.execute(
+            f"SELECT {self._COLS} FROM format_runs WHERE app = ? AND usage_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (app, usage_id, limit),
+        ).fetchall()
+        return [self._run(row) for row in rows]
+
     def _run(self, row):
         return FormatRun(*row[:4], json.loads(row[4]), row[5], json.loads(row[6]), *row[7:])
 

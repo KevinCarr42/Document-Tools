@@ -6,6 +6,7 @@ from src.doc_finalizer import finalize_document_bytes
 from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes, available_templates
+from src.formatting.comments import add_comments
 from src.formatting.report import pick, render_text
 from src.i18n import get_lang, t
 from src.page_state import PageState
@@ -15,7 +16,9 @@ from src import dmapps
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
-from src.views.format_check import has_ai_items, offered_workflows, render_result, render_stage_choices, run_check
+from src.views.format_check import (
+    has_ai_items, offered_workflows, render_result, render_saved_runs, render_stage_choices, run_check,
+)
 
 DB_PATH = str(DEFAULT_DB_PATH)
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -394,6 +397,18 @@ def _render_workflow(page_state, running, workflow):
                 key="format_download_document",
                 disabled=running,
             )
+        if any(outcome.status in ("problem", "check_this") for outcome in outcomes):
+            # Built when the button is clicked, not on every redraw.
+            st.download_button(
+                label=t("format.download_commented", filename=f"{stem}_comments.docx"),
+                data=lambda: add_comments(result["docx"], outcomes, language)[0],
+                file_name=f"{stem}_comments.docx",
+                mime=DOCX_MIME,
+                type="tertiary",
+                help=t("format.download_commented_help"),
+                key="format_download_commented",
+                disabled=running,
+            )
         st.download_button(
             label=t("format.download_report", filename=f"{stem}_report.txt"),
             data=(uploaded.name + "\n" + render_text(definition, outcomes, language, ticked)).encode("utf-8"),
@@ -432,5 +447,7 @@ with col:
         _render_cleanup(page_state, running)
     else:
         _render_workflow(page_state, running, workflows[choice])
+    if workflows:
+        render_saved_runs(DB_PATH, "staff", running)
 
 page_state.finish_job()
