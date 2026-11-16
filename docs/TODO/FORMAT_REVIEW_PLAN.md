@@ -928,6 +928,26 @@ where it differs from the list above:
   share: which workflows a page offers, the stage tick boxes, the run, the
   run record, the confirm boxes, and the report.
 
+**As built in step 7** (`data/format_seeds/cleanup.json`):
+
+- **`cleanup` is a seeded workflow** of four stages (clean up, template
+  styles, numbers and punctuation, finalise), each one `run_pass` rule. Once
+  it is published it takes the place of the built-in first choice in the
+  dropdown. The built-in options remain in `pages/format.py` as the fallback
+  for a database that has not been seeded; they can be deleted once every
+  deployment has run the seed script.
+- **Template and locale are `choice` inputs** (`widget: "choice"`, with
+  `choices` and an `empty_label`), drawn as radio buttons and shown only
+  while their stage is ticked. The rules read them as `{template}` and
+  `{locale}` through two `user_input` facts on a small `any_document`
+  layout, and carry `skip_without`, so a pass with nothing chosen is left
+  out, as before.
+- **"Reduce size of images?" is a workflow option** (`options.
+  offer_reduce_images`), not a rule, because it runs before the document is
+  read. Only `cleanup` sets it.
+- **The report is the standard one** (one line per pass, with the number of
+  changes). The per-fix counts of the old text report are not carried over.
+
 ---
 
 ## J. The author app
@@ -1153,6 +1173,49 @@ doing it, and everything lands as a draft. This is the backup, the way to
 move between deployments, and the way a developer delivers an updated
 workflow to a running app.
 
+### K.6 As built in step 7
+
+Settings → Formatting (`src/views/settings_formatting.py`) has four sections,
+chosen at the top of the one screen instead of the five cards of §K.1:
+**Workflows**, **Lists**, **Export and import**, and **General**. Templates
+and Document layout come with step 8. Where the result differs from §K.2 to
+§K.5:
+
+- **Every save is a draft at once.** There is no separate "Save draft"
+  button: saving a rule, a stage, a move, or a list writes the single draft,
+  and saving something back to what is published drops the draft
+  (`src/formatting/editing.py`, `save_working`). Publish asks for a note and
+  is refused, with the reasons listed, while validation finds problems.
+- **Stages and rules are picked from two lists on the left**; the selected
+  rule's form is on the right. The form is generated from the rule type's
+  `settings`, with one renderer per widget kind
+  (`src/views/formatting_workflow_editor.py`). Search patterns sit under
+  **Advanced**. A rule whose type the app does not have can have its wording
+  changed and nothing else.
+- **Only existing rules are edited.** The kind of rule and fix/check/manual
+  are shown, not changed; a "for the row where" setting keeps its columns and
+  lets the values be re-pointed; the items of a copy sheet can be reworded
+  but not added to. Adding, deleting, and duplicating come with step 8.
+- **"Shown to" takes effect immediately** and is not versioned, because it
+  lives on the `workflows` row, not in the definition.
+- **Test on a document** runs the workflow as it stands in the editor,
+  unpublished changes included, through the same subprocess as a real run
+  (`run_format(..., bundle=...)`), with the lists and layout as published.
+  Nothing is written to `format_runs`. "Try this rule" is step 8.
+- **History** (`src/views/formatting_versions.py`) is the same panel on
+  workflows and lists: each version with its date, who, and note, **Compare
+  with current** (a plain list of what differs, from `editing.compare`),
+  **Restore**, and **Restore the original version**. An updated shipped
+  original shows the §L notice above it.
+- **Lists** are edited in a grid. Text too long for a grid cell (the
+  explanatory material pages) is edited in a box of its own beneath it, one
+  row at a time. The screen says which published workflows use the list.
+  Columns are not editable yet.
+- **Export and import** also lists everything **waiting to be published**,
+  lists and layouts first, each with a Publish button. Until the
+  document-layout screen exists this is the only place an imported layout
+  can be published.
+
 ---
 
 ## L. Seeding and the shipped originals
@@ -1211,7 +1274,7 @@ something that works. Effort is one developer, in working days, and rough.
 | 4 | **Seed Secondary:** `secondary_series` and `secondary_statements` lists, the `secondary` layout, `secondary_author` (anything not yet automatic entered as manual) | The whole author checklist is in the database | 3 |
 | 5 | **Author app:** `author_app.py`, the page, the on-screen report, the size prompt, Settings → Formatting → General | **First release: authors can check a document** | 3 to 4 |
 | 6 | **Staff Format page:** workflow dropdown, stage checkboxes, inputs, report, `format_runs`. `secondary_processing` with `include`, `show_facts`, `insert_value`, and the outcome banner | **Second release: the team's secondary process** | 5 to 6 |
-| 7 | **Settings, part 1 (maintain):** workflow editor for existing rules (wording, settings, order, switch off), History, Restore, Restore original, Test on a document, list editor, export and import screens. Then move today's Format options into the `cleanup` workflow | A maintainer can change and restore everything shipped | 8 to 10 |
+| 7 | **Settings, part 1 (maintain):** workflow editor for existing rules (wording, settings, order, switch off), History, Restore, Restore original, Test on a document, list editor, export and import screens. Then move today's Format options into the `cleanup` workflow. *Built; see §K.6 and §I* | A maintainer can change and restore everything shipped | 8 to 10 |
 | 8 | **Settings, part 2 (create):** add-a-rule flow, try-this-rule, duplicate, import a checklist, template upload with derivation, document-layout screen | A maintainer can build a new workflow | 8 to 10 |
 | 9 | **CSAS:** the `csas` layout (cover header and footer, running headers, RES front matter); second batch of rule types (`heading_structure`, `list_structure`, `element_property`, `set_property`, `image_matches`, `document_property`, `cross_document`); seed the three CSAS workflows and lists | **Third release: CSAS pre-translation and final** | 12 to 16 |
 | 10 | **AI checks:** `ai_check`, the prompts from Part II §7 as category `format`, the `format` model task, cost recording | Title case, author format, and address checks | 3 to 4 |

@@ -1,0 +1,304 @@
+import copy
+import difflib
+import json
+from collections import namedtuple
+
+from src.formatting.definitions import DefinitionRepository, expand_includes, export_workflow, referenced_lists
+from src.repositories import WorkflowRepository
+
+# What the Settings screens do to a definition, kept apart from the screens
+# so it can be tested without them.
+
+# message is an i18n key; a param that is a {"en", "fr"} dict is resolved to
+# the reader's language when shown (the same convention as Finding).
+Change = namedtuple("Change", ["message", "params"])
+
+_WORDING = ("title", "help")
+_NOT_SETTINGS = _WORDING + ("key", "off")
+
+
+# What a maintainer edits: the unpublished changes when there are some,
+# otherwise the published version. Returns (body, has_draft); the body is a
+# copy, so it can be changed freely before it is saved.
+def working_body(definitions, kind, slug):
+    draft = definitions.draft(kind, slug)
+    source = draft or definitions.live(kind, slug)
+    if source is None:
+        return None, False
+    return copy.deepcopy(source.body), draft is not None
+
+
+# Every edit is saved as the draft at once. Editing something back to what is
+# published leaves nothing to publish, so the draft is dropped.
+def save_working(definitions, kind, slug, body, author=None):
+    live = definitions.live(kind, slug)
+    if live is not None and live.body == body:
+        definitions.discard_draft(kind, slug)
+        return
+    definitions.save_draft(kind, slug, body, author)
+
+
+def find_stage(body, stage_key):
+    return next((stage for stage in body.get("stages") or [] if stage.get("key") == stage_key), None)
+
+
+def find_rule(body, stage_key, rule_key):
+    stage = find_stage(body, stage_key) or {}
+    return next((rule for rule in stage.get("rules") or [] if rule.get("key") == rule_key), None)
+
+
+def _move(items, position, delta):
+    target = position + delta
+    if 0 <= target < len(items):
+        items[position], items[target] = items[target], items[position]
+
+
+# delta is -1 (up) or 1 (down); a move past either end does nothing.
+def move_stage(body, stage_key, delta):
+    stages = body.get("stages") or []
+    position = next((index for index, stage in enumerate(stages) if stage.get("key") == stage_key), None)
+    if position is not None:
+        _move(stages, position, delta)
+
+
+def move_rule(body, stage_key, rule_key, delta):
+    rules = (find_stage(body, stage_key) or {}).get("rules") or []
+    position = next((index for index, rule in enumerate(rules) if rule.get("key") == rule_key), None)
+    if position is not None:
+        _move(rules, position, delta)
+
+
+# ---- Compare ----
+# A plain list of what differs going from "old" to "new".
+
+def _name(item, fallback_key="key"):
+    return item.get("name") or item.get("title") or item.get("label") or item.get(fallback_key)
+
+
+def _same_order(old_keys, new_keys):
+    shared = set(old_keys) & set(new_keys)
+    return [key for key in old_keys if key in shared] == [key for key in new_keys if key in shared]
+
+
+def compare_workflows(old, new):
+    changes = []
+    if old.get("name") != new.get("name"):
+        changes.append(Change("fmt.cmp.name_changed", {}))
+    if old.get("description") != new.get("description"):
+        changes.append(Change("fmt.cmp.description_changed", {}))
+    if old.get("options") != new.get("options") or old.get("second_document") != new.get("second_document"):
+        changes.append(Change("fmt.cmp.options_changed", {}))
+    if old.get("inputs") != new.get("inputs"):
+        changes.append(Change("fmt.cmp.inputs_changed", {}))
+
+    old_stages = {stage.get("key"): stage for stage in old.get("stages") or []}
+    new_stages = {stage.get("key"): stage for stage in new.get("stages") or []}
+    # rule key -> (stage, rule); a rule keeps its key when it moves stage.
+    old_rules = {rule.get("key"): (stage, rule) for stage in old_stages.values() for rule in stage.get("rules") or []}
+    new_rules = {rule.get("key"): (stage, rule) for stage in new_stages.values() for rule in stage.get("rules") or []}
+
+    for key, stage in new_stages.items():
+        if key not in old_stages:
+            changes.append(Change("fmt.cmp.stage_added", {"stage": _name(stage)}))
+    for key, stage in old_stages.items():
+        if key not in new_stages:
+            changes.append(Change("fmt.cmp.stage_removed", {"stage": _name(stage)}))
+    if not _same_order(list(old_stages), list(new_stages)):
+        changes.append(Change("fmt.cmp.stages_reordered", {}))
+
+    for key, new_stage in new_stages.items():
+        old_stage = old_stages.get(key)
+        if old_stage is None:
+            continue
+        if old_stage.get("name") != new_stage.get("name"):
+            changes.append(Change("fmt.cmp.stage_renamed", {"stage": _name(new_stage)}))
+        old_settings = {name: value for name, value in old_stage.items() if name not in ("name", "rules")}
+        new_settings = {name: value for name, value in new_stage.items() if name not in ("name", "rules")}
+        if old_settings != new_settings:
+            changes.append(Change("fmt.cmp.stage_changed", {"stage": _name(new_stage)}))
+        old_keys = [rule.get("key") for rule in old_stage.get("rules") or []]
+        new_keys = [rule.get("key") for rule in new_stage.get("rules") or []]
+        if not _same_order(old_keys, new_keys):
+            changes.append(Change("fmt.cmp.rules_reordered", {"stage": _name(new_stage)}))
+
+    for key, (stage, rule) in new_rules.items():
+        params = {"rule": _name(rule), "stage": _name(stage)}
+        if key not in old_rules:
+            changes.append(Change("fmt.cmp.rule_added", params))
+            continue
+        old_stage, old_rule = old_rules[key]
+        if old_stage.get("key") != stage.get("key"):
+            changes.append(Change("fmt.cmp.rule_moved", params))
+        if bool(old_rule.get("off")) != bool(rule.get("off")):
+            changes.append(Change("fmt.cmp.rule_off" if rule.get("off") else "fmt.cmp.rule_on", params))
+        if any(old_rule.get(part) != rule.get(part) for part in _WORDING):
+            changes.append(Change("fmt.cmp.rule_reworded", params))
+        old_rest = {name: value for name, value in old_rule.items() if name not in _NOT_SETTINGS}
+        new_rest = {name: value for name, value in rule.items() if name not in _NOT_SETTINGS}
+        if old_rest != new_rest:
+            changes.append(Change("fmt.cmp.rule_settings", params))
+    for key, (stage, rule) in old_rules.items():
+        if key not in new_rules:
+            changes.append(Change("fmt.cmp.rule_removed", {"rule": _name(rule), "stage": _name(stage)}))
+    return changes
+
+
+def _row_label(row, columns):
+    values = [str(row.get(column.get("key"))) for column in columns if row.get(column.get("key")) not in (None, "")]
+    label = " · ".join(values[:3])
+    if len(label) > 80:
+        return label[:79] + "…"
+    return label
+
+
+def compare_reference_lists(old, new):
+    changes = []
+    if old.get("columns") != new.get("columns"):
+        changes.append(Change("fmt.cmp.columns_changed", {}))
+    columns = new.get("columns") or []
+    old_rows = old.get("rows") or []
+    new_rows = new.get("rows") or []
+    old_keys = [json.dumps(row, sort_keys=True, ensure_ascii=False) for row in old_rows]
+    new_keys = [json.dumps(row, sort_keys=True, ensure_ascii=False) for row in new_rows]
+    matcher = difflib.SequenceMatcher(None, old_keys, new_keys, autojunk=False)
+    for tag, old_start, old_end, new_start, new_end in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        paired = min(old_end - old_start, new_end - new_start)
+        for offset in range(paired):
+            changes.append(Change("fmt.cmp.row_changed", {"row": _row_label(new_rows[new_start + offset], columns)}))
+        for row in new_rows[new_start + paired:new_end]:
+            changes.append(Change("fmt.cmp.row_added", {"row": _row_label(row, columns)}))
+        for row in old_rows[old_start + paired:old_end]:
+            changes.append(Change("fmt.cmp.row_removed", {"row": _row_label(row, columns)}))
+    return changes
+
+
+def _compare_keyed(old_items, new_items, prefix):
+    changes = []
+    old_by_key = {item.get("key"): item for item in old_items or []}
+    new_by_key = {item.get("key"): item for item in new_items or []}
+    for key, item in new_by_key.items():
+        name = _name(item) or key
+        if key not in old_by_key:
+            changes.append(Change(f"fmt.cmp.{prefix}_added", {"name": name}))
+        elif old_by_key[key] != item:
+            changes.append(Change(f"fmt.cmp.{prefix}_changed", {"name": name}))
+    for key, item in old_by_key.items():
+        if key not in new_by_key:
+            changes.append(Change(f"fmt.cmp.{prefix}_removed", {"name": _name(item) or key}))
+    return changes
+
+
+def compare_publication_types(old, new):
+    return (
+        _compare_keyed(old.get("regions"), new.get("regions"), "region")
+        + _compare_keyed(old.get("facts"), new.get("facts"), "fact")
+    )
+
+
+_COMPARERS = {
+    "workflow": compare_workflows,
+    "reference_list": compare_reference_lists,
+    "publication_type": compare_publication_types,
+}
+
+
+def compare(kind, old, new):
+    return _COMPARERS[kind](old or {}, new or {})
+
+
+# ---- Testing unpublished changes ----
+
+# A bundle (see export_workflow) that runs "body" as the workflow, with the
+# workflows it includes, its layout, and its lists as published.
+def trial_bundle(db_path, slug, body):
+    return export_workflow(db_path, slug, body=body)
+
+
+# "body" with its includes expanded from what is published, which is what a
+# test run reports against.
+def expanded(db_path, body):
+    definitions = DefinitionRepository(db_path)
+
+    def find_body(slug):
+        live = definitions.live("workflow", slug) if slug else None
+        return live.body if live is not None else None
+
+    return expand_includes(body, find_body)
+
+
+# The names of the published workflows that point at a list, directly or
+# through their document layout: [{"en", "fr"} name].
+def workflows_using_list(db_path, list_slug):
+    definitions = DefinitionRepository(db_path)
+    names = []
+    for workflow in WorkflowRepository(db_path).list_active(task="format"):
+        live = definitions.live("workflow", workflow.slug)
+        if live is None:
+            continue
+        layout = definitions.live("publication_type", workflow.publication_type) if workflow.publication_type else None
+        used = set(referenced_lists(live.body))
+        if layout is not None:
+            used |= set(referenced_lists(layout.body))
+        if list_slug in used:
+            names.append(live.body.get("name") or {"en": workflow.name, "fr": workflow.name})
+    return names
+
+
+# ---- Rule forms ----
+
+def is_empty(value):
+    if isinstance(value, dict):
+        return all(is_empty(item) for item in value.values())
+    return value in (None, "", [])
+
+
+# Sets a value that has a default without writing the default into an item
+# that never had it, so saving a form unchanged changes nothing.
+def set_flag(item, key, value, default):
+    if key in item or value != default:
+        item[key] = value
+
+
+# values is setting key -> what the form holds for it.
+def apply_settings(rule, rule_type, values):
+    settings = dict(rule.get("settings") or {})
+    for setting in rule_type.settings:
+        if setting.key not in values:
+            continue
+        value = values[setting.key]
+        if is_empty(value):
+            settings.pop(setting.key, None)
+        elif setting.key in settings or value != setting.default:
+            settings[setting.key] = value
+    rule["settings"] = settings
+
+
+# selected is fact key -> the values the rule is limited to; none means any.
+def apply_only_for(rule, selected):
+    applies = dict(rule.get("applies_when") or {})
+    for key, values in selected.items():
+        if not values:
+            applies.pop(key, None)
+        elif len(values) == 1 and not isinstance(applies.get(key), list):
+            applies[key] = values[0]
+        else:
+            applies[key] = list(values)
+    if applies:
+        rule["applies_when"] = applies
+    else:
+        rule.pop("applies_when", None)
+
+
+# The published layout and lists a workflow's rules can point at:
+# (layout body, {list slug: body}).
+def layout_and_lists(db_path, publication_type):
+    definitions = DefinitionRepository(db_path)
+    layout = definitions.live("publication_type", publication_type) if publication_type else None
+    lists = {}
+    for header in definitions.list_reference_lists():
+        live = definitions.live("reference_list", header.slug)
+        if live is not None:
+            lists[header.slug] = live.body
+    return (layout.body if layout is not None else {}), lists

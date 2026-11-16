@@ -5,30 +5,17 @@ from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.styles import _SETTINGS_VIEWS_CSS
 from src.views import back_to_settings
+from src.views.formatting_lists import render_lists
+from src.views.formatting_transfer import render_transfer
+from src.views.formatting_versions import show_flash
+from src.views.formatting_workflow_editor import render_workflows
 
 DB_PATH = str(DEFAULT_DB_PATH)
+SECTIONS = ("workflows", "lists", "transfer", "general")
 
 
-def render():
-    st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
-
+def _render_general():
     settings_repo = AppSettingRepository(DB_PATH)
-
-    col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
-    with col1:
-        if st.button(
-                t("settings.breadcrumb_home"),
-                icon=":material/arrow_back:",
-                key="back_formatting",
-                type="tertiary",
-        ):
-            back_to_settings()
-    with col2:
-        st.markdown(f"## {t('settings.formatting')}")
-
-    st.caption(t("settings.formatting.hub_description"))
-    st.divider()
-
     st.markdown(f"##### {t('settings.formatting.general')}")
     with st.form("formatting_general_form", border=False):
         max_document_mb = st.number_input(
@@ -48,3 +35,44 @@ def render():
             settings_repo.set("max_document_mb", int(max_document_mb))
             settings_repo.set("author_runs_keep_findings", "yes" if keep_author_findings else "no")
             st.success(t("settings.formatting.saved"))
+
+
+def render():
+    st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
+
+    col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
+    with col1:
+        if st.button(
+                t("settings.breadcrumb_home"),
+                icon=":material/arrow_back:",
+                key="back_formatting",
+                type="tertiary",
+        ):
+            back_to_settings()
+    with col2:
+        st.markdown(f"## {t('settings.formatting')}")
+
+    st.caption(t("settings.formatting.hub_description"))
+
+    labels = {section: t(f"fmt.section.{section}") for section in SECTIONS}
+    if st.session_state.get("fmt_section") not in SECTIONS:
+        st.session_state["fmt_section"] = SECTIONS[0]
+    section = st.radio(
+        t("settings.formatting"),
+        options=SECTIONS,
+        format_func=lambda value: labels[value],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="fmt_section",
+    )
+    st.divider()
+    show_flash()
+
+    if section == "workflows":
+        render_workflows(DB_PATH)
+    elif section == "lists":
+        render_lists(DB_PATH)
+    elif section == "transfer":
+        render_transfer(DB_PATH)
+    else:
+        _render_general()

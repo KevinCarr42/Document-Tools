@@ -346,6 +346,11 @@ class WorkflowRepository:
         )
         self._conn.commit()
     
+    # Who a formatting workflow is offered to: "staff", "author", or "both".
+    def set_audience(self, slug, audience):
+        self._conn.execute("UPDATE workflows SET audience = ? WHERE slug = ?", (audience, slug))
+        self._conn.commit()
+
     def soft_delete(self, workflow_id):
         wf = self.get_by_id(workflow_id)
         if wf is None:

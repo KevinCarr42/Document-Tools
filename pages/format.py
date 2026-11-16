@@ -255,13 +255,44 @@ def _render_workflow(page_state, running, workflow):
     # Only what the ticked stages ask for is shown.
     typed = {}
     for item in definition.get("inputs") or []:
-        if not item.get("stages") or set(item["stages"]) & set(stage_keys):
+        if item.get("stages") and not set(item["stages"]) & set(stage_keys):
+            continue
+        if item.get("widget") == "choice":
+            choice_labels = {"": pick(item.get("empty_label"), language)}
+            for choice in item.get("choices") or []:
+                choice_labels[choice["value"]] = pick(choice.get("label"), language)
+            typed[item["key"]] = st.radio(
+                pick(item.get("label"), language),
+                options=list(choice_labels),
+                format_func=lambda value, choice_labels=choice_labels: choice_labels[value],
+                help=pick(item.get("help"), language) or None,
+                key=f"format_input_{workflow.slug}_{item['key']}",
+                disabled=running,
+            )
+        else:
             typed[item["key"]] = st.text_input(
                 pick(item.get("label"), language),
                 help=pick(item.get("help"), language) or None,
                 key=f"format_input_{workflow.slug}_{item['key']}",
                 disabled=running,
             ).strip()
+
+    reduce_images = False
+    target_mb = min(AppSettingRepository(DB_PATH).max_document_mb(), 100)
+    if (definition.get("options") or {}).get("offer_reduce_images"):
+        reduce_images = st.toggle(
+            t("format.reduce_images"), value=False, key=f"format_reduce_{workflow.slug}", disabled=running,
+        )
+    if reduce_images:
+        target_mb = st.number_input(
+            t("shrink.target_label"),
+            min_value=1,
+            max_value=100,
+            value=target_mb,
+            step=1,
+            key=f"format_reduce_target_{workflow.slug}",
+            disabled=running,
+        )
 
     uploaded = st.file_uploader(
         t("format.uploader"),
@@ -296,14 +327,18 @@ def _render_workflow(page_state, running, workflow):
         inputs = {key: value for key, value in (st.session_state.format_inputs or {}).items() if value}
         with st.spinner(t("format.checking")):
             try:
+                document_bytes = uploaded.getvalue()
+                if reduce_images:
+                    document_bytes = run_shrink(document_bytes, uploaded.name, target_bytes=int(target_mb) * 1024 * 1024)
                 checked = run_check(
-                    DB_PATH, "staff", workflow, uploaded.getvalue(), uploaded.name,
+                    DB_PATH, "staff", workflow, document_bytes, uploaded.name,
                     stage_keys, apply_fixes, inputs,
                 )
             except Exception as e:
                 page_state.report("error", t("format.failed", error=str(e)))
         if checked is not None:
             checked["file_id"] = uploaded.file_id
+            checked["reduced"] = reduce_images
             st.session_state.format_result = checked
         page_state.finish_job()
 
@@ -314,7 +349,7 @@ def _render_workflow(page_state, running, workflow):
         outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
 
         st.divider()
-        if any(outcome.status == "fixed" for outcome in outcomes):
+        if result.get("reduced") or any(outcome.status == "fixed" for outcome in outcomes):
             st.download_button(
                 label=t("format.download_document", filename=f"{stem}_checked.docx"),
                 data=result["docx"],
@@ -342,22 +377,23 @@ with col:
     running = page_state.job_running()
 
     # With no formatting workflow published, the page is its clean-up options
-    # alone, as it was before workflows existed.
+    # alone, as it was before workflows existed. Once the "cleanup" workflow
+    # is published it takes the place of those options.
     workflows = offered_workflows(DB_PATH, ("staff", "both"))
     language = get_lang()
     choice = CLEANUP
     if workflows:
         choice = st.selectbox(
             t("format.workflow_label"),
-            options=[CLEANUP, *workflows],
+            options=[CLEANUP, *[slug for slug in workflows if slug != CLEANUP]],
             format_func=lambda option: (
-                t("format.workflow_cleanup") if option == CLEANUP
-                else pick(workflows[option].definition.get("name"), language)
+                pick(workflows[option].definition.get("name"), language) if option in workflows
+                else t("format.workflow_cleanup")
             ),
             key="format_workflow",
             disabled=running,
         )
-    if choice == CLEANUP:
+    if choice not in workflows:
         _render_cleanup(page_state, running)
     else:
         _render_workflow(page_state, running, workflows[choice])

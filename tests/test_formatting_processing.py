@@ -531,3 +531,91 @@ class TestStaffFormatPage:
         page.selectbox(key="format_workflow").select("secondary_author").run()
         assert page.session_state["format_result"] is None
         assert _button(page, "Check document")
+
+
+CLEANUP_SEED = json.loads((SEED_DIR / "cleanup.json").read_text(encoding="utf-8"))
+CLEANUP_BODY = CLEANUP_SEED["workflows"][0]["body"]
+CLEANUP_LAYOUT = CLEANUP_SEED["publication_types"][0]["body"]
+
+
+def _plain_document(text="Value is 1,234.5 and 12%"):
+    document = Document()
+    document.add_paragraph(text)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+def _cleanup_run(inputs=None, **options):
+    fixed_bytes, outcomes, context = run_workflow(
+        CLEANUP_BODY, CLEANUP_LAYOUT, _plain_document(), inputs=inputs, **options,
+    )
+    return [outcome.rule["key"] for outcome in outcomes], fixed_bytes
+
+
+class TestCleanupWorkflow:
+    def test_four_stages_of_one_pass_each(self):
+        assert [stage["key"] for stage in CLEANUP_BODY["stages"]] == ["cleanup", "template_styles", "localize", "finalize"]
+        for stage in CLEANUP_BODY["stages"]:
+            assert [rule["type"] for rule in stage["rules"]] == ["run_pass"]
+            assert stage["rules"][0]["settings"]["pass"] == stage["key"]
+
+    def test_template_choices_are_real_templates(self):
+        from src.doc_styler import available_templates
+        template = next(item for item in CLEANUP_BODY["inputs"] if item["key"] == "template")
+        assert [choice["value"] for choice in template["choices"]] == list(available_templates())
+
+    def test_without_choices_only_clean_up_and_finalise_run(self):
+        ran, fixed_bytes = _cleanup_run()
+        assert ran == ["cleanup_pass", "finalize_pass"]
+        assert Document(io.BytesIO(fixed_bytes)).paragraphs[0].text == "Value is 1,234.5 and 12%"
+
+    def test_template_and_language_come_from_what_the_user_chose(self):
+        ran, fixed_bytes = _cleanup_run({"template": "research_document", "locale": "fr"})
+        assert ran == ["cleanup_pass", "template_styles_pass", "localize_pass", "finalize_pass"]
+        assert Document(io.BytesIO(fixed_bytes)).paragraphs[0].text == "Value is 1\u00a0234,5 and 12\u00a0%"
+
+    def test_an_unticked_stage_is_left_out(self):
+        ran, fixed_bytes = _cleanup_run({"locale": "fr"}, stage_keys=["cleanup", "finalize"])
+        assert ran == ["cleanup_pass", "finalize_pass"]
+
+
+@pytest.fixture
+def cleanup_db(staff_db):
+    seed_bundle(staff_db, CLEANUP_SEED)
+    return staff_db
+
+
+class TestCleanupOnTheFormatPage:
+    def test_the_workflow_takes_the_place_of_the_built_in_options(self, cleanup_db):
+        page = _page()
+        assert not page.exception
+        assert page.selectbox[0].options == [
+            "Clean up and apply a template",
+            "Secondary publications: author formatting checklist",
+            "Secondary publications: processing",
+        ]
+        assert page.selectbox[0].value == "cleanup"
+        assert [box.label for box in _stage_boxes(page).values()] == [
+            "Clean up", "Template styles", "Numbers and punctuation", "Finalise",
+        ]
+        assert [radio.label for radio in page.radio] == [
+            "Apply a CSAS formatting template", "Localize numbers and punctuation",
+        ]
+        assert page.radio[0].value == ""
+        assert page.toggle[0].label == "Reduce size of images?"
+
+    def test_a_choice_is_hidden_with_its_stage(self, cleanup_db):
+        page = _page()
+        _stage_boxes(page)["Template styles"].uncheck().run()
+        assert [radio.label for radio in page.radio] == ["Localize numbers and punctuation"]
+
+    def test_french(self, cleanup_db):
+        page = _page("fr")
+        assert not page.exception
+        assert page.radio[1].options == ["Ne pas modifier", "Adapter pour l'anglais", "Adapter pour le français"]
+
+    def test_other_workflows_do_not_offer_to_reduce_images(self, cleanup_db):
+        page = _processing_page()
+        assert len(page.toggle) == 0
+

@@ -121,7 +121,10 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
 
 # Returns (docx_bytes, results). results is {"records": [...], "confirmed":
 # {...}} as written by format_cli.
-def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_fixes=True, inputs=None):
+# bundle, when given, is an export bundle to run the workflow from in place
+# of what is published (unpublished changes being tried out).
+def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_fixes=True, inputs=None,
+               bundle=None):
     with tempfile.TemporaryDirectory(prefix="format_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / filename
@@ -146,6 +149,10 @@ def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_
             cmd.append("--no-fixes")
         if inputs:
             cmd.extend(["--inputs", json.dumps(inputs)])
+        if bundle is not None:
+            bundle_path = tmp / "bundle.json"
+            bundle_path.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
+            cmd.extend(["--bundle", str(bundle_path)])
 
         result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if result.returncode != 0:

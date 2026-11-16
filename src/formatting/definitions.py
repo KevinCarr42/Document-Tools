@@ -326,6 +326,15 @@ class DefinitionRepository:
         self._conn.commit()
         return existing.version
 
+    # Everything with unpublished changes: [(kind, slug)], in the order it
+    # must be published (a workflow needs its lists and layout first).
+    def list_drafts(self):
+        rows = self._conn.execute(
+            "SELECT kind, slug FROM format_definitions WHERE status = 'draft' ORDER BY slug"
+        ).fetchall()
+        order = ("reference_list", "publication_type", "workflow")
+        return sorted(((kind, slug) for kind, slug in rows), key=lambda item: order.index(item[0]))
+
     def discard_draft(self, kind, slug):
         self._conn.execute(
             "DELETE FROM format_definitions WHERE kind = ? AND slug = ? AND status = 'draft'",
@@ -512,29 +521,33 @@ def _live_body(definitions, slug):
     return live.body if live is not None else None
 
 
-def export_workflow(db_path, slug):
+# "body", when given, stands in for the stored definition of the workflow
+# itself; this is how unpublished changes are tried out.
+def export_workflow(db_path, slug, body=None):
     workflows = WorkflowRepository(db_path)
     definitions = DefinitionRepository(db_path)
     main = definitions.live("workflow", slug) or definitions.draft("workflow", slug)
     if main is None:
         raise ValueError(f"workflow '{slug}' has no definition")
+    main_body = main.body if body is None else body
 
     bundle = {"format": EXPORT_FORMAT, "workflows": [], "publication_types": [], "reference_lists": []}
     type_slugs = []
     list_slugs = set()
-    for workflow_slug in [slug] + [other for other in included_workflows(main.body) if other != slug]:
+    for workflow_slug in [slug] + [other for other in included_workflows(main_body) if other != slug]:
         header = workflows.get(workflow_slug)
         definition = definitions.live("workflow", workflow_slug) or definitions.draft("workflow", workflow_slug)
         if header is None or definition is None:
             continue
+        workflow_body = main_body if workflow_slug == slug else definition.body
         bundle["workflows"].append({
             "slug": header.slug,
             "audience": header.audience,
             "publication_type": header.publication_type,
             "sort_order": header.sort_order,
-            "body": definition.body,
+            "body": workflow_body,
         })
-        list_slugs.update(referenced_lists(definition.body))
+        list_slugs.update(referenced_lists(workflow_body))
         if header.publication_type and header.publication_type not in type_slugs:
             type_slugs.append(header.publication_type)
 

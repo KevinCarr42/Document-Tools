@@ -297,7 +297,9 @@ class TestFormattingSettings:
     def test_saving_the_size_limit(self, tmp_path, monkeypatch):
         db_path = str(tmp_path / "settings.db")
         monkeypatch.setattr("src.views.settings_formatting.DB_PATH", db_path)
-        view = AppTest.from_function(_render_formatting_settings, default_timeout=60).run()
+        view = AppTest.from_function(_render_formatting_settings, default_timeout=60)
+        view.session_state["fmt_section"] = "general"
+        view.run()
         assert not view.exception
         assert view.number_input[0].value == 10
         view.number_input[0].set_value(25)
@@ -308,7 +310,9 @@ class TestFormattingSettings:
     def test_keeping_what_authors_runs_found(self, tmp_path, monkeypatch):
         db_path = str(tmp_path / "settings.db")
         monkeypatch.setattr("src.views.settings_formatting.DB_PATH", db_path)
-        view = AppTest.from_function(_render_formatting_settings, default_timeout=60).run()
+        view = AppTest.from_function(_render_formatting_settings, default_timeout=60)
+        view.session_state["fmt_section"] = "general"
+        view.run()
         assert view.checkbox[0].value is False
         view.checkbox[0].check()
         _button(view, "Save").click().run()

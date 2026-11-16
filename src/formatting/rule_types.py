@@ -566,13 +566,23 @@ def _pass_cleanup(context, settings):
     return docx_bytes, sum(summary["fixes"].values())
 
 
+# A setting can name what the user chose ("{template}") in place of a value.
+def _chosen(context, settings, key):
+    value = settings.get(key)
+    if not value:
+        return value
+    return _fill(value, context)[0]
+
+
 def _pass_template_styles(context, settings):
-    docx_bytes, summary = apply_format_spec_bytes(context.docx_bytes, settings.get("template"))
+    docx_bytes, summary = apply_format_spec_bytes(context.docx_bytes, _chosen(context, settings, "template"))
     return docx_bytes, summary["styles_created"] + summary["styles_updated"] + summary["sections_adjusted"]
 
 
 def _pass_localize(context, settings):
-    docx_bytes, summary = localize_document_bytes(context.docx_bytes, settings.get("language") or _language(context))
+    docx_bytes, summary = localize_document_bytes(
+        context.docx_bytes, _chosen(context, settings, "language") or _language(context),
+    )
     return docx_bytes, sum(summary["fixes"].values())
 
 
@@ -889,6 +899,22 @@ RULE_TYPES = {
         [Setting("workflow", "workflow", True, None)],
         set(), run_include,
     ),
+}
+
+
+# What a "choice" setting can be set to, by rule type and setting. The
+# templates a run_pass can apply are read from the template folder instead.
+SETTING_CHOICES = {
+    ("text_present", "require"): ("all", "any"),
+    ("value_is", "format"): tuple(_FORMATS),
+    ("value_is", "when_missing"): ("check_this", "problem", "pass"),
+    ("page_numbering", "format"): ("roman", "arabic"),
+    ("matches_reference", "strictness"): ("ignore_spacing", "ignore_case", "exact"),
+    ("replace_text", "in"): ("both", "heading", "blocks"),
+    ("run_pass", "pass"): tuple(PASSES),
+    ("run_pass", "language"): ("en", "fr"),
+    ("insert_value", "placement"): ("append", "line_after"),
+    ("insert_value", "format"): tuple(_FORMATS),
 }
 
 

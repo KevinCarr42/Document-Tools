@@ -1,0 +1,211 @@
+{
+  "format": 1,
+  "publication_types": [
+    {
+      "slug": "any_document",
+      "name_en": "Any Word document",
+      "name_fr": "Tout document Word",
+      "body": {
+        "regions": [],
+        "facts": [
+          {
+            "key": "template",
+            "method": "user_input",
+            "input": "template"
+          },
+          {
+            "key": "locale",
+            "method": "user_input",
+            "input": "locale"
+          }
+        ]
+      }
+    }
+  ],
+  "reference_lists": [],
+  "workflows": [
+    {
+      "slug": "cleanup",
+      "audience": "staff",
+      "publication_type": "any_document",
+      "sort_order": 10,
+      "body": {
+        "name": {
+          "en": "Clean up and apply a template",
+          "fr": "Nettoyer et appliquer un modèle"
+        },
+        "description": {
+          "en": "Manual font colours are reset to automatic and fragmented text runs are merged. A CSAS template and number formatting can be applied as well.",
+          "fr": "Les couleurs de police manuelles sont rétablies à « automatique » et les séquences de texte fragmentées sont fusionnées. Un modèle du SCCS et la mise en forme des nombres peuvent aussi être appliqués."
+        },
+        "second_document": "none",
+        "options": {
+          "apply_fixes_default": true,
+          "offer_reduce_images": true
+        },
+        "inputs": [
+          {
+            "key": "template",
+            "widget": "choice",
+            "stages": [
+              "template_styles"
+            ],
+            "label": {
+              "en": "Apply a CSAS formatting template",
+              "fr": "Appliquer un modèle de mise en forme du SCCS"
+            },
+            "empty_label": {
+              "en": "Do not change source formatting",
+              "fr": "Ne pas modifier la mise en forme d'origine"
+            },
+            "choices": [
+              {
+                "value": "advisory_response_report",
+                "label": {
+                  "en": "CSAS Advisory / Response Report",
+                  "fr": "Avis ou Réponse des Sciences (SCCS)"
+                }
+              },
+              {
+                "value": "research_document",
+                "label": {
+                  "en": "CSAS Research Document",
+                  "fr": "Document de recherche (SCCS)"
+                }
+              }
+            ]
+          },
+          {
+            "key": "locale",
+            "widget": "choice",
+            "stages": [
+              "localize"
+            ],
+            "label": {
+              "en": "Localize numbers and punctuation",
+              "fr": "Adapter les nombres et la ponctuation"
+            },
+            "empty_label": {
+              "en": "Leave as-is",
+              "fr": "Ne pas modifier"
+            },
+            "choices": [
+              {
+                "value": "en",
+                "label": {
+                  "en": "Format for English",
+                  "fr": "Adapter pour l'anglais"
+                }
+              },
+              {
+                "value": "fr",
+                "label": {
+                  "en": "Format for French",
+                  "fr": "Adapter pour le français"
+                }
+              }
+            ]
+          }
+        ],
+        "stages": [
+          {
+            "key": "cleanup",
+            "name": {
+              "en": "Clean up",
+              "fr": "Nettoyage"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "cleanup_pass",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Leftover formatting is cleaned up",
+                  "fr": "La mise en forme résiduelle est nettoyée"
+                },
+                "settings": {
+                  "pass": "cleanup"
+                }
+              }
+            ]
+          },
+          {
+            "key": "template_styles",
+            "name": {
+              "en": "Template styles",
+              "fr": "Styles du modèle"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "template_styles_pass",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "The chosen template's styles are applied",
+                  "fr": "Les styles du modèle choisi sont appliqués"
+                },
+                "settings": {
+                  "pass": "template_styles",
+                  "template": "{template}"
+                },
+                "skip_without": "template"
+              }
+            ]
+          },
+          {
+            "key": "localize",
+            "name": {
+              "en": "Numbers and punctuation",
+              "fr": "Nombres et ponctuation"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "localize_pass",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Numbers and punctuation follow the chosen language",
+                  "fr": "Les nombres et la ponctuation suivent la langue choisie"
+                },
+                "settings": {
+                  "pass": "localize",
+                  "language": "{locale}"
+                },
+                "skip_without": "locale"
+              }
+            ]
+          },
+          {
+            "key": "finalize",
+            "name": {
+              "en": "Finalise",
+              "fr": "Finaliser"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "finalize_pass",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Proofing language is set and fields are flagged to update",
+                  "fr": "La langue de vérification est définie et les champs sont marqués pour mise à jour"
+                },
+                "settings": {
+                  "pass": "finalize"
+                },
+                "help": {
+                  "en": "Word updates the table of contents and other fields when the document is next opened.",
+                  "fr": "Word met à jour la table des matières et les autres champs à la prochaine ouverture du document."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
