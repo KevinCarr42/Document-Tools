@@ -313,12 +313,14 @@ class TestCreatingOnTheWorkflowScreen:
         view = _view(fmt_workflow="secondary_author")
         assert view.button(key="fmt_stage_move_secondary_author_delete").disabled
 
-    def test_what_the_app_cannot_do_yet_says_so(self, db_path):
+    def test_every_starting_point_has_something_to_offer(self, db_path):
+        assert all(RULE_STARTS.values())
         view = _view(fmt_workflow="secondary_author")
         stage_key = AUTHOR["stages"][0]["key"]
         count = len(rule_keys(AUTHOR))
         view.selectbox(key=f"fmt_add_rule_secondary_author_{stage_key}_{count}_start").set_value("ai").run()
-        assert "it needs a developer" in _shown(view)
+        assert not view.exception
+        assert "it needs a developer" not in _shown(view)
 
     def test_copy_a_rule_from_another_workflow(self, db_path):
         slug = create_workflow(db_path, blank_workflow("Quick check", "Vérification rapide"), "secondary")
