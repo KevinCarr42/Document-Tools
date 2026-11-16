@@ -14,7 +14,7 @@ from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
-from src.views.format_check import offered_workflows, render_result, render_stage_choices, run_check
+from src.views.format_check import has_ai_items, offered_workflows, render_result, render_stage_choices, run_check
 
 DB_PATH = str(DEFAULT_DB_PATH)
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -252,6 +252,15 @@ def _render_workflow(page_state, running, workflow):
         help=t("format.apply_fixes_help"),
         disabled=running,
     )
+    use_ai = False
+    if has_ai_items(definition, stage_keys):
+        use_ai = st.checkbox(
+            t("format.use_ai"),
+            value=True,
+            help=t("format.use_ai_help"),
+            key=f"format_use_ai_{workflow.slug}",
+            disabled=running,
+        )
     # Only what the ticked stages ask for is shown.
     typed = {}
     for item in definition.get("inputs") or []:
@@ -348,6 +357,7 @@ def _render_workflow(page_state, running, workflow):
                     DB_PATH, "staff", workflow, document_bytes, uploaded.name,
                     stage_keys, apply_fixes, inputs,
                     second=second.getvalue() if second is not None else None,
+                    ai=use_ai,
                 )
             except Exception as e:
                 page_state.report("error", t("format.failed", error=str(e)))

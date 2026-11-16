@@ -138,6 +138,7 @@ with col:
                         DB_PATH, "author", workflow,
                         shrunk_bytes if shrunk_bytes is not None else uploaded.getvalue(),
                         name, stage_keys, apply_fixes, inputs,
+                        ai=AppSettingRepository(DB_PATH).get("author_ai_checks") == "yes",
                     )
                 except Exception as error:
                     logger.error("author check failed: %s", error)

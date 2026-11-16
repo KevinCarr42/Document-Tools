@@ -15,7 +15,8 @@ SEVERITIES = ("problem", "check_this")
 
 # second_bytes is the same publication in the other language, for the rules
 # that compare the two; it is read with the same layout and never changed.
-def build_context(docx_bytes, layout, lists=None, inputs=None, metadata=None, second_bytes=None, templates=None):
+def build_context(docx_bytes, layout, lists=None, inputs=None, metadata=None, second_bytes=None, templates=None,
+                  ai=None):
     snapshot = build_snapshot(docx_bytes)
     regions = find_regions(snapshot, layout)
     facts = find_facts(snapshot, regions, layout, lists=lists, inputs=inputs, metadata=metadata)
@@ -23,7 +24,7 @@ def build_context(docx_bytes, layout, lists=None, inputs=None, metadata=None, se
     second = None
     if second_bytes is not None:
         second = build_context(second_bytes, layout, lists, None, metadata)
-    return Context(snapshot, regions, facts, lists or {}, labels, docx_bytes, second, templates or {})
+    return Context(snapshot, regions, facts, lists or {}, labels, docx_bytes, second, templates or {}, ai)
 
 
 def _skipped(message, **params):
@@ -92,6 +93,9 @@ def _run_rule(stage, rule, context):
         return _skipped(message, **params), None
     if "second_document" in RULE_TYPES[rule["type"]].needs and context.second is None:
         return _skipped("formatting.needs_second_document"), None
+    # With the model off, an AI item is a box to tick by hand.
+    if "network" in RULE_TYPES[rule["type"]].needs and context.ai is None:
+        return RuleResult("manual", []), None
 
     run = RULE_TYPES[rule["type"]].run
     settings = rule.get("settings") or {}
@@ -118,15 +122,15 @@ def _status(rule, result):
 # after each one that changed it. Everything else then runs against the fixed
 # document, so the report describes what the user will download.
 def run_workflow(definition, layout, docx_bytes, lists=None, inputs=None, metadata=None,
-                 stage_keys=None, apply_fixes=True, second_bytes=None, templates=None):
-    context = build_context(docx_bytes, layout, lists, inputs, metadata, second_bytes, templates)
+                 stage_keys=None, apply_fixes=True, second_bytes=None, templates=None, ai=None):
+    context = build_context(docx_bytes, layout, lists, inputs, metadata, second_bytes, templates, ai)
     results = {}
     if apply_fixes:
         for stage, rule in _selected_rules(definition, stage_keys, ("fix",)):
             result, changed_bytes = _run_rule(stage, rule, context)
             results[id(rule)] = result
             if changed_bytes is not None:
-                context = build_context(changed_bytes, layout, lists, inputs, metadata, second_bytes, templates)
+                context = build_context(changed_bytes, layout, lists, inputs, metadata, second_bytes, templates, ai)
 
     for stage, rule in _selected_rules(definition, stage_keys, ("check", "ai", "manual")):
         results[id(rule)], _ = _run_rule(stage, rule, context)

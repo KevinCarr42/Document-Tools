@@ -35,6 +35,16 @@ def offered_workflows(db_path, audiences):
     return offered
 
 
+# Whether any of the chosen stages has an item that asks the model.
+def has_ai_items(definition, stage_keys):
+    return any(
+        rule.get("mode") == "ai" and not rule.get("off")
+        for stage in definition.get("stages") or []
+        if stage.get("key") in stage_keys or stage.get("parent") in stage_keys
+        for rule in stage.get("rules") or []
+    )
+
+
 # One tick box per stage. Returns the keys of the ticked stages.
 def render_stage_choices(definition, key_prefix, disabled):
     language = get_lang()
@@ -83,10 +93,11 @@ def render_confirmed(layout, lists, confirmed, key_prefix, disabled):
 # "staff" or "author". Returns what the page keeps in session state. The
 # document itself is never stored, and an author's run keeps what was found
 # in it only when the setting allows.
-def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes, inputs, second=None):
+def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes, inputs, second=None, ai=False):
     checked_bytes, results = run_format(
         docx_bytes, name, workflow.slug, db_path,
         stage_keys=stage_keys, apply_fixes=apply_fixes, inputs=inputs, second=second,
+        ai=ai, usage_id=st.session_state.get("usage_id"),
     )
     keep_findings = app != "author" or AppSettingRepository(db_path).get("author_runs_keep_findings") == "yes"
     run_id = FormatRunRepository(db_path).record(

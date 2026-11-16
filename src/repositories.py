@@ -26,7 +26,7 @@ ORDER_MAX = 9999
 VALID_STEP_KINDS = ("prompt", "lexical")
 
 # Used when app_settings has no row for the key. Values are stored as text.
-APP_SETTING_DEFAULTS = {"max_document_mb": "10", "author_runs_keep_findings": "no"}
+APP_SETTING_DEFAULTS = {"max_document_mb": "10", "author_runs_keep_findings": "no", "author_ai_checks": "no"}
 
 
 class OrderCollisionError(ValueError):

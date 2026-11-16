@@ -125,7 +125,7 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
 # of what is published (unpublished changes being tried out).
 # second, when given, is the same publication in the other language.
 def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_fixes=True, inputs=None,
-               bundle=None, second=None):
+               bundle=None, second=None, ai=False, usage_id=None):
     with tempfile.TemporaryDirectory(prefix="format_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / filename
@@ -155,6 +155,10 @@ def run_format(source, filename, workflow_slug, db_path, stage_keys=None, apply_
             second_path.parent.mkdir()
             _write_source(second, second_path)
             cmd.extend(["--second", str(second_path)])
+        if ai:
+            cmd.append("--ai")
+        if usage_id:
+            cmd.extend(["--usage-id", usage_id])
         if bundle is not None:
             bundle_path = tmp / "bundle.json"
             bundle_path.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")

@@ -1342,6 +1342,51 @@ Known gaps:
   the templates are not in the repository and the tests that need them are
   skipped where the folder is missing.
 
+### K.9 As built in step 10 (AI checks)
+
+- **Rule type `ai_check`** (mode `ai`). An item names a prompt, a question in
+  English ("what must be true"), and the values and parts of the document to
+  send. One item is one model call. The message and the reading of the
+  answer are in `src/formatting/ai.py`.
+- **The answer** is a small JSON object: a verdict (`ok`, `issue`, or
+  `unsure`) and findings, each with a quote and a note in English and in
+  French. `ok` passes. Anything else is shown as **Check this**, never as a
+  problem, whatever severity the item is given. An answer that can't be read
+  and a failed call are reported on the item; neither stops the run.
+- **Off means by hand.** When a run may not use the model, an AI item is a
+  box to tick by hand and nothing is sent. The staff Format page shows "Use
+  AI for the items that need it" (on by default) when a chosen stage has
+  such an item. The author app uses AI only when Settings → Formatting →
+  General → "Let the author app use AI" is on; it is off by default (§M).
+- **Prompts** are in the `prompts` table with category `format` and are
+  edited under Settings → Formatting → AI prompts. Three are seeded by
+  `scripts/seed_prompts.py`: `format_title_case`, `format_author_format`,
+  and `format_addresses`. This is fewer than the five to seven of Part II §7
+  because each item carries its own question, so one prompt serves several
+  items. Each prompt ends with the reply format, which must be kept.
+- **Model and cost.** `format` is a model task under Settings → Models
+  (default: the proofreading models, not evaluated for this use). A run
+  that made model calls is written to `runs` as task `format`, with its
+  tokens and cost, and appears under Settings → Costs.
+- **Seeds.** Three address items in `secondary_author` and seven items in
+  `csas_regional_copyedit` (title case on the cover and in the citation,
+  author separators, "and"/"et", address markers, author format and order
+  in the citation) changed from tick boxes to `ai_check`.
+
+Known gaps:
+
+- The prompts have not been run against the model or tuned on real
+  documents. The tests use a stand-in for the model.
+- Superscripts are lost when text is read, so an address marker reaches the
+  model as a digit after a name; the prompts say so.
+- CSAS advisory report titles are in capitals, which cannot be judged for
+  case; the prompt answers "unsure" for those.
+- The question is written in English only. No cost estimate is shown before
+  a run; a run costs one short call per AI item.
+- A part longer than 6,000 characters is cut. On a CSAS document whose
+  cover page is not ended by a page break, "cover page" is much longer than
+  the cover, and only its start is sent.
+
 ## L. Seeding and the shipped originals
 
 - Definitions ship as JSON files in the repository, in the export format:
@@ -1401,7 +1446,7 @@ something that works. Effort is one developer, in working days, and rough.
 | 7 | **Settings, part 1 (maintain):** workflow editor for existing rules (wording, settings, order, switch off), History, Restore, Restore original, Test on a document, list editor, export and import screens. Then move today's Format options into the `cleanup` workflow. *Built; see §K.6 and §I* | A maintainer can change and restore everything shipped | 8 to 10 |
 | 8 | **Settings, part 2 (create):** add-a-rule flow, try-this-rule, duplicate, import a checklist, template upload with derivation, document-layout screen. *Built; see §K.7* | A maintainer can build a new workflow | 8 to 10 |
 | 9 | **CSAS:** the `csas` layout (cover header and footer, running headers, RES front matter); second batch of rule types (`heading_structure`, `list_structure`, `element_property`, `set_property`, `image_matches`, `document_property`, `cross_document`); seed the three CSAS workflows and lists | **Third release: CSAS pre-translation and final** | 12 to 16 |
-| 10 | **AI checks:** `ai_check`, the prompts from Part II §7 as category `format`, the `format` model task, cost recording | Title case, author format, and address checks | 3 to 4 |
+| 10 | **AI checks:** `ai_check`, the prompts from Part II §7 as category `format`, the `format` model task, cost recording. *Built; see §K.9* | Title case, author format, and address checks | 3 to 4 |
 | 11 | **DM Apps metadata** (Part II §3.1) filling the metadata facts | Metadata stage without typing | 3 to 5, plus the endpoint |
 | 12 | **Later:** Translate-page hooks; reopening a saved run; findings as Word comments; the curated CSAS style spec moved into `templates.derived` | | as needed |
 

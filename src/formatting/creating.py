@@ -25,7 +25,7 @@ RULE_STARTS = {
     "parts": ["region_present", "order", "word_count", "toc", "heading_structure", "list_structure", "document_property"],
     "tables_figures": ["element_property", "image_matches"],
     "two_documents": ["cross_document"],
-    "ai": [],
+    "ai": ["ai_check"],
     "fix": ["replace_text", "insert_value", "set_property", "run_pass"],
     "other": ["show_facts", "include"],
 }

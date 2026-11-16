@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.formatting.ai import REPLY_FORMAT
 from src.repositories import PromptRepository, WorkflowRepository
 
 DB_PATH = ROOT / "data" / "document_tools.db"
@@ -254,6 +255,40 @@ def _ensure_workflow_steps(workflow_repo, wf, prompt_name, with_lexical):
             print(f"  set prompt_name='lexical_default' on {wf.slug!r} lexical step")
 
 
+# Formatting prompts (category "format"): the general instructions behind the
+# ai_check items of a formatting workflow. Each item adds its own requirement.
+FORMAT_PROMPT_TITLE_CASE = """You check the capitalisation of titles in Fisheries and Oceans Canada science publications.
+
+English titles use title case: the first word, the last word, and every major word are capitalised; articles, coordinating conjunctions, and short prepositions are in lower case unless they come first or last.
+French titles use sentence case: only the first word and proper nouns are capitalised.
+
+In both languages, scientific names keep their own capitalisation (genus capitalised, species in lower case), and acronyms, place names, and the names of organisations and programs keep theirs. Text in brackets that is clearly a template placeholder is not a title: answer "unsure".
+A title written entirely in capital letters cannot be judged for case: answer "unsure" and say so.
+
+""" + REPLY_FORMAT
+
+FORMAT_PROMPT_AUTHOR_FORMAT = """You check how author names are written and ordered in Fisheries and Oceans Canada science publications.
+
+You are given a requirement and the text it applies to: an author line from a cover page, a citation, or both. Judge the author names against the requirement and nothing else. Digits straight after a name are address markers (superscripts in the original) and are not part of the name. Do not judge spelling: you cannot know how a name is spelled.
+If the text holds no author names, or is clearly an unfilled template placeholder, answer "unsure".
+
+""" + REPLY_FORMAT
+
+FORMAT_PROMPT_ADDRESSES = """You check the mailing addresses on the cover page and title page of Fisheries and Oceans Canada science publications.
+
+You are given a requirement and the text of the page. The page also holds the title, the authors, the series name, and the year: ignore everything that is not an author name or a mailing address. An address usually runs over several lines: an organisation, a street or a post office box, a city, a province, and a postal code. Digits straight after an author name or at the start of an address are markers that tie authors to addresses (superscripts in the original).
+The issuing establishment is the Fisheries and Oceans Canada office, institute, or region that publishes the report.
+If the page is clearly an unfilled template, answer "unsure".
+
+""" + REPLY_FORMAT
+
+FORMAT_PROMPT_SEED = [
+    ("format_title_case", FORMAT_PROMPT_TITLE_CASE),
+    ("format_author_format", FORMAT_PROMPT_AUTHOR_FORMAT),
+    ("format_addresses", FORMAT_PROMPT_ADDRESSES),
+]
+
+
 def main():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     prompt_repo = PromptRepository(str(DB_PATH))
@@ -273,6 +308,14 @@ def main():
             print(f"skip prompt {name} (version {existing.version} already present)")
             continue
         version = prompt_repo.save_version(name, body, author="seed", category="summary")
+        print(f"seeded prompt {name} v{version}")
+
+    for name, body in FORMAT_PROMPT_SEED:
+        existing = prompt_repo.active(name)
+        if existing is not None:
+            print(f"skip prompt {name} (version {existing.version} already present)")
+            continue
+        version = prompt_repo.save_version(name, body, author="seed", category="format")
         print(f"seeded prompt {name} v{version}")
     
     for slug, name, description, requires_source, prompt_name, with_lexical in WORKFLOW_SEED:

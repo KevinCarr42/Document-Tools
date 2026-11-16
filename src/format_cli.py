@@ -3,10 +3,12 @@ import json
 import sys
 from pathlib import Path
 
+from src.formatting.ai import MODEL_TASK, make_asker
 from src.formatting.definitions import expand_includes, load_workflow
 from src.formatting.report import confirmed_facts, render_text, to_records
 from src.formatting.runner import run_workflow
 from src.formatting.templates import load_templates
+from src.helpers import MODEL_MODES, track_run
 from src.repositories import WorkflowRepository
 from src.proofreader import DEFAULT_DB_PATH
 from src.utils import configure_logging
@@ -36,6 +38,10 @@ def main():
     parser.add_argument("--no-fixes", action="store_true")
     parser.add_argument("--inputs", default=None, help="JSON object of values the workflow asks the user for")
     parser.add_argument("--second", default=None, help="the same publication in the other language")
+    parser.add_argument("--ai", action="store_true", help="let the AI items put their questions to the model")
+    parser.add_argument("--model-mode", default=None, choices=MODEL_MODES,
+                        help="which of the formatting entries in Settings > Models to use; omit for its default")
+    parser.add_argument("--usage-id", default=None, help="anonymous usage ID recorded with the run's model calls")
     parser.add_argument("--lang", default="en", choices=["en", "fr"])
     parser.add_argument("--output", default=None)
     parser.add_argument("--results-out", default=None)
@@ -51,15 +57,19 @@ def main():
     header = WorkflowRepository(args.db).get(args.workflow) if Path(args.db).exists() else None
     templates = load_templates(args.db, header.publication_type) if header is not None else {}
 
-    docx_bytes, outcomes, context = run_workflow(
-        definition, layout, Path(args.input).read_bytes(),
-        lists=lists,
-        second_bytes=Path(args.second).read_bytes() if args.second else None,
-        templates=templates,
-        inputs=json.loads(args.inputs) if args.inputs else None,
-        stage_keys=args.stages.split(",") if args.stages else None,
-        apply_fixes=not args.no_fixes,
-    )
+    ai = make_asker(args.db, args.model_mode) if args.ai else None
+    # A run that makes no model calls writes nothing to the runs table.
+    with track_run(MODEL_TASK, args.db, args.model_mode, args.usage_id):
+        docx_bytes, outcomes, context = run_workflow(
+            definition, layout, Path(args.input).read_bytes(),
+            lists=lists,
+            second_bytes=Path(args.second).read_bytes() if args.second else None,
+            templates=templates,
+            inputs=json.loads(args.inputs) if args.inputs else None,
+            stage_keys=args.stages.split(",") if args.stages else None,
+            apply_fixes=not args.no_fixes,
+            ai=ai,
+        )
 
     if args.output:
         Path(args.output).write_bytes(docx_bytes)

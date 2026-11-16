@@ -3,6 +3,7 @@ import streamlit as st
 from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
+from src.views import settings_prompts
 from src.styles import _SETTINGS_VIEWS_CSS
 from src.views import back_to_settings
 from src.views.formatting_layout import render_layout
@@ -13,7 +14,7 @@ from src.views.formatting_versions import show_flash
 from src.views.formatting_workflow_editor import render_workflows
 
 DB_PATH = str(DEFAULT_DB_PATH)
-SECTIONS = ("workflows", "lists", "templates", "layout", "transfer", "general")
+SECTIONS = ("workflows", "lists", "templates", "layout", "prompts", "transfer", "general")
 
 
 def _render_general():
@@ -33,9 +34,15 @@ def _render_general():
             value=settings_repo.get("author_runs_keep_findings") == "yes",
             help=t("settings.formatting.keep_author_findings_help"),
         )
+        author_ai_checks = st.checkbox(
+            t("settings.formatting.author_ai_checks"),
+            value=settings_repo.get("author_ai_checks") == "yes",
+            help=t("settings.formatting.author_ai_checks_help"),
+        )
         if st.form_submit_button(t("settings.formatting.save"), type="primary"):
             settings_repo.set("max_document_mb", int(max_document_mb))
             settings_repo.set("author_runs_keep_findings", "yes" if keep_author_findings else "no")
+            settings_repo.set("author_ai_checks", "yes" if author_ai_checks else "no")
             st.success(t("settings.formatting.saved"))
 
 
@@ -78,6 +85,9 @@ def render():
         render_templates(DB_PATH)
     elif section == "layout":
         render_layout(DB_PATH)
+    elif section == "prompts":
+        st.caption(t("settings.format_prompts_help"))
+        settings_prompts.render(category="format", title_key="settings.format_prompts")
     elif section == "transfer":
         render_transfer(DB_PATH)
     else:

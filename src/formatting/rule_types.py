@@ -13,6 +13,7 @@ from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes
 from src.formatting import elements
+from src.formatting.ai import build_message, parse_reply
 from src.formatting.elements import list_item
 from src.formatting.methods import heading_key, is_heading_like
 from src.formatting.snapshot import clean
@@ -29,7 +30,7 @@ RuleType = namedtuple("RuleType", ["key", "modes", "settings", "needs", "run"])
 
 # widget names the kind of value, for the Settings form: "region", "fact",
 # "facts", "regions", "reference_list", "list_column", "column_matches",
-# "text", "texts", "pattern", "choice", "number", "yes_no".
+# "text", "texts", "pattern", "choice", "number", "yes_no", "prompt".
 Setting = namedtuple("Setting", ["key", "widget", "required", "default"])
 
 # message is an i18n key and params its values, so a result can be shown in
@@ -44,9 +45,11 @@ RuleResult = namedtuple("RuleResult", ["status", "findings"])
 # labels — region key -> {"en", "fr"} label, for messages.
 # second is the Context of the same publication in the other language, or
 # None; templates is {template key: {language: what was read from it}}.
+# ai puts a question to the model, (prompt name, message) -> answer, and is
+# None when the run may not use the model.
 Context = namedtuple(
-    "Context", ["snapshot", "regions", "facts", "lists", "labels", "docx_bytes", "second", "templates"],
-    defaults=(None, None),
+    "Context", ["snapshot", "regions", "facts", "lists", "labels", "docx_bytes", "second", "templates", "ai"],
+    defaults=(None, None, None),
 )
 
 MAX_FINDINGS = 10
@@ -714,6 +717,37 @@ def fix_insert_value(context, settings):
     return RuleResult("fixed", [Finding("formatting.inserted", {"value": value, "region": label}, None)]), None
 
 
+# ---- Questions put to the model ----
+
+# Sends the chosen values and parts of the document with the rule's question.
+# The model's judgment is never a "problem": what it finds is for a person to
+# look at.
+def check_ai(context, settings):
+    parts = []
+    for key in _as_list(settings.get("values")):
+        value = _fact_value(context, key)
+        if value is not None:
+            parts.append((_fact_label(key), value))
+    for key in _as_list(settings.get("regions")):
+        region = _region(context, key)
+        text = "\n".join(clean(block.text) for block in region.blocks if block.text.strip()) if region is not None else ""
+        if text:
+            parts.append((_region_label(context, key)["en"], text))
+    if not parts:
+        return _unsure("formatting.ai_nothing_to_send")
+    message = build_message(str(settings.get("question") or ""), _language(context), parts)
+    verdict, findings = parse_reply(context.ai(settings.get("prompt"), message))
+    if verdict is None:
+        return _unsure("formatting.ai_unreadable")
+    if verdict == "ok":
+        return _passed()
+    if not findings:
+        return _unsure("formatting.ai_unsure")
+    return RuleResult(
+        "check_this", [Finding("formatting.ai_finding", {"note": note}, quote) for quote, note in findings][:MAX_FINDINGS],
+    )
+
+
 # ---- Manual items that show values, and includes ----
 
 # A tick box with values to copy beneath it. Each item has a label and a text
@@ -1251,6 +1285,16 @@ RULE_TYPES = {
             Setting("ignore_spaces", "yes_no", False, False),
         ],
         {"second_document"}, check_cross_document,
+    ),
+    "ai_check": RuleType(
+        "ai_check", ("ai",),
+        [
+            Setting("prompt", "prompt", True, None),
+            Setting("question", "text", True, None),
+            Setting("values", "facts", False, None),
+            Setting("regions", "regions", False, None),
+        ],
+        {"network"}, check_ai,
     ),
     "show_facts": RuleType(
         "show_facts", ("manual",),

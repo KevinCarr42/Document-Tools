@@ -567,13 +567,19 @@
             "rules": [
               {
                 "key": "rc_title_case",
-                "type": "manual",
-                "mode": "manual",
+                "type": "ai_check",
+                "mode": "ai",
                 "title": {
                   "en": "Title case is used for English titles; sentence case is used for French titles",
                   "fr": "Les titres anglais ont une majuscule à chaque mot important; les titres français ont une majuscule initiale seulement"
                 },
-                "settings": {},
+                "settings": {
+                  "prompt": "format_title_case",
+                  "question": "The title is in title case if the document is in English, and in sentence case if it is in French.",
+                  "values": [
+                    "title"
+                  ]
+                },
                 "applies_when": {
                   "document_type": "res"
                 }
@@ -616,26 +622,38 @@
               },
               {
                 "key": "rc_author_commas",
-                "type": "manual",
-                "mode": "manual",
+                "type": "ai_check",
+                "mode": "ai",
                 "title": {
                   "en": "Co-authors are separated by commas",
                   "fr": "Les coauteurs sont séparés par des virgules"
                 },
-                "settings": {},
+                "settings": {
+                  "prompt": "format_author_format",
+                  "question": "The author names on the cover page are separated by commas.",
+                  "regions": [
+                    "cover_page"
+                  ]
+                },
                 "applies_when": {
                   "document_type": "res"
                 }
               },
               {
                 "key": "rc_author_and",
-                "type": "manual",
-                "mode": "manual",
+                "type": "ai_check",
+                "mode": "ai",
                 "title": {
                   "en": "The last co-author is preceded by \"and\" in English and \"et\" in French",
                   "fr": "Le dernier coauteur est précédé de « and » en anglais et de « et » en français"
                 },
-                "settings": {},
+                "settings": {
+                  "prompt": "format_author_format",
+                  "question": "The last author on the cover page is preceded by \"and\" in an English document and by \"et\" in a French document. A single author needs neither.",
+                  "regions": [
+                    "cover_page"
+                  ]
+                },
                 "applies_when": {
                   "document_type": "res"
                 }
@@ -665,13 +683,19 @@
               },
               {
                 "key": "rc_address_markers",
-                "type": "manual",
-                "mode": "manual",
+                "type": "ai_check",
+                "mode": "ai",
                 "title": {
                   "en": "Numbers are used after co-author names with a shared address",
                   "fr": "Des chiffres suivent les noms des coauteurs qui partagent une adresse"
                 },
-                "settings": {},
+                "settings": {
+                  "prompt": "format_addresses",
+                  "question": "Where authors have different addresses, a number follows each author's name and matches the number of that author's address.",
+                  "regions": [
+                    "cover_page"
+                  ]
+                },
                 "applies_when": {
                   "document_type": "res"
                 }
@@ -688,36 +712,57 @@
             "rules": [
               {
                 "key": "rc_citation_case",
-                "type": "manual",
-                "mode": "manual",
+                "type": "ai_check",
+                "mode": "ai",
                 "title": {
                   "en": "In the citation, title case is used for English titles; sentence case is used for French titles",
                   "fr": "Dans la citation, les titres anglais ont une majuscule à chaque mot important; les titres français ont une majuscule initiale seulement"
                 },
-                "settings": {}
+                "settings": {
+                  "prompt": "format_title_case",
+                  "question": "The title in the citation is in title case if the document is in English, and in sentence case if it is in French.",
+                  "values": [
+                    "citation_title"
+                  ]
+                }
               },
               {
                 "key": "rc_citation_authors",
-                "type": "manual",
-                "mode": "manual",
+                "type": "ai_check",
+                "mode": "ai",
                 "title": {
                   "en": "Author names are written as \"Surname, initial of first name.\" (for example Doe, J.)",
                   "fr": "Les noms des auteurs sont écrits « Nom, initiale du prénom. » (par exemple Doe, J.)"
                 },
-                "settings": {},
+                "settings": {
+                  "prompt": "format_author_format",
+                  "question": "Each author in the citation is written as the surname, a comma, and the initial of each first name followed by a period, for example \"Doe, J.\".",
+                  "values": [
+                    "citation"
+                  ]
+                },
                 "applies_when": {
                   "document_type": "res"
                 }
               },
               {
                 "key": "rc_citation_order",
-                "type": "manual",
-                "mode": "manual",
+                "type": "ai_check",
+                "mode": "ai",
                 "title": {
                   "en": "The order of authors matches the cover page",
                   "fr": "L'ordre des auteurs correspond à celui de la page couverture"
                 },
-                "settings": {},
+                "settings": {
+                  "prompt": "format_author_format",
+                  "question": "The authors in the citation are in the same order as the authors on the cover page.",
+                  "values": [
+                    "citation"
+                  ],
+                  "regions": [
+                    "cover_page"
+                  ]
+                },
                 "applies_when": {
                   "document_type": "res"
                 }

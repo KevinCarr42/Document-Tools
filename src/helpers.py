@@ -374,6 +374,7 @@ MODEL_TASKS = (
     "proofread_target_only",
     "lexical_checklist",
     "summary",
+    "format",
 )
 
 # Each task has a fast and a high-quality model, one of which is its default.
@@ -389,6 +390,9 @@ TASK_DEFAULTS = {
     "proofread_target_only": _PROOFREAD_DEFAULTS,
     "lexical_checklist": _PROOFREAD_DEFAULTS,
     "summary": {"fast_model": "gpt-6.1-sol-low", "high_model": "gpt-6-astra-medium", "default_mode": "high"},
+    # Not evaluated: the formatting questions are short and narrow, so they
+    # start on the proofreading models.
+    "format": _PROOFREAD_DEFAULTS,
 }
 
 

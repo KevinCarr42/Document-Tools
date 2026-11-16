@@ -18,7 +18,7 @@ from src.formatting.methods import compile_pattern
 from src.formatting.report import confirm_choices, outcomes_from_records, pick
 from src.formatting.rule_types import RULE_TYPES, SETTING_CHOICES
 from src.i18n import TRANSLATIONS, get_lang, t
-from src.repositories import WorkflowRepository
+from src.repositories import PromptRepository, WorkflowRepository
 from src.subprocess_helpers import run_format
 from src.views.format_report import render_report
 from src.views.formatting_versions import AUTHOR, flash, render_versions
@@ -48,6 +48,7 @@ class _Names:
             for reference_list in definitions.list_reference_lists()
         }
         self.list_bodies = lists
+        self.prompts = {name: name for name in PromptRepository(db_path).list_active_names("format")}
         self.workflows = {
             workflow.slug: workflow.name
             for workflow in WorkflowRepository(db_path).list_active(task="format")
@@ -207,6 +208,8 @@ def _setting_input(rule, setting, names, key, language):
         return _where_input(current, _column_labels(names, settings.get("list"), language), names, key)
     if widget == "workflow":
         return _select(label, names.workflows, current, key, setting.required)
+    if widget == "prompt":
+        return _select(label, names.prompts, current, key, setting.required)
     if widget == "texts":
         return _texts_input(label, current, key, (rule["type"], setting.key) in _LINE_LISTS)
     if widget == "labelled_texts":
