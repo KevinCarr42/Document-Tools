@@ -1,6 +1,7 @@
 import hashlib
 import re
 from collections import namedtuple
+from urllib.parse import urlsplit
 
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
@@ -71,6 +72,16 @@ _GROUPS = (
 )
 _TRACKED = (qn("w:ins"), qn("w:del"), qn("w:moveFrom"), qn("w:moveTo"))
 _COMMENTS = (qn("w:commentRangeStart"), qn("w:commentReference"))
+_R = qn("w:r")
+_RPR = qn("w:rPr")
+_RSTYLE = qn("w:rStyle")
+_U = qn("w:u")
+_SZ = qn("w:sz")
+_CAPS = qn("w:caps")
+_STYLE = qn("w:style")
+_INSTR_TEXT = qn("w:instrText")
+_FLD_CHAR = qn("w:fldChar")
+_FLD_CHAR_TYPE = qn("w:fldCharType")
 
 _CAPTION_STYLE = re.compile(r"caption|legende")
 _CAPTION_TEXT = {
@@ -88,11 +99,33 @@ _LINK_LANGUAGE = {
     "en": re.compile(r"/eng?/|[-_]eng?\.|[?&]lang=eng?|/en$", re.IGNORECASE),
     "fr": re.compile(r"/fra?/|[-_]fra?\.|[?&]lang=fra?|/fr$", re.IGNORECASE),
 }
+# "Table 1.", "Tableau A2 :", "Figure 3:"; an appendix letter numbers its own
+# sequence.
+_CAPTION_NUMBER = re.compile(r"^(table|tableau|figure)\s+([a-z]?)[.-]?(\d+)\s*([.:])?", re.IGNORECASE)
+_CONTINUED = re.compile(r"\b(?:continued|suite)\b", re.IGNORECASE)
+# Entries of a list of tables or figures, which repeat the captions.
+_CAPTION_LIST_STYLE = re.compile(r"table of figures|toc|table des illustrations")
+# Half-points: 7 pt.
+_SMALLEST_TABLE_TEXT = 14
+_TRUSTED_HOST = re.compile(
+    r"(?:^|\.)(?:doi\.org|gc\.ca|canada\.ca|gov|gouv|edu)(?:\.[a-z]{2,3}){0,2}$|(?:^|\.)ac\.[a-z]{2}$",
+)
+_CSAS_ARCHIVE = re.compile(r"waves-vagues\.dfo-mpo\.gc\.ca|publications\.gc\.ca/", re.IGNORECASE)
+_CSAS_PDF = re.compile(r"/csas-sccs/.*\.pdf(?:$|[?#])", re.IGNORECASE)
+_CSAS_CITATION = re.compile(
+    r"CSAS|SCCS|SCAS|Res\. Doc|Sci\. Advis|Sci\. Resp|Proceed\. Ser|Doc\. de rech|Avis sci|Rép\. des Sci|Compte rendu",
+)
 
 # blocks are the snapshot's blocks for the table, in order.
 Table = namedtuple("Table", ["number", "element", "blocks"])
 Figure = namedtuple("Figure", ["block"])
 Link = namedtuple("Link", ["text", "target", "block"])
+# kind is "table" or "figure"; expected is the number that would continue the
+# sequence, and first_separator the punctuation of the first caption of its
+# kind, so each caption can be judged on its own.
+Caption = namedtuple("Caption", ["kind", "block", "number", "expected", "separator", "first_separator"])
+Paragraph = namedtuple("Paragraph", ["block"])
+Picture = namedtuple("Picture", ["block"])
 
 
 def _on(element):
@@ -162,6 +195,44 @@ def hyperlinks(snapshot, blocks=None):
             text = "".join(node.text or "" for node in element.iter(_T))
             links.append(Link(text, relationship.target_ref, block))
     return links
+
+
+# Captions are paragraphs that start "Table 1" or "Figure 1" and either use a
+# caption style or follow the number with a period or colon, so that "Table 1
+# shows…" in the text is not taken for one.
+def captions(snapshot, blocks=None):
+    found = []
+    last_numbers = {}
+    first_separators = {}
+    for block in snapshot.blocks if blocks is None else blocks:
+        text = clean(block.text).strip()
+        match = _CAPTION_NUMBER.match(text)
+        style = unaccent(fold(block.style or ""))
+        if match is None or _CAPTION_LIST_STYLE.search(style) or _CONTINUED.search(text):
+            continue
+        if not _CAPTION_STYLE.search(style) and match.group(4) is None:
+            continue
+        kind = "figure" if match.group(1).casefold() == "figure" else "table"
+        sequence = (kind, match.group(2).upper())
+        number = int(match.group(3))
+        separator = match.group(4) or ""
+        expected = last_numbers.get(sequence, 0) + 1
+        last_numbers[sequence] = number
+        first_separators.setdefault(kind, separator)
+        found.append(Caption(kind, block, number, expected, separator, first_separators[kind]))
+    return found
+
+
+def paragraphs(snapshot, blocks=None):
+    return [Paragraph(block) for block in (snapshot.blocks if blocks is None else blocks) if block.text.strip()]
+
+
+# Every paragraph holding a picture, logos included.
+def pictures(snapshot, blocks=None):
+    return [
+        Picture(block) for block in (snapshot.blocks if blocks is None else blocks)
+        if block.element.find(f".//{_DOC_PR}") is not None
+    ]
 
 
 def _neighbour(snapshot, index, step):
@@ -286,6 +357,134 @@ def table_no_footnote_row(snapshot, table):
     return _excerpt("".join(node.text or "" for node in cells[0].iter(_T)))
 
 
+def _styles_by_id(document):
+    return {style.get(_STYLE_ID): style for style in document.styles.element.findall(_STYLE)}
+
+
+# The first element at "path" in a style or the styles it is based on.
+def _style_setting(styles, style_id, path):
+    seen = set()
+    while style_id in styles and style_id not in seen:
+        seen.add(style_id)
+        style = styles[style_id]
+        found = style.find(path)
+        if found is not None:
+            return found
+        based_on = style.find(_BASED_ON)
+        style_id = based_on.get(_VAL) if based_on is not None else None
+    return None
+
+
+def _run_setting(styles, run, paragraph_style_id, tag):
+    properties = run.find(_RPR)
+    if properties is not None and properties.find(tag) is not None:
+        return properties.find(tag)
+    character_style = properties.find(_RSTYLE) if properties is not None else None
+    if character_style is not None:
+        found = _style_setting(styles, character_style.get(_VAL), f"{_RPR}/{tag}")
+        if found is not None:
+            return found
+    return _style_setting(styles, paragraph_style_id, f"{_RPR}/{tag}")
+
+
+def _paragraph_style_id(paragraph):
+    properties = paragraph.find(_PPR)
+    style = properties.find(_PSTYLE) if properties is not None else None
+    return style.get(_VAL) if style is not None else None
+
+
+# Only sizes set on the text or its styles are looked at; text that takes the
+# document's default size passes.
+def table_font_at_least_7(snapshot, table):
+    styles = _styles_by_id(snapshot.document)
+    for paragraph in table.element.iter(_P):
+        style_id = _paragraph_style_id(paragraph)
+        for run in paragraph.iter(_R):
+            text = "".join(node.text or "" for node in run.iter(_T))
+            size = _run_setting(styles, run, style_id, _SZ)
+            if text.strip() and size is not None and int(size.get(_VAL)) < _SMALLEST_TABLE_TEXT:
+                return f"{int(size.get(_VAL)) / 2:g} pt: {_excerpt(text)}"
+    return None
+
+
+# ---- Caption properties ----
+
+def caption_uses_style(snapshot, caption):
+    if _CAPTION_STYLE.search(unaccent(fold(caption.block.style or ""))):
+        return None
+    return _excerpt(caption.block.text)
+
+
+def caption_in_sequence(snapshot, caption):
+    if caption.number == caption.expected:
+        return None
+    return _excerpt(caption.block.text)
+
+
+def caption_punctuation_consistent(snapshot, caption):
+    if caption.separator == caption.first_separator:
+        return None
+    return _excerpt(caption.block.text)
+
+
+# ---- Paragraph properties ----
+
+# The instruction of a field that started in an earlier paragraph and is still
+# open at the start of this one, or None. Only a few paragraphs back are read.
+def _instruction_from_earlier(element):
+    instruction = ""
+    for earlier in list(element.itersiblings(_P, preceding=True))[:3]:
+        for run in reversed(list(earlier.iter(_R))):
+            field_character = run.find(_FLD_CHAR)
+            field_type = field_character.get(_FLD_CHAR_TYPE) if field_character is not None else None
+            if field_type in ("separate", "end"):
+                return None
+            instruction = "".join(node.text or "" for node in run.iter(_INSTR_TEXT)) + instruction
+            if field_type == "begin":
+                return instruction
+    return None
+
+
+# Underlining set on the text or its character style, outside a hyperlink
+# (a hyperlink element, or a HYPERLINK field).
+def paragraph_underline_only_links(snapshot, paragraph):
+    styles = _styles_by_id(snapshot.document)
+    style_id = _paragraph_style_id(paragraph.block.element)
+    # A field's instruction can be split over several runs, so it is read
+    # whole, from the field's start to where its result begins.
+    instruction = None
+    in_field_link = False
+    underlined = []
+    for run in paragraph.block.element.iter(_R):
+        field_character = run.find(_FLD_CHAR)
+        field_type = field_character.get(_FLD_CHAR_TYPE) if field_character is not None else None
+        if field_type == "begin":
+            instruction = ""
+        if instruction is not None:
+            instruction += "".join(node.text or "" for node in run.iter(_INSTR_TEXT))
+        if field_type == "separate":
+            if instruction is None:
+                instruction = _instruction_from_earlier(paragraph.block.element)
+            in_field_link = "HYPERLINK" in (instruction or "")
+            instruction = None
+        if field_type == "end":
+            in_field_link = False
+            instruction = None
+        if in_field_link or next(run.iterancestors(_HYPERLINK), None) is not None:
+            continue
+        underline = _run_setting(styles, run, style_id, _U)
+        if underline is not None and underline.get(_VAL) not in (None, "none"):
+            underlined.append("".join(node.text or "" for node in run.iter(_T)))
+    text = "".join(underlined).strip()
+    return _excerpt(text) if text else None
+
+
+# Whether a paragraph's style shows it in capitals.
+def style_has_caps(document, block):
+    styles = _styles_by_id(document)
+    return _on(_style_setting(styles, _paragraph_style_id(block.element), f"{_RPR}/{_CAPS}"))
+
+
 # ---- Figure properties ----
 
 def _figure_label(snapshot, figure):
@@ -369,6 +568,45 @@ def link_language_matches(snapshot, link, language):
     if _LINK_LANGUAGE[other].search(link.target) and not _LINK_LANGUAGE[language].search(link.target):
         return _excerpt(link.target)
     return None
+
+
+# A DOI handle, or a government or academic site that can be told from its
+# address (gc.ca, .gov, .edu, .ac.uk, and so on). Universities with an
+# ordinary address, such as ubc.ca, are not recognised.
+def link_doi_or_institution(snapshot, link):
+    if link.target.startswith("mailto:"):
+        return None
+    host = (urlsplit(link.target).hostname or "").casefold()
+    if _TRUSTED_HOST.search(host):
+        return None
+    return _excerpt(link.target)
+
+
+# A CSAS publication is linked by its HTML page on the CSAS site, not a PDF
+# there or a copy in the DFO Library or on publications.gc.ca.
+def link_csas_html_page(snapshot, link):
+    if _CSAS_PDF.search(link.target):
+        return _excerpt(link.target)
+    if _CSAS_ARCHIVE.search(link.target) and _CSAS_CITATION.search(clean(link.block.text)):
+        return _excerpt(link.target)
+    return None
+
+
+# ---- Picture properties ----
+
+def picture_no_alt_text(snapshot, picture):
+    alt_texts = [alt_text for alt_text in _alt_texts(picture.block.element) if alt_text]
+    return _excerpt(alt_texts[0]) if alt_texts else None
+
+
+# Judged over all the pictures found, since a region can hold other pictures
+# beside the logo: one of them must have the expected alt text.
+def pictures_alt_text_is(found, expected):
+    wanted = {" ".join(text.split()).casefold() for text in expected}
+    alt_texts = [alt_text for picture in found for alt_text in _alt_texts(picture.block.element)]
+    if any(" ".join(alt_text.split()).casefold() in wanted for alt_text in alt_texts):
+        return None
+    return _excerpt(" | ".join(alt_text or "(none)" for alt_text in alt_texts)) or "(no picture)"
 
 
 # ---- Lists ----

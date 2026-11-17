@@ -270,6 +270,33 @@ pass/fail items by hand, as above.
    checks on reference links; and the sorted references check. Then seed the
    `regions` and `logo_alt_text` lists and automate the colophon address,
    email, and logo alt-text items.
+   *Done 2026-11-17, except the alignment property and the `regions` list.*
+   - **New `element_property` checks:** `table.font_at_least_7`,
+     `caption.uses_style`, `caption.in_sequence`,
+     `caption.punctuation_consistent`, `paragraph.underline_only_links`,
+     `link.doi_or_institution`, `link.csas_html_page`, `picture.no_alt_text`,
+     and `picture.alt_text_is` (which uses a new optional "Expected text"
+     setting). `heading_structure` gained "typed capitals match the style",
+     and `order` gained "paragraphs of a part are in alphabetical order".
+     Tests are in `tests/test_formatting_review_checks.py`.
+   - **Seed:** 11 Format Review items and 2 Word-accessibility items moved from
+     tick boxes to checks. The logo and recycling items were each split into
+     two rules (header and footer, or English and French). Reference order
+     and reference links are reported as "check this".
+   - **No `logo_alt_text` list.** The recycling text is two words per language
+     and sits in the rule's setting instead.
+   - **Not done: the `regions` list.** No source has the regional mailing
+     addresses and generic emails. The colophon address item stays a tick
+     box until the team supplies them.
+   - **Not done: alignment and the running-header title.** The running header
+     is a table, and judging cell alignment needs a new kind of element. This
+     is left for later.
+   - **Found on the templates:** the FSAR flag signatures carry
+     AI-generated alt text. Some FSAR and FSRR reference links are wrapped
+     by Outlook Safe Links. A few French templates have a stray ")" or "."
+     styled as a hyperlink. And SRR's Heading 2 style is not in capitals,
+     although the existing `pt_uppercase` check expects levels 1 and 2 in
+     capitals.
 3. **Document properties by type:** add the columns to the list, change the
    checks to "matches", and add a "set properties" fix.
 4. **Run formatting in the snapshot** (italics, underline, and superscript),

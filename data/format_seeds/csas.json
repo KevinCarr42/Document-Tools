@@ -1649,53 +1649,63 @@
               },
               {
                 "key": "ad_table_font",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Table text is at least 7 points",
                   "fr": "Le texte des tableaux est d'au moins 7 points"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "table.font_at_least_7"
+                }
               },
               {
                 "key": "ad_numbering",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Tables and figures are numbered in sequence",
                   "fr": "Les tableaux et les figures sont numérotés dans l'ordre"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "caption.in_sequence"
+                }
               },
               {
                 "key": "ad_caption_punctuation",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Caption punctuation is consistent",
                   "fr": "La ponctuation des légendes est uniforme"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "caption.punctuation_consistent"
+                }
               },
               {
                 "key": "ad_caption_styles",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Captions use the caption styles",
                   "fr": "Les légendes utilisent les styles de légende"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "caption.uses_style"
+                }
               },
               {
                 "key": "ad_csas_links",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Links to CSAS publications point to their HTML pages",
                   "fr": "Les liens vers les publications du SCAS renvoient à leurs pages HTML"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "link.csas_html_page"
+                }
               },
               {
                 "key": "ad_species_italics",
@@ -1709,13 +1719,15 @@
               },
               {
                 "key": "ad_underline",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Underlining is used only for hyperlinks",
                   "fr": "Le soulignement n'est utilisé que pour les hyperliens"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "paragraph.underline_only_links"
+                }
               },
               {
                 "key": "ad_mandatory_sections",
@@ -1729,13 +1741,29 @@
               },
               {
                 "key": "ad_logo_alt",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
-                  "en": "The DFO flag signature in the cover header and the Canada wordmark in the cover footer have no alt text",
-                  "fr": "La signature avec drapeau du MPO dans l'en-tête et le mot-symbole « Canada » dans le pied de page de la page couverture n'ont pas de texte de remplacement"
+                  "en": "The DFO flag signature in the cover header has no alt text",
+                  "fr": "La signature avec drapeau du MPO dans l'en-tête de la page couverture n'a pas de texte de remplacement"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "picture.no_alt_text",
+                  "region": "cover_header"
+                }
+              },
+              {
+                "key": "ad_logo_alt_footer",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "The Canada wordmark in the cover footer has no alt text",
+                  "fr": "Le mot-symbole « Canada » dans le pied de page de la page couverture n'a pas de texte de remplacement"
+                },
+                "settings": {
+                  "check": "picture.no_alt_text",
+                  "region": "cover_footer"
+                }
               },
               {
                 "key": "ad_citation_title",
@@ -1786,13 +1814,41 @@
               },
               {
                 "key": "ad_recycling",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
-                  "en": "The recycling logo's alt text is \"Please recycle\" in English and \"S'il vous plaît recycler\" in French",
-                  "fr": "Le texte de remplacement du logo de recyclage est « Please recycle » en anglais et « S'il vous plaît recycler » en français"
+                  "en": "The recycling logo's alt text is \"Please recycle\"",
+                  "fr": "Le texte de remplacement du logo de recyclage est « Please recycle »"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "picture.alt_text_is",
+                  "region": "colophon",
+                  "text": [
+                    "Please recycle"
+                  ]
+                },
+                "applies_when": {
+                  "language": "en"
+                }
+              },
+              {
+                "key": "ad_recycling_fr",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "The recycling logo's alt text is \"S'il vous plaît recycler\"",
+                  "fr": "Le texte de remplacement du logo de recyclage est « S'il vous plaît recycler »"
+                },
+                "settings": {
+                  "check": "picture.alt_text_is",
+                  "region": "colophon",
+                  "text": [
+                    "S'il vous plaît recycler"
+                  ]
+                },
+                "applies_when": {
+                  "language": "fr"
+                }
               },
               {
                 "key": "ad_issn",
@@ -1828,13 +1884,17 @@
               },
               {
                 "key": "ad_heading_case",
-                "type": "manual",
-                "mode": "manual",
+                "type": "heading_structure",
+                "mode": "check",
                 "title": {
                   "en": "The capitalisation of each heading matches its heading style",
                   "fr": "La casse de chaque titre correspond à son style de titre"
                 },
-                "settings": {}
+                "settings": {
+                  "no_skipped_levels": false,
+                  "no_empty": false,
+                  "caps_match_style": true
+                }
               },
               {
                 "key": "ad_toc_refresh",
@@ -1903,23 +1963,34 @@
               },
               {
                 "key": "ad_reference_order",
-                "type": "manual",
-                "mode": "manual",
+                "type": "order",
+                "mode": "check",
                 "title": {
                   "en": "The references are in alphabetical order",
                   "fr": "Les références sont en ordre alphabétique"
                 },
-                "settings": {}
+                "settings": {
+                  "alphabetical": "references"
+                },
+                "severity": "check_this"
               },
               {
                 "key": "ad_reference_links",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Links in the references use DOI handles or point to a government or academic site",
                   "fr": "Les liens dans les références utilisent des identifiants DOI ou renvoient à un site gouvernemental ou universitaire"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "link.doi_or_institution",
+                  "region": "references"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "University sites with an ordinary address (such as ubc.ca) are not recognised; check those by eye.",
+                  "fr": "Les sites universitaires à l'adresse ordinaire (comme ubc.ca) ne sont pas reconnus; vérifiez-les à l'œil."
+                }
               }
             ]
           },
@@ -2701,23 +2772,67 @@
               },
               {
                 "key": "ac_recycling",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
-                  "en": "The recycling logo's alt text is \"Please recycle\" in English and \"S'il vous plaît recycler\" in French",
-                  "fr": "Le texte de remplacement du logo de recyclage est « Please recycle » en anglais et « S'il vous plaît recycler » en français"
+                  "en": "The recycling logo's alt text is \"Please recycle\"",
+                  "fr": "Le texte de remplacement du logo de recyclage est « Please recycle »"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "picture.alt_text_is",
+                  "region": "colophon",
+                  "text": [
+                    "Please recycle"
+                  ]
+                },
+                "applies_when": {
+                  "language": "en"
+                }
+              },
+              {
+                "key": "ac_recycling_fr",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "The recycling logo's alt text is \"S'il vous plaît recycler\"",
+                  "fr": "Le texte de remplacement du logo de recyclage est « S'il vous plaît recycler »"
+                },
+                "settings": {
+                  "check": "picture.alt_text_is",
+                  "region": "colophon",
+                  "text": [
+                    "S'il vous plaît recycler"
+                  ]
+                },
+                "applies_when": {
+                  "language": "fr"
+                }
               },
               {
                 "key": "ac_no_alt",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
-                  "en": "The flag signature in the cover header and the Canada wordmark in the cover footer have no alt text",
-                  "fr": "La signature avec drapeau dans l'en-tête et le mot-symbole « Canada » dans le pied de page de la page couverture n'ont pas de texte de remplacement"
+                  "en": "The DFO flag signature in the cover header has no alt text",
+                  "fr": "La signature avec drapeau du MPO dans l'en-tête de la page couverture n'a pas de texte de remplacement"
                 },
-                "settings": {}
+                "settings": {
+                  "check": "picture.no_alt_text",
+                  "region": "cover_header"
+                }
+              },
+              {
+                "key": "ac_no_alt_footer",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "The Canada wordmark in the cover footer has no alt text",
+                  "fr": "Le mot-symbole « Canada » dans le pied de page de la page couverture n'a pas de texte de remplacement"
+                },
+                "settings": {
+                  "check": "picture.no_alt_text",
+                  "region": "cover_footer"
+                }
               },
               {
                 "key": "ac_word_checker",

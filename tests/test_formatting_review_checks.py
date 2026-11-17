@@ -1,0 +1,188 @@
+import io
+
+from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Pt
+
+from src.formatting import elements
+from src.formatting.snapshot import build_snapshot
+from tests.test_formatting_csas import _figure, _messages, _run, _save, _table, _with_link
+from tests.test_formatting_rules import _rule
+
+
+def _excerpts(outcome):
+    return [finding.excerpt for finding in outcome.findings]
+
+
+def _check(docx_bytes, check, **settings):
+    _, outcome = _run(docx_bytes, _rule("a", "element_property", dict(settings, check=check)))
+    return outcome
+
+
+class TestCaptions:
+    def _document(self):
+        document = Document()
+        document.add_paragraph("Table 1. Catch by year.", style="Caption")
+        document.add_paragraph("Table 1 shows the catch.")
+        document.add_paragraph("Table 3: Effort by year.")
+        document.add_paragraph("Table 3 (continued).", style="Caption")
+        document.add_paragraph("Figure 1. Map.", style="Caption")
+        document.add_paragraph("Table A1. Appendix table.", style="Caption")
+        return _save(document)
+
+    def test_text_that_mentions_a_table_is_not_a_caption(self):
+        found = elements.captions(build_snapshot(self._document()))
+        assert [(caption.kind, caption.number, caption.expected) for caption in found] == [
+            ("table", 1, 1), ("table", 3, 2), ("figure", 1, 1), ("table", 1, 1),
+        ]
+
+    def test_style_sequence_and_punctuation(self):
+        document = self._document()
+        assert _excerpts(_check(document, "caption.uses_style")) == ["Table 3: Effort by year."]
+        assert _excerpts(_check(document, "caption.in_sequence")) == ["Table 3: Effort by year."]
+        assert _excerpts(_check(document, "caption.punctuation_consistent")) == ["Table 3: Effort by year."]
+
+    def test_lists_of_tables_are_left_out(self):
+        document = Document()
+        document.styles.add_style("Table of Figures", 1)
+        document.add_paragraph("Table 1. Catch by year.", style="Caption")
+        document.add_paragraph("Table 1. Catch by year.\t4", style="Table of Figures")
+        assert _check(_save(document), "caption.in_sequence").status == "pass"
+
+
+class TestTableFontSize:
+    def test_text_under_7_points(self):
+        document = Document()
+        table = _table(document, [["Year", "Catch"], ["2020", "12"]])
+        table.rows[1].cells[1].paragraphs[0].runs[0].font.size = Pt(6.5)
+        table.rows[1].cells[0].paragraphs[0].runs[0].font.size = Pt(8)
+        assert _excerpts(_check(_save(document), "table.font_at_least_7")) == ["6.5 pt: 12"]
+
+    def test_size_from_the_paragraph_style(self):
+        document = Document()
+        style = document.styles.add_style("Tiny", 1)
+        style.font.size = Pt(6)
+        table = _table(document, [["Year", "Catch"]])
+        table.rows[0].cells[0].paragraphs[0].style = style
+        assert _messages(_check(_save(document), "table.font_at_least_7")) == ["formatting.el_table_small_text"]
+
+
+def _field_link(document, text, split_paragraphs=False):
+    # A HYPERLINK field: begin, instruction, separate, result, end.
+    def run(paragraph, field_type=None, instruction=None, result=None):
+        element = OxmlElement("w:r")
+        if field_type:
+            character = OxmlElement("w:fldChar")
+            character.set(qn("w:fldCharType"), field_type)
+            element.append(character)
+        if instruction:
+            node = OxmlElement("w:instrText")
+            node.text = instruction
+            element.append(node)
+        if result:
+            properties = OxmlElement("w:rPr")
+            underline = OxmlElement("w:u")
+            underline.set(qn("w:val"), "single")
+            properties.append(underline)
+            element.append(properties)
+            node = OxmlElement("w:t")
+            node.text = result
+            element.append(node)
+        paragraph._p.append(element)
+
+    first = document.add_paragraph()
+    run(first, "begin")
+    run(first, instruction=' HYPERLINK "https://www.dfo-mpo.gc.ca/csas-sccs/')
+    second = document.add_paragraph() if split_paragraphs else first
+    run(second, instruction='"')
+    run(second, "separate")
+    run(second, result=text)
+    run(second, "end")
+
+
+class TestUnderline:
+    def test_only_hyperlinks_are_underlined(self):
+        document = Document(io.BytesIO(_with_link("the CSAS website", "https://www.dfo-mpo.gc.ca/csas-sccs/")))
+        hyperlink_run = next(document.element.body.iter(qn("w:hyperlink"))).find(qn("w:r"))
+        properties = OxmlElement("w:rPr")
+        underline = OxmlElement("w:u")
+        underline.set(qn("w:val"), "single")
+        properties.append(underline)
+        hyperlink_run.insert(0, properties)
+        _field_link(document, "www.dfo-mpo.gc.ca/csas-sccs/")
+        _field_link(document, "a field over two paragraphs", split_paragraphs=True)
+        assert _check(_save(document), "paragraph.underline_only_links").status == "pass"
+        document.add_paragraph().add_run("Important").font.underline = True
+        assert _excerpts(_check(_save(document), "paragraph.underline_only_links")) == ["Important"]
+
+
+class TestReferenceLinks:
+    def test_doi_or_institution(self):
+        for target in ("https://doi.org/10.1139/f2020-001", "https://www.dfo-mpo.gc.ca/x", "https://www.canada.ca/en.html",
+                       "https://www.nasa.gov/", "https://www.ox.ac.uk/", "https://www2.gov.bc.ca/x", "mailto:csas@dfo-mpo.gc.ca"):
+            assert _check(_with_link("a source", target), "link.doi_or_institution").status == "pass", target
+        outcome = _check(_with_link("a source", "https://example.com/report"), "link.doi_or_institution")
+        assert _messages(outcome) == ["formatting.el_link_source"]
+
+    def test_csas_html_page(self):
+        def link_in(text, target):
+            document = Document(io.BytesIO(_with_link("link", target)))
+            document.paragraphs[0].runs[0].text = text
+            return _save(document)
+
+        csas_pdf = link_in("DFO. 2020. Can. Sci. Advis. Sec. Res. Doc. 2020/001. ", "https://www.dfo-mpo.gc.ca/csas-sccs/Publications/ResDocs-DocRech/2020/2020_001-eng.pdf")
+        library_copy = link_in("DFO. 2020. Can. Sci. Advis. Sec. Sci. Advis. Rep. 2020/001. ", "https://waves-vagues.dfo-mpo.gc.ca/library-bibliotheque/40871234.pdf")
+        technical_report = link_in("Doe, J. 2020. Can. Tech. Rep. Fish. Aquat. Sci. 3300. ", "https://waves-vagues.dfo-mpo.gc.ca/library-bibliotheque/40871235.pdf")
+        html_page = link_in("DFO. 2020. Can. Sci. Advis. Sec. Res. Doc. 2020/001. ", "https://www.dfo-mpo.gc.ca/csas-sccs/Publications/ResDocs-DocRech/2020/2020_001-eng.html")
+        assert _check(csas_pdf, "link.csas_html_page").status == "problem"
+        assert _check(library_copy, "link.csas_html_page").status == "problem"
+        assert _check(technical_report, "link.csas_html_page").status == "pass"
+        assert _check(html_page, "link.csas_html_page").status == "pass"
+
+
+class TestPictureAltText:
+    def _document(self, *alt_texts):
+        document = Document()
+        for _ in alt_texts:
+            _figure(document, width=0.5)
+        for properties, alt_text in zip(document.element.body.iter(qn("wp:docPr")), alt_texts):
+            properties.set("descr", alt_text)
+        return _save(document)
+
+    def test_no_alt_text(self):
+        assert _check(self._document(""), "picture.no_alt_text").status == "pass"
+        assert _excerpts(_check(self._document("Canada wordmark"), "picture.no_alt_text")) == ["Canada wordmark"]
+
+    def test_one_picture_has_the_expected_alt_text(self):
+        expected = {"text": ["Please recycle"]}
+        assert _check(self._document("Figure 1.", "please recycle"), "picture.alt_text_is", **expected).status == "pass"
+        outcome = _check(self._document("Figure 1.", "Recycle"), "picture.alt_text_is", **expected)
+        assert _excerpts(outcome) == ["Figure 1. | Recycle"]
+        assert _check(self._document("Recycle"), "picture.alt_text_is").status == "skipped"
+
+
+class TestHeadingCapitals:
+    def test_typed_capitals_match_the_style(self):
+        document = Document()
+        document.styles["Heading 1"].font.all_caps = True
+        document.add_heading("Introduction", level=1)
+        document.add_heading("METHODS", level=1)
+        document.add_heading("Study area", level=2)
+        settings = {"no_skipped_levels": False, "no_empty": False, "caps_match_style": True}
+        _, outcome = _run(_save(document), _rule("a", "heading_structure", settings))
+        assert _excerpts(outcome) == ["Introduction"]
+        assert _messages(outcome) == ["formatting.heading_caps_style"]
+
+
+class TestAlphabetical:
+    def test_paragraphs_in_alphabetical_order(self):
+        document = Document()
+        document.add_heading("REFERENCES CITED", level=1)
+        for text in ("Brown, A. 2019. A title.", "DFO. 2020. A report.", "Doe, J. 2018. A paper.",
+                     "Égal, B. 2017. Un titre.", "Clark, C. 2016. Out of place."):
+            document.add_paragraph(text)
+        _, outcome = _run(_save(document), _rule("a", "order", {"alphabetical": "whole_document"}))
+        assert outcome.status == "problem"
+        assert _excerpts(outcome) == ["Clark, C. 2016. Out of place."]
+        assert outcome.findings[0].params == {"previous": "Égal, B. 2017. Un titre."}

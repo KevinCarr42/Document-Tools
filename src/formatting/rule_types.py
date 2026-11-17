@@ -16,7 +16,7 @@ from src.formatting import elements
 from src.formatting.ai import build_message, parse_reply
 from src.formatting.elements import list_item
 from src.formatting.methods import heading_key, is_heading_like
-from src.formatting.snapshot import clean
+from src.formatting.snapshot import clean, fold, unaccent
 
 # key      — stable id stored in workflow definitions
 # modes    — which of "fix" | "check" | "ai" | "manual" this type can run as
@@ -372,7 +372,32 @@ def _position(context, kind, key):
     return (fact.block.index, fact.block.text.find(str(fact.value)))
 
 
+def _sort_words(text):
+    return unaccent(fold(clean(text))).translate(_PUNCTUATION).split()
+
+
+# The paragraphs of a region, headings left out, in alphabetical order (a
+# list of references).
+def _check_alphabetical(context, key):
+    region = _region(context, key)
+    if region is None:
+        return _region_missing(context, key)
+    entries = [block for block in region.blocks if block.text.strip() and block.heading_level is None]
+    findings = [
+        Finding("formatting.not_alphabetical", {"previous": _excerpt(clean(previous.text), 60)}, _excerpt(clean(entry.text)))
+        for previous, entry in zip(entries, entries[1:])
+        if _sort_words(entry.text) < _sort_words(previous.text)
+    ]
+    if findings:
+        return _failed(findings)
+    return _passed()
+
+
 def check_order(context, settings):
+    if settings.get("alphabetical"):
+        result = _check_alphabetical(context, settings["alphabetical"])
+        if result.status != "pass" or not (settings.get("regions") or settings.get("facts")):
+            return result
     kind = "regions" if settings.get("regions") else "facts"
     keys = _as_list(settings.get(kind))
     positions = [(key, _position(context, kind, key)) for key in keys]
@@ -814,6 +839,13 @@ def check_heading_structure(context, settings):
             findings.append(Finding("formatting.heading_punctuation", {}, _excerpt(text)))
         if block.heading_level in uppercase_levels and text != text.upper():
             findings.append(Finding("formatting.heading_not_uppercase", {"level": block.heading_level}, _excerpt(text)))
+        # A style in capitals shows lowercase text in capitals on the page, but
+        # the bookmarks and the PDF show what was typed.
+        if (
+            settings.get("caps_match_style") and text != text.upper()
+            and elements.style_has_caps(context.snapshot.document, block)
+        ):
+            findings.append(Finding("formatting.heading_caps_style", {}, _excerpt(text)))
     if findings:
         return _failed(findings)
     return _passed()
@@ -858,6 +890,12 @@ ELEMENT_CHECKS = {
     "table.caption_above": ("table", elements.table_caption_above, "formatting.el_table_caption_below"),
     "table.fits_text_width": ("table", elements.table_fits_text_width, "formatting.el_table_too_wide"),
     "table.no_footnote_row": ("table", elements.table_no_footnote_row, "formatting.el_table_footnote_row"),
+    "table.font_at_least_7": ("table", elements.table_font_at_least_7, "formatting.el_table_small_text"),
+    "caption.uses_style": ("caption", elements.caption_uses_style, "formatting.el_caption_style"),
+    "caption.in_sequence": ("caption", elements.caption_in_sequence, "formatting.el_caption_sequence"),
+    "caption.punctuation_consistent": (
+        "caption", elements.caption_punctuation_consistent, "formatting.el_caption_punctuation",
+    ),
     "figure.inline": ("figure", elements.figure_inline, "formatting.el_figure_floating"),
     "figure.single_image": ("figure", elements.figure_single_image, "formatting.el_figure_several_images"),
     "figure.no_text_boxes": ("figure", elements.figure_no_text_boxes, "formatting.el_figure_text_box"),
@@ -865,9 +903,23 @@ ELEMENT_CHECKS = {
     "figure.alt_text_is_number": ("figure", elements.figure_alt_text_is_number, "formatting.el_figure_alt_text"),
     "link.meaningful_text": ("link", elements.link_meaningful_text, "formatting.el_link_url_text"),
     "link.language_matches": ("link", elements.link_language_matches, "formatting.el_link_language"),
+    "link.doi_or_institution": ("link", elements.link_doi_or_institution, "formatting.el_link_source"),
+    "link.csas_html_page": ("link", elements.link_csas_html_page, "formatting.el_link_csas_page"),
+    "paragraph.underline_only_links": (
+        "paragraph", elements.paragraph_underline_only_links, "formatting.el_paragraph_underline",
+    ),
+    "picture.no_alt_text": ("picture", elements.picture_no_alt_text, "formatting.el_picture_has_alt_text"),
+    "picture.alt_text_is": ("picture", elements.pictures_alt_text_is, "formatting.el_picture_alt_text"),
 }
 
-_ELEMENT_FINDERS = {"table": elements.tables, "figure": elements.figures, "link": elements.hyperlinks}
+_ELEMENT_FINDERS = {
+    "table": elements.tables,
+    "figure": elements.figures,
+    "link": elements.hyperlinks,
+    "caption": elements.captions,
+    "paragraph": elements.paragraphs,
+    "picture": elements.pictures,
+}
 
 
 def _elements_of(context, settings, kind):
@@ -884,9 +936,15 @@ def check_element_property(context, settings):
     if check not in ELEMENT_CHECKS:
         return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "check"}, None)])
     kind, holds, message = ELEMENT_CHECKS[check]
+    expected = [text for text in _as_list(settings.get("text")) if str(text).strip()]
+    if check == "picture.alt_text_is" and not expected:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "text"}, None)])
     found, problem = _elements_of(context, settings, kind)
     if problem is not None:
         return problem
+    if check == "picture.alt_text_is":
+        excerpt = holds(found, expected)
+        return _passed() if excerpt is None else _failed([Finding(message, {}, excerpt)])
     findings = []
     for element in found:
         if check == "link.language_matches":
@@ -1143,6 +1201,7 @@ RULE_TYPES = {
             Setting("regions", "regions", False, None),
             Setting("facts", "facts", False, None),
             Setting("skip_missing", "yes_no", False, True),
+            Setting("alphabetical", "region", False, None),
         ],
         set(), check_order,
     ),
@@ -1236,6 +1295,7 @@ RULE_TYPES = {
             Setting("no_empty", "yes_no", False, True),
             Setting("no_closing_punctuation", "yes_no", False, False),
             Setting("uppercase_levels", "text", False, None),
+            Setting("caps_match_style", "yes_no", False, False),
             Setting("except", "text", False, None),
         ],
         set(), check_heading_structure,
@@ -1251,7 +1311,11 @@ RULE_TYPES = {
     ),
     "element_property": RuleType(
         "element_property", ("check",),
-        [Setting("check", "choice", True, None), Setting("region", "region", False, None)],
+        [
+            Setting("check", "choice", True, None),
+            Setting("region", "region", False, None),
+            Setting("text", "texts", False, None),
+        ],
         set(), check_element_property,
     ),
     "set_property": RuleType(
