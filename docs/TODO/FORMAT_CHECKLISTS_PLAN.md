@@ -1,0 +1,275 @@
+# Formatting Pipeline — Status and Next Steps
+
+*Written 2026-11-17. Summarises the work since the `checkpoint_6` branch and
+plans how to bring in two checklists received on 2026-11-16. The detailed
+design is in `FORMAT_REVIEW_PLAN.md`; section numbers below (§B, §K.9, …)
+point into it.*
+
+---
+
+## 1. What we've built since `checkpoint_6`
+
+In plain terms: **a formatting checker in which checklists are stored as data
+in the database, so they can be changed without writing code.** All twelve steps
+of `FORMAT_REVIEW_PLAN.md` §N are built as a prototype. The 528 formatting
+tests pass, but nothing has been tried on real submissions yet.
+
+### The engine (`src/formatting/`)
+
+- **Checklists are stored in the database as data.** A *workflow* (one checklist)
+  is a list of *stages*. Each stage is a list of *rules*. Every save is a
+  version, and any version, including the shipped original, can be restored.
+- **About 25 generic rule types in code.** Examples are "this text is present",
+  "these two values match", "this value matches a row in a list", "page
+  numbering is roman", and "tables have header rows". A rule in the
+  database picks a type and fills in where to look and what to expect.
+- **Four kinds of rule:** *Fix* (the app changes the document), *Check* (pass
+  or problem), *AI check* (shown as "Check this", never as a failure), and
+  *Manual* (a tick box).
+- **Document layout as data.** Regions (cover page, colophon, abstract,
+  running header, …) and facts (series, report number, ISSN, …) are defined
+  for each publication type, so rules can say "the ISSN on the colophon page".
+- **Reference lists** hold the values that change, such as series, ISSNs,
+  copyright wording, and catalogue prefixes. Rules point at these lists and
+  never contain the values themselves.
+- Runs in a subprocess (`src/format_cli.py`) and records every run in
+  `format_runs`.
+
+### Seeded workflows (`data/format_seeds/`)
+
+| Workflow | From | Size |
+|---|---|---|
+| `secondary_author` | EOS Secondary formatting checklist | 63 rules |
+| `secondary_processing` | Secondary How-To guide (includes the author checklist, the DOI, and the copy sheet) | 22 rules + included |
+| `csas_regional_copyedit` | Regional CSAS proofreading checklist | 32 rules |
+| `csas_pre_translation` | Roles and Responsibilities (includes the regional checklist) | 35 rules, plus 10 "Additional checks" switched off |
+| `csas_final` | Roles and Responsibilities (post-translation, metadata, and accessibility) | 45 rules |
+| `cleanup` | The old Format page options as a workflow | 4 passes |
+
+### Screens
+
+- **Staff Format page.** The user picks a workflow, ticks stages, fills in
+  inputs, and uploads an optional second-language file. The page shows the
+  report with an outcome banner. Downloads are the fixed document, the report,
+  and a copy with findings as Word comments. Earlier runs can be reopened.
+- **Author app** (`author_app.py`, its own URL). Authors upload a document,
+  get the checklist report, and can download a corrected copy. Oversized
+  documents can be shrunk. AI is off unless a setting allows it.
+- **Settings → Formatting.** Covers workflows (edit, add rule, try rule, test on
+  a document, history and restore, duplicate, and import a Word checklist),
+  lists, templates, document layout, AI prompts, export and import, and general
+  settings.
+- **Translate page hooks.** These offer a format check before translating, and
+  a two-language comparison after translating.
+
+### Integrations
+
+- **AI checks** use the `format` model task and three seeded prompts, and
+  their cost is recorded.
+- **DM Apps metadata** fills the report number, ISBN, catalogue number, and
+  release date from a Process ID. It is written against a *proposed*
+  contract and does nothing until `DMAPPS_METADATA_URL` is set.
+  `scripts/dmapps_stub.py` stands in for the endpoint until it exists.
+
+---
+
+## 2. Still to do from the original plan
+
+### Testing on real documents (most important)
+- [ ] Run the secondary workflows on real submissions: some that were accepted and some that were returned. We have none yet (§O.2).
+- [ ] Run the CSAS workflows on the ~20 real SAR/SRR pairs in the SharePoint archive.
+- [ ] Run the three AI prompts against the real model and tune them. So far they have only been tested with a stand-in model.
+- [ ] Get the other six secondary series templates (needed for the explanatory-page text).
+
+### Known gaps in what's built
+- [ ] FSAR and FSRR are treated as SAR and SRR, and their templates aren't loaded.
+- [ ] Some RES items are still manual tick boxes: roman numbering, the foreword, authors, and addresses. Nothing compares text with `templates.derived` yet.
+- [ ] Settings editor gaps: no control for `second_document`. You also can't create a list, change a list's columns, delete a workflow, move a rule to another stage, or edit a workflow's inputs and options on screen. For now these all go through export, edit, and import.
+- [ ] The Document layout screen still edits method settings as JSON.
+- [ ] Rules about headers, footers, and the explanatory page need wiring to the stored templates (`templates.derived`).
+- [ ] The curated CSAS style spec could move into `templates.derived`. This is proposed only, and needs discussion first (§K.11).
+- [ ] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed.
+- [ ] Remove the built-in Format page fallback once every deployment has run the seed script.
+
+### Waiting on others
+- [ ] DM Apps endpoint: the address, field names, and authentication (Part II §11).
+- [ ] Decisions in §O.3: the size prompt, fixes for authors, whether the regional checklist is on by default, a regional author app, author-run excerpts, and hosting.
+- [ ] Whether the app's completed checklist can replace the signed Formatting Checklist.
+
+---
+
+## 3. The two new checklists
+
+### 3.1 *How To Conduct Format Review of Documents* (revised)
+
+**What it is.** This is a revised edition of the checklist that Part II of the
+plan was first written against (the old copy is
+`data/Templates2026/How To Conduct Format Review of Documents.docx`). It is
+CSAS-only and has three parts. A short procedure covers the SharePoint task
+list before and after translation. Appendix 1 is the pre-translation
+checklist, Appendix 2 is the post-translation checklist, and Appendix 3 has
+tips on importing styles and running Word's Accessibility Checker.
+
+**What changed since the old version.** The changes are small:
+- It stresses "compare to the appropriate template" throughout.
+- "No comments or tracked changes" is now a pre-translation item.
+- Blank table cells: "merge cells where appropriate".
+- "No periods at end of *titles*" is now "*headings*".
+- **New:** for SAR, FSAR, SRR, and FSRR, the meeting details in the mandatory
+  Context paragraph must exactly match the posted meeting on the Science
+  Advisory Schedule.
+- It names FSAR and FSRR explicitly.
+
+**What it means for us.** Because it was re-issued, it is **still current**. This
+answers the open question in §B.3 and §O.2: the newer documents do *not*
+replace it. So the "Additional checks" stage, seeded from it and switched off,
+should come back on, and the items below should be added.
+
+**How it maps onto what we have.** Most items are already in
+`csas_pre_translation`, `csas_regional_copyedit`, or `csas_final`. The work is
+to fill the gaps and switch the old items on.
+
+| Format Review item | Today | To do |
+|---|---|---|
+| SharePoint task steps (pick task, set "In progress", comment, set "Ready for translation" or "PUB -3.1- Create ISAS Page") | Not in any workflow | Add as manual items in a "SharePoint task" stage at the start and end of each workflow |
+| "Additional checks" stage (captions, numbering, punctuation, species italics, underline, font ≥ 7, mandatory sections, CSAS HTML links) | Switched off; 8 of 10 manual | Switch on and rename the stage. Automate where possible (see below) |
+| DFO logo (cover) and Canada wordmark have no alt text | Manual, in `csas_final` accessibility only | `element_property` check, also run pre-translation |
+| Recycling logo alt text | Manual | `element_property` check against `logo_alt_text` (list planned in §F, not seeded) |
+| Species names italic, in the title and the citation | Manual (Additional) | AI check (needs a "which words are italic" fact; see note below) |
+| Citation title matches the cover exactly | `csas_final` only | Also run in pre-translation |
+| Publication year matches copyright year | Not covered | `values_equal` on `citation_year` and `copyright_year` |
+| Source abbreviation matches the template (EN and FR) | Not covered as its own rule | `lookup_match` on `citation_series` (the column already exists) |
+| RES citation pagination correct | Manual (`csas_final`) | Stays manual |
+| Colophon: region mailing address and generic email | Not covered | Seed the planned `regions` list. Add a `lookup_match` against the lead region |
+| ISSN matches, copyright year current | `csas_final` only | Also run in pre-translation |
+| Heading capitalisation matches the heading style | Partly (H1 and H2 uppercase) | Extend `heading_structure` |
+| Running header: region left-aligned, title right-aligned | Region matches; title is manual | Add an alignment property; automate "title matches or is a shortening of" (`values_equal` "contained in", §H.4) |
+| Lists use template styles; no long inline enumerations | Not covered | `list_structure` style check; AI check for inline "(i) … (ii) …" lists |
+| Underline only on hyperlinks | Manual (Additional) | New `element_property` on runs: underline outside a hyperlink |
+| Tables are real tables, not images of tables | Not covered | Manual (or AI check on images with "Table N" captions) |
+| Table font size ≥ 7 | Manual (Additional) | `element_property` on table text |
+| Every table (except List of Participants) and figure has a caption | Check (Additional, off) | Switch on; add an exception for the List of Participants |
+| Caption styles; sequential numbering; consistent "Table 1." / "Table 1:" punctuation | Manual (Additional) | `element_property` checks over captions (all deterministic) |
+| Figure alt text is "Figure N" | `csas_final` only | Also run in pre-translation |
+| References alphabetical | Manual (`csas_final`) | `order` (sorted) over the references region |
+| Citation links use DOI handles or government or academic sites | Not covered | New `element_property` on links in References (domain list in a reference list) |
+| CSAS links point to the HTML page, not the library PDF | Manual (Additional) | `element_property` using a pattern list |
+| Meeting details match the Science Advisory Schedule (new) | Manual (pre-translation colophon stage) | Move to its own "Mandatory paragraph" item in both workflows. Later, check it against DM Apps or the schedule if a source exists |
+| Appendix 3: import template styles | `run_pass` template styles | No change |
+| Appendix 3: run Word's Accessibility Checker; fix all errors except the DFO logo and wordmark alt text | Not covered | Manual item at the end of each workflow |
+
+**Note on italics.** The snapshot reads plain text today, so nothing can see
+italics. Species-name checks need run formatting kept in the snapshot, and the
+same change lets us check underlining and superscript address markers (§K.9).
+
+**Decision needed:** should this checklist become **its own two workflows**
+(`csas_format_review_pre`, `csas_format_review_post`) whose stages mirror its
+appendices, so the report reads like the document the team uses? Or should its
+items be **folded into** `csas_pre_translation` and `csas_final`?
+*Recommendation: fold in.* It is the same sitting with the same files, so the
+§B rule ("a workflow is one sitting") says one workflow. Two copies of the
+same checks would also drift apart. Each folded-in rule could carry a small
+"source" tag so the report can show which checklist an item comes from.
+
+### 3.2 *How to Finalize PDFs*
+
+**What it is.** A step-by-step Acrobat guide for CSAS publications (RES, SAR,
+SR, and Proceedings). It covers converting from Word, a short "pre-finalizing"
+check in Word, Acrobat's Accessibility Check, document properties, initial
+view, bookmarks, page labels, and long sections on fixing the tag tree by hand
+(tables, figures, captions, lists, footnotes as `<Reference>`, formulas,
+fillable forms, and links). Most of it is how-to with screenshots, not
+pass/fail items.
+
+**What it means for us.** Today the app only reads Word files. This guide splits
+into three parts.
+
+**A. Things we can do in Word, before conversion (no new tooling).**
+- [ ] Add a "Before converting to PDF" stage to `csas_final`, using the
+      guide's pre-finalizing list: track changes off and accepted, tables
+      have header rows, figures on the same page as captions with no floating
+      text, publication date, citations, and page numbers. These rules all
+      exist already; copy them into the stage.
+- [ ] **Document properties by document type.** The guide states exactly what
+      Title, Author, and Keywords must be. Author is the citation's authors for
+      RES, and "Fisheries and Oceans Canada. Canadian Science Advisory
+      Secretariat" (or the French) otherwise. Keywords are a fixed string per
+      type and language. Add `pdf_author` and `keywords` columns to
+      `csas_document_types`. Change the three "is set" checks to "matches",
+      and add a **fix** that writes them into the Word properties, which
+      Acrobat's PDFMaker carries into the PDF. This removes a copy-and-paste
+      step from every publication.
+- [ ] Add **Proceedings** (PRO / CR) to `csas_document_types`. It appears here
+      but is not in the list, and it gets roman page labels like RES.
+- [ ] Replace the 11 existing PDF tick boxes in `csas_final` with the
+      guide's wording. Add the items they are missing: Accessibility Check
+      settings and the known false alarms, Page Layout "Single Page
+      Continuous", bookmarks expanded with any "Word Bookmarks" section
+      deleted, page labels in roman numerals for RES and Proceedings, top tag
+      `<Sect>` changed to `<Document>`, SAR first-page layout table retagged,
+      footnote superscripts as `<Reference>`, link tags, and fillable forms.
+      Put the long how-to text in help text, or link to the guide on SharePoint.
+- [ ] **Conflict to resolve:** the seed says *Magnification 100%*, but this
+      guide says *Fit Width*. Confirm with the team which is right.
+
+**B. Optional: checking the PDF itself (needs a new dependency, so discuss first).**
+With a PDF library such as `pikepdf` or `pypdf`, a "Check the PDF" stage could
+read an uploaded PDF and **check**, or in some cases **fix**, the
+mechanical settings: Title, Author, Keywords, language, initial view (pages
+pane, page layout, magnification, show document title), bookmarks expanded,
+no "Word Bookmarks", page labels, the top tag is `<Document>`, figures have
+alt text, captions are nested under figures, no empty top-level `<P>` tags,
+and table header cells have a scope. Fixing these would take most of the
+clicking out of the guide's first half. Restructuring tags (layout tables,
+footnotes, forms, and reading order) stays manual.
+
+This means adding a PDF upload, a PDF snapshot, and PDF versions of
+`document_property` and `set_property`. It is a step of its own, roughly the
+size of the CSAS step. It is also useful for the secondary "Submitting to the
+DFO Library" stage, where Foxit is used.
+
+**C. Reference only.** The Tips section (Reading Order tool, Paths and Spans,
+keyboard navigation, and finding tags) goes in help text, or in a link to the
+guide. It does not become rules.
+
+**Do not use "Import a checklist" on this guide as-is.** It would turn every
+step into a manual item, about 150 of them. Pick the roughly 25 real
+pass/fail items by hand, as above.
+
+---
+
+## 4. Suggested order
+
+1. **Quick wins in the seed files (no code):** switch on "Additional checks",
+   add the SharePoint task items, Word Accessibility Checker, mandatory
+   paragraph, and "Before converting to PDF" items, update the PDF tick boxes
+   from the Finalize guide, and add Proceedings to `csas_document_types`.
+   Re-run the seed tests.
+2. **Small code additions to existing rule types:** caption numbering,
+   punctuation, and style checks; the alignment property; the
+   underline-outside-link and table-font-size checks; heading capitalisation;
+   checks on reference links; and the sorted references check. Then seed the
+   `regions` and `logo_alt_text` lists and automate the colophon address,
+   email, and logo alt-text items.
+3. **Document properties by type:** add the columns to the list, change the
+   checks to "matches", and add a "set properties" fix.
+4. **Run formatting in the snapshot** (italics, underline, and superscript),
+   then add the species-name and address-marker checks.
+5. **Test everything on real CSAS pairs and real secondary submissions.**
+   This should happen before any of the above goes to users, and in practice
+   alongside steps 1 to 4.
+6. **Decide on PDF support** (§3.2 B). If yes, build it as its own step.
+
+## 5. Questions for the team
+
+- Is the revised *Format Review* checklist used alongside *Roles and
+  Responsibilities*, or does one replace the other for some steps? Are both
+  owned by the same team?
+- Fold the Format Review items into the existing CSAS workflows, or keep them
+  as separate workflows? (The recommendation above is to fold them in.)
+- PDF magnification: 100% or Fit Width?
+- Should the app check or fix the PDF itself, or stay Word-only with PDF tick
+  boxes?
+- Is there a machine-readable source for the Science Advisory Schedule, for
+  checking the mandatory paragraph?
+- Should FSAR and FSRR get their own rows in the list and their own templates?
