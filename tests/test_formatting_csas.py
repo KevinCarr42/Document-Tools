@@ -435,7 +435,7 @@ class TestSeed:
         keys = [rule["key"] for stage in definition["stages"] for rule in stage["rules"]]
         assert any(key.endswith("rc_heading_levels") for key in keys)
         additional = next(stage for stage in definition["stages"] if stage["key"] == "additional")
-        assert additional["on_by_default"] is False
+        assert additional["on_by_default"] is True
 
     def test_every_title_is_bilingual_and_keys_are_unique(self):
         for slug, body in WORKFLOWS.items():

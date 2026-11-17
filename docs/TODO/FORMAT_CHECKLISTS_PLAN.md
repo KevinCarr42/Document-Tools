@@ -245,6 +245,25 @@ pass/fail items by hand, as above.
    paragraph, and "Before converting to PDF" items, update the PDF tick boxes
    from the Finalize guide, and add Proceedings to `csas_document_types`.
    Re-run the seed tests.
+   *Done 2026-11-17, except Proceedings (see below).* In `csas.json`:
+   - `csas_pre_translation` (35 → 55 items): new "SharePoint task" and
+     "Before you finish" stages (Word Accessibility Checker, task status). The
+     meeting-details item moved to its own "Mandatory paragraph" stage. The
+     "Additional checks" stage is now "Format review checklist", on by
+     default, with 16 more items. Four of them are automatic checks reusing
+     existing rules (citation title, ISSN, copyright year, and figure alt
+     text); the rest are manual.
+   - `csas_final` (45 → 78 items): task start and finish, the pre-translation
+     reminder, and the meeting details added to post-translation; expected
+     posting date added to metadata; Word Accessibility Checker added. There is
+     a new "Before converting to PDF" stage, off by default because the guide
+     uses it before re-converting. The PDF stage has 25 items following the
+     Finalize guide, and all 11 old item keys are kept.
+   - **Not done: Proceedings.** Adding it needs its series line, ISSN (both
+     languages), citation abbreviation, catalogue prefix, and a template. None
+     of these are in hand, and guessing an ISSN would make the check wrong.
+   - **Not changed: magnification.** It still says 100%, until the team
+     confirms 100% or Fit Width.
 2. **Small code additions to existing rule types:** caption numbering,
    punctuation, and style checks; the alignment property; the
    underline-outside-link and table-font-size checks; heading capitalisation;

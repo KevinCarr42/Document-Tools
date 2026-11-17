@@ -1122,6 +1122,30 @@
         },
         "stages": [
           {
+            "key": "task_start",
+            "name": {
+              "en": "SharePoint task",
+              "fr": "Tâche SharePoint"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_task_start",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The task under \"PUB -0- Translation\" is set to \"In progress\", with a comment that you are doing the format review",
+                  "fr": "La tâche sous « PUB -0- Translation » est réglée à « En cours », avec un commentaire indiquant que vous faites l'examen de la mise en forme"
+                },
+                "settings": {},
+                "help": {
+                  "en": "Open the document from the SharePoint folder link in the task and turn on \"Show marks\". Compare it with the current template as you go.",
+                  "fr": "Ouvrez le document à partir du lien vers le dossier SharePoint de la tâche et activez « Afficher les marques ». Comparez-le au modèle en vigueur au fur et à mesure."
+                }
+              }
+            ]
+          },
+          {
             "key": "regional",
             "name": {
               "en": "Regional checklist",
@@ -1448,7 +1472,17 @@
                 "applies_when": {
                   "document_type": "res"
                 }
-              },
+              }
+            ]
+          },
+          {
+            "key": "context",
+            "name": {
+              "en": "Mandatory paragraph",
+              "fr": "Paragraphe obligatoire"
+            },
+            "on_by_default": true,
+            "rules": [
               {
                 "key": "pt_meeting_title",
                 "type": "manual",
@@ -1463,6 +1497,10 @@
                     "sar",
                     "srr"
                   ]
+                },
+                "help": {
+                  "en": "For SAR, FSAR, SRR, and FSRR. Compare the meeting details in the mandatory paragraph under CONTEXT with the posted meeting on the Science Advisory Schedule.",
+                  "fr": "Pour les AS, ASP, RS et RSP. Comparez les détails de la réunion dans le paragraphe obligatoire sous CONTEXTE avec la réunion affichée au calendrier des avis scientifiques."
                 }
               }
             ]
@@ -1575,10 +1613,10 @@
           {
             "key": "additional",
             "name": {
-              "en": "Additional checks (from the earlier checklist)",
-              "fr": "Vérifications supplémentaires (de l'ancienne liste)"
+              "en": "Format review checklist",
+              "fr": "Liste de vérification de l'examen de la mise en forme"
             },
-            "on_by_default": false,
+            "on_by_default": true,
             "rules": [
               {
                 "key": "ad_table_caption",
@@ -1590,7 +1628,12 @@
                 },
                 "settings": {
                   "check": "table.has_caption"
-                }
+                },
+                "help": {
+                  "en": "The List of Participants table does not need a caption. A table without one may be a layout table, such as the one on the first page of a SAR.",
+                  "fr": "Le tableau de la liste des participants n'a pas besoin de légende. Un tableau sans légende peut être un tableau de mise en page, comme celui de la première page d'un AS."
+                },
+                "severity": "check_this"
               },
               {
                 "key": "ad_figure_caption",
@@ -1659,8 +1702,8 @@
                 "type": "manual",
                 "mode": "manual",
                 "title": {
-                  "en": "Species names are in italics",
-                  "fr": "Les noms d'espèces sont en italique"
+                  "en": "Scientific species names are in italics, and in parentheses or separated by commas, in the title and the citation",
+                  "fr": "Les noms scientifiques d'espèces sont en italique, et entre parenthèses ou séparés par des virgules, dans le titre et la citation"
                 },
                 "settings": {}
               },
@@ -1683,6 +1726,238 @@
                   "fr": "Les sections obligatoires du modèle sont présentes"
                 },
                 "settings": {}
+              },
+              {
+                "key": "ad_logo_alt",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The DFO flag signature in the cover header and the Canada wordmark in the cover footer have no alt text",
+                  "fr": "La signature avec drapeau du MPO dans l'en-tête et le mot-symbole « Canada » dans le pied de page de la page couverture n'ont pas de texte de remplacement"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_citation_title",
+                "type": "values_equal",
+                "mode": "check",
+                "title": {
+                  "en": "The title in the citation matches the title on the cover page",
+                  "fr": "Le titre dans la citation correspond au titre de la page couverture"
+                },
+                "settings": {
+                  "values": [
+                    "title",
+                    "citation_title"
+                  ],
+                  "ignore_case": true,
+                  "ignore_punctuation": true
+                }
+              },
+              {
+                "key": "ad_year_match",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The publication year in the citation matches the copyright year",
+                  "fr": "L'année de publication dans la citation correspond à l'année du droit d'auteur"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_source_abbreviation",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The source abbreviations in the English and French citations match the template",
+                  "fr": "Les abréviations de la source dans les citations anglaise et française correspondent au modèle"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_region_address",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The colophon has the mailing address and the generic email address of the Region",
+                  "fr": "Le colophon comporte l'adresse postale et l'adresse courriel générique de la région"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_recycling",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The recycling logo's alt text is \"Please recycle\" in English and \"S'il vous plaît recycler\" in French",
+                  "fr": "Le texte de remplacement du logo de recyclage est « Please recycle » en anglais et « S'il vous plaît recycler » en français"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_issn",
+                "type": "lookup_match",
+                "mode": "check",
+                "title": {
+                  "en": "The ISSN matches the series and language",
+                  "fr": "L'ISSN correspond à la série et à la langue"
+                },
+                "settings": {
+                  "value": "issn",
+                  "list": "csas_document_types",
+                  "where": {
+                    "key": "document_type",
+                    "language": "language"
+                  },
+                  "column": "issn"
+                }
+              },
+              {
+                "key": "ad_copyright_year",
+                "type": "value_is",
+                "mode": "check",
+                "title": {
+                  "en": "The copyright year is the current year",
+                  "fr": "L'année du droit d'auteur est l'année en cours"
+                },
+                "settings": {
+                  "value": "copyright_year",
+                  "equals": "{current_year}",
+                  "when_missing": "problem"
+                }
+              },
+              {
+                "key": "ad_heading_case",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The capitalisation of each heading matches its heading style",
+                  "fr": "La casse de chaque titre correspond à son style de titre"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_toc_refresh",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The table of contents is refreshed",
+                  "fr": "La table des matières est mise à jour"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "ad_running_alignment",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "In the header from page 2 on, the Region is left-aligned and the title is right-aligned, and the header is the same throughout",
+                  "fr": "Dans l'en-tête à partir de la page 2, la région est alignée à gauche et le titre à droite, et l'en-tête est le même partout"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": [
+                    "sar",
+                    "srr"
+                  ]
+                }
+              },
+              {
+                "key": "ad_list_styles",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Bulleted and numbered lists use the template styles, and long in-line enumerations are avoided",
+                  "fr": "Les listes à puces et numérotées utilisent les styles du modèle, et les longues énumérations dans le texte sont évitées"
+                },
+                "settings": {},
+                "help": {
+                  "en": "For example, write \"(i) … (ii) … (iii) …\" in a sentence as a numbered list instead.",
+                  "fr": "Par exemple, présentez plutôt « (i) … (ii) … (iii) … » dans une phrase sous forme de liste numérotée."
+                }
+              },
+              {
+                "key": "ad_table_images",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tables are real tables, not pictures of tables",
+                  "fr": "Les tableaux sont de vrais tableaux, et non des images de tableaux"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_figure_alt",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Figures have alt text that gives only the figure number (for example Figure 1.)",
+                  "fr": "Le texte de remplacement des figures n'indique que le numéro de la figure (par exemple Figure 1.)"
+                },
+                "settings": {
+                  "check": "figure.alt_text_is_number"
+                }
+              },
+              {
+                "key": "ad_reference_order",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The references are in alphabetical order",
+                  "fr": "Les références sont en ordre alphabétique"
+                },
+                "settings": {}
+              },
+              {
+                "key": "ad_reference_links",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Links in the references use DOI handles or point to a government or academic site",
+                  "fr": "Les liens dans les références utilisent des identifiants DOI ou renvoient à un site gouvernemental ou universitaire"
+                },
+                "settings": {}
+              }
+            ]
+          },
+          {
+            "key": "task_end",
+            "name": {
+              "en": "Before you finish",
+              "fr": "Avant de terminer"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "pt_word_accessibility",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Word's Accessibility Checker was run, and every error is fixed except missing alt text on the DFO flag signature and the Canada wordmark",
+                  "fr": "Le vérificateur d'accessibilité de Word a été exécuté, et toutes les erreurs sont corrigées sauf le texte de remplacement manquant de la signature avec drapeau du MPO et du mot-symbole « Canada »"
+                },
+                "settings": {},
+                "help": {
+                  "en": "In Word: Review → Check Accessibility. Judge warnings and tips in the context of the document.",
+                  "fr": "Dans Word : Révision → Vérifier l'accessibilité. Évaluez les avertissements et les conseils selon le contexte du document."
+                }
+              },
+              {
+                "key": "pt_task_done",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The SharePoint task is set to \"Ready for translation\" and closed",
+                  "fr": "La tâche SharePoint est réglée à « Prête pour la traduction » et fermée"
+                },
+                "settings": {},
+                "help": {
+                  "en": "If you are unsure whether something should be corrected, leave a comment in the document, highlight the area, and say so in a comment on the SharePoint task. If the document needs extensive edits, contact the Web and Publications Coordinator, who will return it to the Region.",
+                  "fr": "En cas de doute sur une correction, laissez un commentaire dans le document, surlignez le passage et indiquez-le dans un commentaire sur la tâche SharePoint. Si le document exige des modifications importantes, communiquez avec le coordonnateur ou la coordonnatrice du Web et des publications, qui le renverra à la région."
+                }
               }
             ]
           }
@@ -1813,6 +2088,34 @@
             },
             "on_by_default": true,
             "rules": [
+              {
+                "key": "ft_task_start",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The task under \"PUB -2.1- Priority Format Review\" or \"PUB -2.2- Format Review\" is set to \"In progress\", with a comment that you are doing the format review",
+                  "fr": "La tâche sous « PUB -2.1- Priority Format Review » ou « PUB -2.2- Format Review » est réglée à « En cours », avec un commentaire indiquant que vous faites l'examen de la mise en forme"
+                },
+                "settings": {},
+                "help": {
+                  "en": "Open the English and French files from the SharePoint links in the task and turn on \"Show marks\".",
+                  "fr": "Ouvrez les fichiers anglais et français à partir des liens SharePoint de la tâche et activez « Afficher les marques »."
+                }
+              },
+              {
+                "key": "ft_pre_checklist",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Every item of the pre-translation checklist has been addressed in both files",
+                  "fr": "Tous les points de la liste de vérification avant la traduction ont été traités dans les deux fichiers"
+                },
+                "settings": {},
+                "help": {
+                  "en": "Pay particular attention to the translated file: formatting errors can be introduced during translation or when authors insert translated figures. A document translated by the Region may need more edits.",
+                  "fr": "Portez une attention particulière au fichier traduit : des erreurs de mise en forme peuvent s'introduire pendant la traduction ou lorsque les auteurs insèrent les figures traduites. Un document traduit par la région peut exiger plus de modifications."
+                }
+              },
               {
                 "key": "ft_citation",
                 "type": "cross_document",
@@ -1987,6 +2290,36 @@
                   "fr": "Les références sont en ordre alphabétique, l'auteur étant « DFO » en anglais et « MPO » en français"
                 },
                 "settings": {}
+              },
+              {
+                "key": "ft_meeting_title",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The meeting details in the mandatory paragraph of the Context section match the Science Advisory Schedule exactly, in both languages",
+                  "fr": "Les détails de la réunion dans le paragraphe obligatoire de la section Contexte correspondent exactement au calendrier des avis scientifiques, dans les deux langues"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": [
+                    "sar",
+                    "srr"
+                  ]
+                }
+              },
+              {
+                "key": "ft_task_done",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The SharePoint task category is set to \"PUB -3.1- Create ISAS Page\" and its progress to \"Not started\", with a comment that the format review is complete",
+                  "fr": "La catégorie de la tâche SharePoint est réglée à « PUB -3.1- Create ISAS Page » et son état à « Non commencée », avec un commentaire indiquant que l'examen de la mise en forme est terminé"
+                },
+                "settings": {},
+                "help": {
+                  "en": "If you are unsure whether something should be corrected, leave a comment in the document, highlight the area, and say so in a comment on the SharePoint task. If the document needs extensive edits, contact the Web and Publications Coordinator, who will return it to the Region.",
+                  "fr": "En cas de doute sur une correction, laissez un commentaire dans le document, surlignez le passage et indiquez-le dans un commentaire sur la tâche SharePoint. Si le document exige des modifications importantes, communiquez avec le coordonnateur ou la coordonnatrice du Web et des publications, qui le renverra à la région."
+                }
               }
             ]
           },
@@ -2029,6 +2362,16 @@
                   "in": "blocks"
                 },
                 "skip_without": "release_date_input"
+              },
+              {
+                "key": "md_release_matches",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The month and year in the cover footer match the expected posting date",
+                  "fr": "Le mois et l'année dans le pied de page de la page couverture correspondent à la date de mise en ligne prévue"
+                },
+                "settings": {}
               },
               {
                 "key": "md_copyright",
@@ -2375,6 +2718,126 @@
                   "fr": "La signature avec drapeau dans l'en-tête et le mot-symbole « Canada » dans le pied de page de la page couverture n'ont pas de texte de remplacement"
                 },
                 "settings": {}
+              },
+              {
+                "key": "ac_word_checker",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Word's Accessibility Checker was run, and every error is fixed except missing alt text on the DFO flag signature and the Canada wordmark",
+                  "fr": "Le vérificateur d'accessibilité de Word a été exécuté, et toutes les erreurs sont corrigées sauf le texte de remplacement manquant de la signature avec drapeau du MPO et du mot-symbole « Canada »"
+                },
+                "settings": {},
+                "help": {
+                  "en": "In Word: Review → Check Accessibility.",
+                  "fr": "Dans Word : Révision → Vérifier l'accessibilité."
+                }
+              }
+            ]
+          },
+          {
+            "key": "before_pdf",
+            "name": {
+              "en": "Before converting to PDF",
+              "fr": "Avant la conversion en PDF"
+            },
+            "on_by_default": false,
+            "rules": [
+              {
+                "key": "bp_tracked",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "There are no tracked changes in the document",
+                  "fr": "Il n'y a aucune modification suivie dans le document"
+                },
+                "settings": {
+                  "check": "no_tracked_changes"
+                },
+                "help": {
+                  "en": "Turn off Track Changes and accept or reject every change before converting.",
+                  "fr": "Désactivez le suivi des modifications et acceptez ou refusez chaque modification avant la conversion."
+                }
+              },
+              {
+                "key": "bp_table_headers",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Tables have header rows set to repeat, so they are tagged correctly in the PDF",
+                  "fr": "Les lignes d'en-tête des tableaux sont réglées pour se répéter, afin d'être bien balisées dans le PDF"
+                },
+                "settings": {
+                  "check": "table.header_row_repeats"
+                }
+              },
+              {
+                "key": "bp_keep_figures",
+                "type": "set_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Figures stay on the same page as their captions",
+                  "fr": "Les figures restent sur la même page que leur légende"
+                },
+                "settings": {
+                  "change": "figure.keep_with_caption"
+                }
+              },
+              {
+                "key": "bp_floating_text",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Figures have no floating text",
+                  "fr": "Les figures n'ont aucun texte flottant"
+                },
+                "settings": {
+                  "check": "figure.no_text_boxes"
+                }
+              },
+              {
+                "key": "bp_publication_date",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The publication date is correct",
+                  "fr": "La date de publication est exacte"
+                },
+                "settings": {}
+              },
+              {
+                "key": "bp_citations",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "The correct citations are right",
+                  "fr": "Les citations sont exactes"
+                },
+                "settings": {}
+              },
+              {
+                "key": "bp_page_numbers",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Every page that should be numbered has a page number",
+                  "fr": "Chaque page qui doit être numérotée porte un numéro"
+                },
+                "settings": {}
+              },
+              {
+                "key": "bp_bookmark_preferences",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "In Word's Acrobat tab, Preferences → Bookmarks are set as shown in the guide",
+                  "fr": "Dans l'onglet Acrobat de Word, Préférences → Signets sont réglés comme le montre le guide"
+                },
+                "settings": {},
+                "help": {
+                  "en": "See \"How to Finalize PDFs\".",
+                  "fr": "Voir « How to Finalize PDFs »."
+                }
               }
             ]
           },
@@ -2387,12 +2850,50 @@
             "on_by_default": true,
             "rules": [
               {
+                "key": "pdf_accessibility_check",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Acrobat's Accessibility Check was run with every box ticked except \"Tables must have a summary\", and its issues are addressed",
+                  "fr": "La vérification de l'accessibilité d'Acrobat a été exécutée avec toutes les cases cochées sauf « Les tableaux doivent avoir un résumé », et les problèmes signalés sont réglés"
+                },
+                "settings": {},
+                "help": {
+                  "en": "Logical Reading Order and Color Contrast always show as questions; leave them. Primary Language always fails: right-click it to set it. Merged table cells show as \"Regularity – Failed\"; ignore those.",
+                  "fr": "L'ordre de lecture logique et le contraste des couleurs s'affichent toujours comme des questions; laissez-les. La langue principale échoue toujours : cliquez dessus avec le bouton droit pour la définir. Les cellules fusionnées s'affichent comme « Régularité – Échec »; ignorez-les."
+                }
+              },
+              {
+                "key": "pdf_properties",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "File → Properties → Description: Title, Author, and Keywords are set",
+                  "fr": "Fichier → Propriétés → Description : le titre, l'auteur et les mots-clés sont définis"
+                },
+                "settings": {},
+                "help": {
+                  "en": "Title: from the correct citation. Author: for RES, the authors from the correct citation in the document's language; otherwise \"Fisheries and Oceans Canada. Canadian Science Advisory Secretariat\". Keywords: \"Fisheries and Oceans Canada; Canadian Science Advisory Secretariat;\" followed by the series (Science Advisory Report, Science Response, Research Document, or Proceedings).",
+                  "fr": "Titre : tiré de la citation. Auteur : pour un document de recherche, les auteurs de la citation dans la langue du document; sinon « Pêches et Océans Canada. Secrétariat canadien des avis scientifiques ». Mots-clés : « Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; » suivi de la série (Avis scientifique, Réponse des Sciences, Document de recherche ou Compte rendu)."
+                }
+              },
+              {
                 "key": "pdf_initial_view",
                 "type": "manual",
                 "mode": "manual",
                 "title": {
-                  "en": "Initial View shows the bookmarks panel and the page",
-                  "fr": "La vue initiale affiche le panneau des signets et la page"
+                  "en": "Initial View: the navigation tab is \"Bookmarks Panel and Page\"",
+                  "fr": "Vue initiale : l'onglet de navigation est « Panneau Signets et page »"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_page_layout",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Initial View: the page layout is \"Single Page Continuous\"",
+                  "fr": "Vue initiale : la mise en page est « Une seule page continue »"
                 },
                 "settings": {}
               },
@@ -2421,8 +2922,8 @@
                 "type": "manual",
                 "mode": "manual",
                 "title": {
-                  "en": "Reading Options: the language is set to English or French (blank for Inuktitut)",
-                  "fr": "Options de lecture : la langue est réglée à anglais ou à français (vide pour l'inuktitut)"
+                  "en": "Advanced: the language is set to English or French (blank for Inuktitut)",
+                  "fr": "Options avancées : la langue est réglée à anglais ou à français (vide pour l'inuktitut)"
                 },
                 "settings": {}
               },
@@ -2437,12 +2938,36 @@
                 "settings": {}
               },
               {
+                "key": "pdf_bookmarks_expanded",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "All bookmarks are expanded, and any \"Word Bookmarks\" section is deleted",
+                  "fr": "Tous les signets sont développés, et toute section « Word Bookmarks » est supprimée"
+                },
+                "settings": {}
+              },
+              {
                 "key": "pdf_pages",
                 "type": "manual",
                 "mode": "manual",
                 "title": {
                   "en": "Pagination in the Pages pane matches the pagination in the document",
                   "fr": "La pagination dans le volet Pages correspond à la pagination du document"
+                },
+                "settings": {},
+                "help": {
+                  "en": "In RES and Proceedings, label the front matter in lowercase roman numerals: Pages pane → select the pages → right-click → Page Labels.",
+                  "fr": "Dans les documents de recherche et les comptes rendus, numérotez les pages liminaires en chiffres romains minuscules : volet Pages → sélectionnez les pages → clic droit → Étiquettes de page."
+                }
+              },
+              {
+                "key": "pdf_document_tag",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: the top tag is <Document>, not <Sect>",
+                  "fr": "Balises : la balise du haut est <Document>, et non <Sect>"
                 },
                 "settings": {}
               },
@@ -2467,6 +2992,19 @@
                 "settings": {}
               },
               {
+                "key": "pdf_sar_first_page",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: the first page's layout table is retagged as figures, captions, and paragraphs",
+                  "fr": "Balises : le tableau de mise en page de la première page est rebalisé en figures, légendes et paragraphes"
+                },
+                "settings": {},
+                "applies_when": {
+                  "document_type": "sar"
+                }
+              },
+              {
                 "key": "pdf_empty_paragraphs",
                 "type": "manual",
                 "mode": "manual",
@@ -2474,15 +3012,107 @@
                   "en": "Tags: empty paragraph breaks are deleted",
                   "fr": "Balises : les sauts de paragraphe vides sont supprimés"
                 },
-                "settings": {}
+                "settings": {},
+                "help": {
+                  "en": "Only empty <P> tags at the first level of nesting need to go. Change the empty container to an artifact, then delete the empty tag.",
+                  "fr": "Seules les balises <P> vides au premier niveau d'imbrication doivent être supprimées. Changez le conteneur vide en artefact, puis supprimez la balise vide."
+                }
               },
               {
                 "key": "pdf_caption_tags",
                 "type": "manual",
                 "mode": "manual",
                 "title": {
-                  "en": "Tags: caption tags are nested under their figure",
-                  "fr": "Balises : les balises de légende sont imbriquées sous leur figure"
+                  "en": "Tags: figure captions are <Caption> tags nested under their figure",
+                  "fr": "Balises : les légendes des figures sont des balises <Caption> imbriquées sous leur figure"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_table_captions",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: table captions are <Caption> tags, placed before the table and not nested in it",
+                  "fr": "Balises : les légendes des tableaux sont des balises <Caption>, placées avant le tableau et non imbriquées dans celui-ci"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_layout_tables",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: layout tables are retagged as paragraphs",
+                  "fr": "Balises : les tableaux de mise en page sont rebalisés en paragraphes"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_table_headers",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: table header cells have their scope set to Column",
+                  "fr": "Balises : la portée des cellules d'en-tête des tableaux est réglée à Colonne"
+                },
+                "settings": {},
+                "help": {
+                  "en": "Table tag → Table Editor → header cell → Table Cell Properties → Scope. A table is tagged <Table>, <TBody>, <TR>, then <TH> or <TD>, each holding a <P>.",
+                  "fr": "Balise du tableau → Éditeur de tableau → cellule d'en-tête → Propriétés de la cellule → Portée. Un tableau est balisé <Table>, <TBody>, <TR>, puis <TH> ou <TD>, chacun contenant un <P>."
+                }
+              },
+              {
+                "key": "pdf_lists",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: lists use <L>, <LI>, <Lbl>, and <LBody>, with nested lists inside their <LI>",
+                  "fr": "Balises : les listes utilisent <L>, <LI>, <Lbl> et <LBody>, et les listes imbriquées sont dans leur <LI>"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_footnotes",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: footnote superscripts are in their own <Reference> tags",
+                  "fr": "Balises : les exposants des notes de bas de page sont dans leurs propres balises <Reference>"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_formulas",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: formulas are in <Formula> tags",
+                  "fr": "Balises : les formules sont dans des balises <Formula>"
+                },
+                "settings": {},
+                "help": {
+                  "en": "If a formula will not tag properly, leave it as converted.",
+                  "fr": "Si une formule ne se balise pas correctement, laissez-la telle qu'elle a été convertie."
+                }
+              },
+              {
+                "key": "pdf_links",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Tags: each link has a <Link> tag with a Link-OBJR tag, and its URL as alternative text",
+                  "fr": "Balises : chaque lien a une balise <Link> avec une balise Link-OBJR, et son URL comme texte de remplacement"
+                },
+                "settings": {}
+              },
+              {
+                "key": "pdf_forms",
+                "type": "manual",
+                "mode": "manual",
+                "title": {
+                  "en": "Fillable forms: the fields are added, named in the document's language, tagged, and in reading order",
+                  "fr": "Formulaires à remplir : les champs sont ajoutés, nommés dans la langue du document, balisés et dans l'ordre de lecture"
                 },
                 "settings": {}
               },
@@ -2494,7 +3124,11 @@
                   "en": "Tags: all table of contents tags are nested",
                   "fr": "Balises : toutes les balises de la table des matières sont imbriquées"
                 },
-                "settings": {}
+                "settings": {},
+                "help": {
+                  "en": "The heading of the table of contents, list of tables, and list of figures is a <Caption> tag.",
+                  "fr": "Le titre de la table des matières, de la liste des tableaux et de la liste des figures est une balise <Caption>."
+                }
               }
             ]
           }
