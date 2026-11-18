@@ -1077,14 +1077,68 @@ DOCUMENT_CHECKS = {
 }
 
 
+# The Title, Author, and Keywords under File > Info > Properties, which
+# Acrobat's PDFMaker carries into the PDF. The expected value comes from the
+# rule's text or a reference list row, like any other expected text.
+DOCUMENT_PROPERTIES = {
+    "title": {"en": "title", "fr": "titre"},
+    "author": {"en": "author", "fr": "auteur"},
+    "keywords": {"en": "keywords", "fr": "mots-clés"},
+}
+_PROPERTY_MATCHES = {"title_matches": "title", "author_matches": "author", "keywords_matches": "keywords"}
+
+
+# "a;b" and "a; b" are the same keywords.
+def _property_text(text):
+    return re.sub(r"\s*;\s*", "; ", _tidy(text or "")).strip()
+
+
+def _expected_property(context, settings):
+    expected, problem = _expected_texts(context, settings)
+    if problem is not None:
+        return None, problem
+    expected = [_property_text(text) for text in expected if _property_text(text)]
+    if not expected:
+        return None, RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "text"}, None)])
+    return expected, None
+
+
+def _check_property_matches(context, settings, name):
+    expected, problem = _expected_property(context, settings)
+    if problem is not None:
+        return problem
+    found = _property_text(getattr(context.snapshot.document.core_properties, name))
+    if found in expected:
+        return _passed()
+    params = {"property": DOCUMENT_PROPERTIES[name], "expected": _excerpt(expected[0], 300)}
+    return _failed([Finding("formatting.doc_property_differs", params, _excerpt(found, 300) or None)])
+
+
 def check_document_property(context, settings):
     check = settings.get("check")
+    if check in _PROPERTY_MATCHES:
+        return _check_property_matches(context, settings, _PROPERTY_MATCHES[check])
     if check not in DOCUMENT_CHECKS:
         return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "check"}, None)])
     holds, message = DOCUMENT_CHECKS[check]
     if holds(context.snapshot.document):
         return _passed()
     return _failed([Finding(message, {}, None)])
+
+
+def fix_set_document_property(context, settings):
+    name = settings.get("property")
+    if name not in DOCUMENT_PROPERTIES:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "property"}, None)]), None
+    expected, problem = _expected_property(context, settings)
+    if problem is not None:
+        return problem, None
+    properties = context.snapshot.document.core_properties
+    if _property_text(getattr(properties, name)) in expected:
+        return _passed(), None
+    setattr(properties, name, expected[0])
+    params = {"property": DOCUMENT_PROPERTIES[name], "value": _excerpt(expected[0], 300)}
+    return RuleResult("fixed", [Finding("formatting.set_doc_property", params, None)]), None
 
 
 # ---- Two documents ----
@@ -1334,8 +1388,25 @@ RULE_TYPES = {
     ),
     "document_property": RuleType(
         "document_property", ("check",),
-        [Setting("check", "choice", True, None)],
+        [
+            Setting("check", "choice", True, None),
+            Setting("text", "text", False, None),
+            Setting("list", "reference_list", False, None),
+            Setting("where", "column_matches", False, None),
+            Setting("column", "list_column", False, None),
+        ],
         set(), check_document_property,
+    ),
+    "set_document_property": RuleType(
+        "set_document_property", ("fix",),
+        [
+            Setting("property", "choice", True, None),
+            Setting("text", "text", False, None),
+            Setting("list", "reference_list", False, None),
+            Setting("where", "column_matches", False, None),
+            Setting("column", "list_column", False, None),
+        ],
+        set(), fix_set_document_property,
     ),
     "cross_document": RuleType(
         "cross_document", ("check",),
@@ -1388,7 +1459,8 @@ SETTING_CHOICES = {
     ("insert_value", "format"): tuple(_FORMATS),
     ("element_property", "check"): tuple(ELEMENT_CHECKS),
     ("set_property", "change"): tuple(ELEMENT_CHANGES),
-    ("document_property", "check"): tuple(DOCUMENT_CHECKS),
+    ("document_property", "check"): tuple(DOCUMENT_CHECKS) + tuple(_PROPERTY_MATCHES),
+    ("set_document_property", "property"): tuple(DOCUMENT_PROPERTIES),
     ("cross_document", "count"): tuple(_COUNTS),
     ("cross_document", "expect"): ("same", "different"),
 }

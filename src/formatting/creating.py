@@ -26,7 +26,7 @@ RULE_STARTS = {
     "tables_figures": ["element_property", "image_matches"],
     "two_documents": ["cross_document"],
     "ai": ["ai_check"],
-    "fix": ["replace_text", "insert_value", "set_property", "run_pass"],
+    "fix": ["replace_text", "insert_value", "set_property", "set_document_property", "run_pass"],
     "other": ["show_facts", "include"],
 }
 

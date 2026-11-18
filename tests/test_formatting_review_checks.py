@@ -7,7 +7,9 @@ from docx.shared import Pt
 
 from src.formatting import elements
 from src.formatting.snapshot import build_snapshot
-from tests.test_formatting_csas import _figure, _messages, _run, _save, _table, _with_link
+from tests.test_formatting_csas import (
+    TEMPLATE_DIR, TEMPLATE_FILES, _figure, _messages, _run, _save, _statuses, _table, _with_link, needs_templates,
+)
 from tests.test_formatting_rules import _rule
 
 
@@ -186,3 +188,65 @@ class TestAlphabetical:
         assert outcome.status == "problem"
         assert _excerpts(outcome) == ["Clark, C. 2016. Out of place."]
         assert outcome.findings[0].params == {"previous": "Égal, B. 2017. Un titre."}
+
+
+class TestDocumentProperties:
+    LAYOUT = {"facts": [{"key": key, "method": "user_input"} for key in ("document_type", "language", "citation_authors")]}
+    LISTS = {"types": {"rows": [
+        {"key": "res", "language": "en", "pdf_author": "{citation_authors}", "keywords": "DFO; CSAS; Research Document"},
+        {"key": "sar", "language": "en", "pdf_author": "DFO. CSAS", "keywords": "DFO; CSAS; Science Advisory Report"},
+    ]}}
+    INPUTS = {"document_type": "res", "language": "en", "citation_authors": "Doe, J., and Roe, A."}
+
+    def _document(self, **properties):
+        document = Document()
+        document.add_paragraph("Text.")
+        for name, value in properties.items():
+            setattr(document.core_properties, name, value)
+        return _save(document)
+
+    def _run(self, docx_bytes, rule):
+        return _run(docx_bytes, rule, layout=self.LAYOUT, lists=self.LISTS, inputs=self.INPUTS)
+
+    def _settings(self, column):
+        return {"list": "types", "where": {"key": "document_type", "language": "language"}, "column": column}
+
+    def test_matches_the_list(self):
+        settings = dict(self._settings("keywords"), check="keywords_matches")
+        _, outcome = self._run(self._document(keywords="DFO;CSAS;Research Document"), _rule("a", "document_property", settings))
+        assert outcome.status == "pass"
+        _, outcome = self._run(self._document(keywords="DFO;CSAS;Science Advisory Report"), _rule("a", "document_property", settings))
+        assert _messages(outcome) == ["formatting.doc_property_differs"]
+        assert _excerpts(outcome) == ["DFO; CSAS; Science Advisory Report"]
+        assert outcome.findings[0].params["expected"] == "DFO; CSAS; Research Document"
+
+    def test_fix_fills_in_the_citation_authors(self):
+        settings = dict(self._settings("pdf_author"), property="author")
+        checked, outcome = self._run(self._document(author="DFO-MPO"), _rule("a", "set_document_property", settings, mode="fix"))
+        assert outcome.status == "fixed"
+        assert Document(io.BytesIO(checked)).core_properties.author == "Doe, J., and Roe, A."
+        _, outcome = self._run(checked, _rule("a", "set_document_property", settings, mode="fix"))
+        assert outcome.status == "pass"
+
+    def test_without_an_expected_value(self):
+        _, outcome = self._run(self._document(), _rule("a", "document_property", {"check": "title_matches"}))
+        assert outcome.status == "skipped"
+
+
+@needs_templates
+class TestDocumentPropertiesOnTheTemplates:
+    def test_research_document_and_science_response(self, tmp_path):
+        checked, statuses, _ = _statuses("csas_final", (TEMPLATE_DIR / TEMPLATE_FILES[("res", "en")]).read_bytes(),
+                                         tmp_path, stage_keys=["accessibility_word"])
+        properties = Document(io.BytesIO(checked)).core_properties
+        assert properties.author == "[Authors, I]."
+        assert properties.title == "[Title - must be exactly as it appears on the cover page]"
+        # The template's keywords differ only in the spaces after the semicolons, so they are left alone.
+        assert properties.keywords == "Fisheries and Oceans Canada;Canadian Science Advisory Secretariat;Research Document"
+        assert [statuses[key] for key in ("ac_title", "ac_author", "ac_keywords")] == ["pass", "pass", "pass"]
+
+        checked, _, _ = _statuses("csas_final", (TEMPLATE_DIR / TEMPLATE_FILES[("srr", "fr")]).read_bytes(),
+                                  tmp_path, stage_keys=["accessibility_word"])
+        properties = Document(io.BytesIO(checked)).core_properties
+        assert properties.author == "Pêches et Océans Canada. Secrétariat canadien des avis scientifiques"
+        assert properties.keywords == "Pêches et Océans Canada;Secrétariat canadien des avis scientifiques;Réponse des Sciences"

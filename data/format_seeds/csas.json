@@ -282,6 +282,19 @@
             "extract": "\\d{4}\\.\\s+(.+?)\\.\\s+(?:DFO Can\\.|Secr\\. can\\.)"
           },
           {
+            "key": "citation_authors",
+            "name": {
+              "en": "Authors in the citation",
+              "fr": "Auteurs dans la citation"
+            },
+            "method": "paragraph_with_style",
+            "region": "colophon",
+            "style": [
+              "citation"
+            ],
+            "extract": "^(.+?)\\s+\\d{4}[a-z]?\\.\\s"
+          },
+          {
             "key": "citation_number",
             "name": {
               "en": "Report number in the citation",
@@ -377,7 +390,7 @@
       "slug": "csas_document_types",
       "name_en": "CSAS document types",
       "name_fr": "Types de documents du SCAS",
-      "description": "The three CSAS series in each language, with the series name as it appears in the cover header, the ISSN, and how the series is written in a citation.",
+      "description": "The three CSAS series in each language, with the series name as it appears in the cover header, the ISSN, how the series is written in a citation, and the author and keywords for the document properties. \"{citation_authors}\" stands for the authors in the document's citation.",
       "publication_type": "csas",
       "body": {
         "columns": [
@@ -432,6 +445,22 @@
               "fr": "Préfixe du numéro de catalogue"
             },
             "type": "text"
+          },
+          {
+            "key": "pdf_author",
+            "label": {
+              "en": "Author in the document properties",
+              "fr": "Auteur dans les propriétés du document"
+            },
+            "type": "text"
+          },
+          {
+            "key": "keywords",
+            "label": {
+              "en": "Keywords in the document properties",
+              "fr": "Mots-clés dans les propriétés du document"
+            },
+            "type": "text"
           }
         ],
         "rows": [
@@ -441,7 +470,9 @@
             "series_line": "Science Advisory Report",
             "issn": "1919-5087",
             "citation_series": "Sci. Advis. Rep.",
-            "catalogue_prefix": "Fs70-6"
+            "catalogue_prefix": "Fs70-6",
+            "pdf_author": "Fisheries and Oceans Canada. Canadian Science Advisory Secretariat",
+            "keywords": "Fisheries and Oceans Canada; Canadian Science Advisory Secretariat; Science Advisory Report"
           },
           {
             "key": "sar",
@@ -449,7 +480,9 @@
             "series_line": "Avis scientifique",
             "issn": "1919-5117",
             "citation_series": "Avis sci.",
-            "catalogue_prefix": "Fs70-6"
+            "catalogue_prefix": "Fs70-6",
+            "pdf_author": "Pêches et Océans Canada. Secrétariat canadien des avis scientifiques",
+            "keywords": "Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; Avis scientifique"
           },
           {
             "key": "srr",
@@ -457,7 +490,9 @@
             "series_line": "Science Response",
             "issn": "1919-3769",
             "citation_series": "Sci. Resp.",
-            "catalogue_prefix": "Fs70-7"
+            "catalogue_prefix": "Fs70-7",
+            "pdf_author": "Fisheries and Oceans Canada. Canadian Science Advisory Secretariat",
+            "keywords": "Fisheries and Oceans Canada; Canadian Science Advisory Secretariat; Science Response"
           },
           {
             "key": "srr",
@@ -465,7 +500,9 @@
             "series_line": "Réponse des Sciences",
             "issn": "1919-3815",
             "citation_series": "Rép. des Sci.",
-            "catalogue_prefix": "Fs70-7"
+            "catalogue_prefix": "Fs70-7",
+            "pdf_author": "Pêches et Océans Canada. Secrétariat canadien des avis scientifiques",
+            "keywords": "Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; Réponse des Sciences"
           },
           {
             "key": "res",
@@ -473,7 +510,9 @@
             "series_line": "Research Document",
             "issn": "1919-5044",
             "citation_series": "Res. Doc.",
-            "catalogue_prefix": "Fs70-5"
+            "catalogue_prefix": "Fs70-5",
+            "pdf_author": "{citation_authors}",
+            "keywords": "Fisheries and Oceans Canada; Canadian Science Advisory Secretariat; Research Document"
           },
           {
             "key": "res",
@@ -481,7 +520,9 @@
             "series_line": "Document de recherche",
             "issn": "2292-4272",
             "citation_series": "Doc. de rech.",
-            "catalogue_prefix": "Fs70-5"
+            "catalogue_prefix": "Fs70-5",
+            "pdf_author": "{citation_authors}",
+            "keywords": "Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; Document de recherche"
           }
         ]
       }
@@ -2711,15 +2752,51 @@
             "on_by_default": true,
             "rules": [
               {
+                "key": "ac_title_set",
+                "type": "set_document_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Set the title in the document properties to the citation's title",
+                  "fr": "Définir le titre dans les propriétés du document à celui de la citation"
+                },
+                "settings": {
+                  "property": "title",
+                  "text": "{citation_title}"
+                }
+              },
+              {
                 "key": "ac_title",
                 "type": "document_property",
                 "mode": "check",
                 "title": {
-                  "en": "The document title is set in the document properties",
-                  "fr": "Le titre du document est défini dans les propriétés du document"
+                  "en": "The title in the document properties is the citation's title",
+                  "fr": "Le titre dans les propriétés du document est celui de la citation"
                 },
                 "settings": {
-                  "check": "title_set"
+                  "check": "title_matches",
+                  "text": "{citation_title}"
+                }
+              },
+              {
+                "key": "ac_author_set",
+                "type": "set_document_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Set the author in the document properties for this document type",
+                  "fr": "Définir l'auteur dans les propriétés du document selon le type de document"
+                },
+                "settings": {
+                  "property": "author",
+                  "list": "csas_document_types",
+                  "where": {
+                    "key": "document_type",
+                    "language": "language"
+                  },
+                  "column": "pdf_author"
+                },
+                "help": {
+                  "en": "For a Research Document, the authors from the citation. Otherwise \"Fisheries and Oceans Canada. Canadian Science Advisory Secretariat\".",
+                  "fr": "Pour un document de recherche, les auteurs de la citation. Sinon « Pêches et Océans Canada. Secrétariat canadien des avis scientifiques »."
                 }
               },
               {
@@ -2727,11 +2804,39 @@
                 "type": "document_property",
                 "mode": "check",
                 "title": {
-                  "en": "The author is set in the document properties",
-                  "fr": "L'auteur est défini dans les propriétés du document"
+                  "en": "The author in the document properties is the one for this document type",
+                  "fr": "L'auteur dans les propriétés du document est celui de ce type de document"
                 },
                 "settings": {
-                  "check": "author_set"
+                  "check": "author_matches",
+                  "list": "csas_document_types",
+                  "where": {
+                    "key": "document_type",
+                    "language": "language"
+                  },
+                  "column": "pdf_author"
+                },
+                "help": {
+                  "en": "For a Research Document, the authors from the citation. Otherwise \"Fisheries and Oceans Canada. Canadian Science Advisory Secretariat\".",
+                  "fr": "Pour un document de recherche, les auteurs de la citation. Sinon « Pêches et Océans Canada. Secrétariat canadien des avis scientifiques »."
+                }
+              },
+              {
+                "key": "ac_keywords_set",
+                "type": "set_document_property",
+                "mode": "fix",
+                "title": {
+                  "en": "Set the keywords in the document properties for this document type",
+                  "fr": "Définir les mots-clés dans les propriétés du document selon le type de document"
+                },
+                "settings": {
+                  "property": "keywords",
+                  "list": "csas_document_types",
+                  "where": {
+                    "key": "document_type",
+                    "language": "language"
+                  },
+                  "column": "keywords"
                 }
               },
               {
@@ -2739,11 +2844,17 @@
                 "type": "document_property",
                 "mode": "check",
                 "title": {
-                  "en": "Keywords are set in the document properties",
-                  "fr": "Des mots-clés sont définis dans les propriétés du document"
+                  "en": "The keywords in the document properties are the ones for this document type",
+                  "fr": "Les mots-clés dans les propriétés du document sont ceux de ce type de document"
                 },
                 "settings": {
-                  "check": "keywords_set"
+                  "check": "keywords_matches",
+                  "list": "csas_document_types",
+                  "where": {
+                    "key": "document_type",
+                    "language": "language"
+                  },
+                  "column": "keywords"
                 }
               },
               {
@@ -2983,13 +3094,13 @@
                 "type": "manual",
                 "mode": "manual",
                 "title": {
-                  "en": "File → Properties → Description: Title, Author, and Keywords are set",
-                  "fr": "Fichier → Propriétés → Description : le titre, l'auteur et les mots-clés sont définis"
+                  "en": "File → Properties → Description: Title, Author, and Keywords came through from Word",
+                  "fr": "Fichier → Propriétés → Description : le titre, l'auteur et les mots-clés ont été repris de Word"
                 },
                 "settings": {},
                 "help": {
-                  "en": "Title: from the correct citation. Author: for RES, the authors from the correct citation in the document's language; otherwise \"Fisheries and Oceans Canada. Canadian Science Advisory Secretariat\". Keywords: \"Fisheries and Oceans Canada; Canadian Science Advisory Secretariat;\" followed by the series (Science Advisory Report, Science Response, Research Document, or Proceedings).",
-                  "fr": "Titre : tiré de la citation. Auteur : pour un document de recherche, les auteurs de la citation dans la langue du document; sinon « Pêches et Océans Canada. Secrétariat canadien des avis scientifiques ». Mots-clés : « Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; » suivi de la série (Avis scientifique, Réponse des Sciences, Document de recherche ou Compte rendu)."
+                  "en": "The \"Accessibility in Word\" stage sets these in the Word file, and PDFMaker carries them into the PDF. If they are missing, type them in. Title: from the correct citation. Author: for RES, the authors from the correct citation in the document's language; otherwise \"Fisheries and Oceans Canada. Canadian Science Advisory Secretariat\". Keywords: \"Fisheries and Oceans Canada; Canadian Science Advisory Secretariat;\" followed by the series (Science Advisory Report, Science Response, Research Document, or Proceedings).",
+                  "fr": "L'étape « Accessibilité dans Word » les définit dans le fichier Word, et PDFMaker les reprend dans le PDF. S'ils manquent, entrez-les. Titre : tiré de la citation. Auteur : pour un document de recherche, les auteurs de la citation dans la langue du document; sinon « Pêches et Océans Canada. Secrétariat canadien des avis scientifiques ». Mots-clés : « Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; » suivi de la série (Avis scientifique, Réponse des Sciences, Document de recherche ou Compte rendu)."
                 }
               },
               {

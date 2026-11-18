@@ -299,6 +299,24 @@ pass/fail items by hand, as above.
      capitals.
 3. **Document properties by type:** add the columns to the list, change the
    checks to "matches", and add a "set properties" fix.
+   *Done 2026-11-18.*
+   - **List:** `csas_document_types` has two new columns, `pdf_author` and
+     `keywords`, filled in from the Finalize guide. For RES the author is
+     `{citation_authors}`, a new fact that reads the authors from the
+     citation.
+   - **Code:** `document_property` gained "title / author / keywords
+     matches", with the expected value taken from text or from a list row.
+     A new fix, `set_document_property`, writes the value into the Word
+     properties. "a;b" and "a; b" count as the same, so the templates' own
+     keywords are not rewritten.
+   - **Seed:** in `csas_final` → "Accessibility in Word", each of title,
+     author, and keywords is now a fix followed by a "matches" check (the old
+     keys are kept for the checks). The title comes from the citation. The
+     PDF item now only asks to confirm the values came through.
+   - **Tried on the FSAR samples:** all three are set correctly in English
+     and French.
+   - **Proceedings** still has no row, so a PRO/CR document gets "no entry
+     in the list" until step 1's missing data arrives.
 4. **Run formatting in the snapshot** (italics, underline, and superscript),
    then add the species-name and address-marker checks.
 5. **Test everything on real CSAS pairs and real secondary submissions.**
