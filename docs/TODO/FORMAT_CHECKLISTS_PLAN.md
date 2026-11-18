@@ -319,6 +319,36 @@ pass/fail items by hand, as above.
      in the list" until step 1's missing data arrives.
 4. **Run formatting in the snapshot** (italics, underline, and superscript),
    then add the species-name and address-marker checks.
+   *Done 2026-11-18.*
+   - **Snapshot:** `snapshot.text_pieces` gives a paragraph's text with the
+     run each piece comes from, so `elements.character_formatting` can say
+     whether any character of `Block.text` is italic, underlined, or
+     superscript (from the text, its character style, or its paragraph
+     style). `elements.marked_text` writes the text with `<i>` and `<sup>`
+     marks.
+   - **Species names (`species.italic`):** the check learns the names the
+     document puts in italics at least once (a whole italic stretch that is
+     a genus and species), adds the genus alone and its short form
+     ("C. finmarchicus"), and reports each place one of them is not in
+     italics. A name that is never in italics is not found; that limit is in
+     the item's help text. In `csas_pre_translation` it replaces the tick
+     box and reports "check this". The "in parentheses or separated by
+     commas" half stays a tick box (`ad_species_parentheses`).
+   - **Address markers (`paragraph.markers_superscript`):** digits or an
+     asterisk right after an author's name, or at the start of an address,
+     must be superscript. Postal codes are left alone. A new region,
+     `cover_authors` (the "Cover: Author" and "Cover: Address" paragraphs),
+     holds them, and `csas_regional_copyedit` checks it for RES.
+   - **AI items:** `ai_check` has a new "show formatting" setting that
+     sends the text with `<i>` and `<sup>` marks. It is on for the four
+     address items (CSAS regional and secondary author), so the model sees
+     real superscripts instead of a digit after a name.
+   - **Tried on real documents:** on the RES sample and the eight FSARs,
+     most findings are species names that are not in italics in the
+     citation or the translated citation, which is what the Format Review
+     item is about. The others are genus names such as "Calanus spp." and
+     "Sebastes species". The RES cover's markers are all superscript, and
+     the check passes.
 5. **Test everything on real CSAS pairs and real secondary submissions.**
    This should happen before any of the above goes to users, and in practice
    alongside steps 1 to 4.

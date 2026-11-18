@@ -27,10 +27,12 @@ VERDICTS = ("ok", "issue", "unsure")
 
 
 # parts is a list of (label, text).
-def build_message(requirement, language, parts):
+def build_message(requirement, language, parts, show_formatting=False):
     lines = [f"DOCUMENT LANGUAGE: {language}"]
     if requirement:
         lines.append(f"REQUIREMENT: {requirement}")
+    if show_formatting:
+        lines.append("FORMATTING: <i>…</i> marks italic text and <sup>…</sup> superscript text. Leave the marks out of quotes.")
     for label, text in parts:
         if len(text) > MAX_PART_CHARS:
             text = text[:MAX_PART_CHARS] + "\n[cut]"

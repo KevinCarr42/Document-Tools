@@ -7,7 +7,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from src.formatting.snapshot import clean, fold, unaccent
+from src.formatting.snapshot import clean, fold, text_pieces, unaccent
 from src.ooxml import iter_header_footer_roots
 
 # Reading and changing the things in a document that are not plain text:
@@ -78,6 +78,8 @@ _RSTYLE = qn("w:rStyle")
 _U = qn("w:u")
 _SZ = qn("w:sz")
 _CAPS = qn("w:caps")
+_I = qn("w:i")
+_VERT_ALIGN = qn("w:vertAlign")
 _STYLE = qn("w:style")
 _INSTR_TEXT = qn("w:instrText")
 _FLD_CHAR = qn("w:fldChar")
@@ -112,6 +114,13 @@ _TRUSTED_HOST = re.compile(
 )
 _CSAS_ARCHIVE = re.compile(r"waves-vagues\.dfo-mpo\.gc\.ca|publications\.gc\.ca/", re.IGNORECASE)
 _CSAS_PDF = re.compile(r"/csas-sccs/.*\.pdf(?:$|[?#])", re.IGNORECASE)
+# A genus and species (and subspecies), or the genus shortened to its initial.
+_SPECIES_NAME = re.compile(r"^(?:[A-Z][a-z]{2,}|[A-Z]\.) [a-z]{3,}(?: [a-z]{3,})?$")
+_NOT_EPITHETS = {"spp", "and", "the", "for", "with", "des", "les", "pour", "dans", "sur", "aux"}
+# Digits or an asterisk straight after a name ("Ratelle1,*"), or at the start
+# of an address ("1Fisheries and Oceans Canada"). Postal codes are left alone
+# because their letters are capitals.
+_ADDRESS_MARKER = re.compile(r"(?<=[a-zà-ÿ.])(?:\d{1,2}|\*)(?:,(?:\d{1,2}|\*))*(?=[\s,;]|$)|^(?:\d{1,2}|\*)(?=[^\W\d_])")
 _CSAS_CITATION = re.compile(
     r"CSAS|SCCS|SCAS|Res\. Doc|Sci\. Advis|Sci\. Resp|Proceed\. Ser|Doc\. de rech|Avis sci|Rép\. des Sci|Compte rendu",
 )
@@ -126,6 +135,11 @@ Link = namedtuple("Link", ["text", "target", "block"])
 Caption = namedtuple("Caption", ["kind", "block", "number", "expected", "separator", "first_separator"])
 Paragraph = namedtuple("Paragraph", ["block"])
 Picture = namedtuple("Picture", ["block"])
+# One place a scientific name appears; start is its position in block.text.
+SpeciesName = namedtuple("SpeciesName", ["name", "block", "start", "italic"])
+# How one character of Block.text is formatted.
+Formatting = namedtuple("Formatting", ["italic", "underline", "superscript"])
+_PLAIN = Formatting(False, False, False)
 
 
 def _on(element):
@@ -407,6 +421,123 @@ def table_font_at_least_7(snapshot, table):
     return None
 
 
+# ---- Run formatting ----
+
+def _run_formatting(styles, run, style_id):
+    if run is None:
+        return _PLAIN
+    underline = _run_setting(styles, run, style_id, _U)
+    position = _run_setting(styles, run, style_id, _VERT_ALIGN)
+    return Formatting(
+        _on(_run_setting(styles, run, style_id, _I)),
+        underline is not None and underline.get(_VAL) not in (None, "none"),
+        position is not None and position.get(_VAL) == "superscript",
+    )
+
+
+# One Formatting for each character of the block's text, from the text's own
+# settings and its character and paragraph styles.
+def character_formatting(document, block, styles=None):
+    styles = _styles_by_id(document) if styles is None else styles
+    style_id = _paragraph_style_id(block.element)
+    formatting = []
+    for text, run in text_pieces(block.element):
+        formatting.extend([_run_formatting(styles, run, style_id)] * len(text))
+    return formatting
+
+
+# The block's text with <i>…</i> around italic text and <sup>…</sup> around
+# superscript text, for a reader that only gets text. Spaces never open or
+# close a mark.
+def marked_text(document, block, styles=None):
+    pieces = []
+    italic, superscript = False, False
+    for character, marks in zip(block.text, character_formatting(document, block, styles)):
+        if character.strip() and (marks.italic, marks.superscript) != (italic, superscript):
+            if superscript and (not marks.superscript or marks.italic != italic):
+                pieces.append("</sup>")
+            if marks.italic != italic:
+                pieces.append("<i>" if marks.italic else "</i>")
+            if marks.superscript and (not superscript or marks.italic != italic):
+                pieces.append("<sup>")
+            italic, superscript = marks.italic, marks.superscript
+        pieces.append(character)
+    if superscript:
+        pieces.append("</sup>")
+    if italic:
+        pieces.append("</i>")
+    return "".join(pieces)
+
+
+# Stretches of italic text, with the spaces between italic words counted in.
+def _italic_stretches(text, formatting):
+    stretches = []
+    start = None
+    for position, (character, marks) in enumerate(zip(text + " ", formatting + [_PLAIN])):
+        if marks.italic and character.strip():
+            start = position if start is None else start
+            end = position + 1
+        elif start is not None and not character.isspace():
+            stretches.append(text[start:end])
+            start = None
+        elif start is not None and position == len(text):
+            stretches.append(text[start:end])
+    return stretches
+
+
+# The scientific names the document puts in italics somewhere, each with its
+# genus alone and shortened ("Calanus finmarchicus", "Calanus",
+# "C. finmarchicus"). Only an italic stretch that is a whole name counts, so
+# italic titles and quotations are left out.
+def _species_names_in_italics(snapshot, styles):
+    names = set()
+    for block in snapshot.blocks:
+        formatting = character_formatting(snapshot.document, block, styles)
+        if not any(marks.italic for marks in formatting):
+            continue
+        for stretch in _italic_stretches(block.text, formatting):
+            name = " ".join(stretch.strip(" ,;:()").rstrip(".").split())
+            if not _SPECIES_NAME.match(name) or set(name.split()[1:]) & _NOT_EPITHETS:
+                continue
+            names.add(name)
+            genus, epithets = name.split(" ", 1)
+            if not genus.endswith("."):
+                names.add(genus)
+                names.add(f"{genus[0]}. {epithets}")
+    return names
+
+
+# Every place a scientific name that is italic somewhere in the document
+# appears, in the given blocks. Lists of contents and of figures are left out.
+def species_names(snapshot, blocks=None):
+    styles = _styles_by_id(snapshot.document)
+    names = _species_names_in_italics(snapshot, styles)
+    if not names:
+        return []
+    pattern = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True)) + r")(?!\w)")
+    found = []
+    for block in snapshot.blocks if blocks is None else blocks:
+        if _CAPTION_LIST_STYLE.search(fold(block.style or "")):
+            continue
+        matches = list(pattern.finditer(block.text))
+        if not matches:
+            continue
+        formatting = character_formatting(snapshot.document, block, styles)
+        for match in matches:
+            italic = all(formatting[position].italic for position in range(match.start(), match.end()) if match.string[position].isalpha())
+            found.append(SpeciesName(match.group(0), block, match.start(), italic))
+    return found
+
+
+def species_name_italic(snapshot, species_name):
+    if species_name.italic:
+        return None
+    text = species_name.block.text
+    start = max(0, species_name.start - 30)
+    end = species_name.start + len(species_name.name) + 30
+    return _excerpt(("…" if start else "") + text[start:end] + ("…" if end < len(text) else ""), 120)
+
+
 # ---- Caption properties ----
 
 def caption_uses_style(snapshot, caption):
@@ -477,6 +608,16 @@ def paragraph_underline_only_links(snapshot, paragraph):
             underlined.append("".join(node.text or "" for node in run.iter(_T)))
     text = "".join(underlined).strip()
     return _excerpt(text) if text else None
+
+
+# Digits and asterisks that tie authors to addresses are superscript.
+def paragraph_markers_superscript(snapshot, paragraph):
+    text = paragraph.block.text
+    formatting = character_formatting(snapshot.document, paragraph.block)
+    for match in _ADDRESS_MARKER.finditer(text):
+        if not all(formatting[position].superscript for position in range(match.start(), match.end()) if text[position] != ","):
+            return _excerpt(text)
+    return None
 
 
 # Whether a paragraph's style shows it in capitals.

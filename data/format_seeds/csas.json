@@ -46,6 +46,20 @@
             "method": "first_page"
           },
           {
+            "key": "cover_authors",
+            "label": {
+              "en": "Authors and addresses on the cover page",
+              "fr": "Auteurs et adresses sur la page couverture"
+            },
+            "method": "paragraphs_with_style",
+            "style": [
+              "Cover: Author",
+              "Couverture : auteurs",
+              "Cover: Address",
+              "Couverture : adresse"
+            ]
+          },
+          {
             "key": "colophon",
             "label": {
               "en": "Colophon",
@@ -772,6 +786,23 @@
                 }
               },
               {
+                "key": "rc_address_superscript",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "The numbers that tie authors to addresses are superscript",
+                  "fr": "Les chiffres qui lient les auteurs aux adresses sont en exposant"
+                },
+                "settings": {
+                  "check": "paragraph.markers_superscript",
+                  "region": "cover_authors"
+                },
+                "applies_when": {
+                  "document_type": "res"
+                },
+                "skip_when_missing": "cover_authors"
+              },
+              {
                 "key": "rc_address_markers",
                 "type": "ai_check",
                 "mode": "ai",
@@ -784,7 +815,8 @@
                   "question": "Where authors have different addresses, a number follows each author's name and matches the number of that author's address.",
                   "regions": [
                     "cover_page"
-                  ]
+                  ],
+                  "show_formatting": true
                 },
                 "applies_when": {
                   "document_type": "res"
@@ -1750,11 +1782,28 @@
               },
               {
                 "key": "ad_species_italics",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Scientific species names are in italics everywhere, including the title and the citation",
+                  "fr": "Les noms scientifiques d'espèces sont en italique partout, y compris dans le titre et la citation"
+                },
+                "settings": {
+                  "check": "species.italic"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Only names the document puts in italics at least once are checked, with their genus alone and shortened (C. finmarchicus). A name that is never in italics is not found.",
+                  "fr": "Seuls les noms que le document met en italique au moins une fois sont vérifiés, avec leur genre seul et abrégé (C. finmarchicus). Un nom qui n'est jamais en italique n'est pas repéré."
+                }
+              },
+              {
+                "key": "ad_species_parentheses",
                 "type": "manual",
                 "mode": "manual",
                 "title": {
-                  "en": "Scientific species names are in italics, and in parentheses or separated by commas, in the title and the citation",
-                  "fr": "Les noms scientifiques d'espèces sont en italique, et entre parenthèses ou séparés par des virgules, dans le titre et la citation"
+                  "en": "Scientific species names are in parentheses or separated by commas in the title and the citation",
+                  "fr": "Les noms scientifiques d'espèces sont entre parenthèses ou séparés par des virgules dans le titre et la citation"
                 },
                 "settings": {}
               },

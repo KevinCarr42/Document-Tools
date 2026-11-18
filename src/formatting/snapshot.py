@@ -33,6 +33,7 @@ Snapshot = namedtuple("Snapshot", ["blocks", "sections", "pages", "document"])
 
 _P = qn("w:p")
 _PPR = qn("w:pPr")
+_R = qn("w:r")
 _T = qn("w:t")
 _TAB = qn("w:tab")
 _BR = qn("w:br")
@@ -112,22 +113,33 @@ def _is_on(element):
     return element is not None and element.get(_VAL) not in ("0", "false", "off")
 
 
-def _tokens(node):
-    tokens = []
+def _pieces(node, run=None):
+    pieces = []
     for child in node:
         if child.tag in _SKIPPED:
             continue
         if child.tag == _T:
-            tokens.append(child.text or "")
+            pieces.append((child.text or "", run))
         elif child.tag == _TAB:
-            tokens.append("\t")
+            pieces.append(("\t", run))
         elif child.tag == _CR:
-            tokens.append("\n")
+            pieces.append(("\n", run))
         elif child.tag == _BR:
-            tokens.append(_PAGE_BREAK if child.get(_TYPE) == "page" else "\n")
+            pieces.append((_PAGE_BREAK if child.get(_TYPE) == "page" else "\n", run))
         else:
-            tokens.extend(_tokens(child))
-    return tokens
+            pieces.extend(_pieces(child, child if child.tag == _R else run))
+    return pieces
+
+
+def _tokens(node):
+    return [token for token, _ in _pieces(node)]
+
+
+# A paragraph's text in pieces, each with the run (w:r) it comes from, so the
+# formatting of any stretch of Block.text can be read. Joined, the pieces are
+# Block.text.
+def text_pieces(paragraph):
+    return [(token, run) for token, run in _pieces(paragraph) if token is not _PAGE_BREAK]
 
 
 def _iter_paragraphs(parent, table_numbers, table=None, row=None):

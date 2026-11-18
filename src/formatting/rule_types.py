@@ -753,14 +753,19 @@ def check_ai(context, settings):
         value = _fact_value(context, key)
         if value is not None:
             parts.append((_fact_label(key), value))
+    show_formatting = bool(settings.get("show_formatting"))
     for key in _as_list(settings.get("regions")):
         region = _region(context, key)
-        text = "\n".join(clean(block.text) for block in region.blocks if block.text.strip()) if region is not None else ""
+        blocks = [block for block in region.blocks if block.text.strip()] if region is not None else []
+        if show_formatting:
+            text = "\n".join(clean(elements.marked_text(context.snapshot.document, block)) for block in blocks)
+        else:
+            text = "\n".join(clean(block.text) for block in blocks)
         if text:
             parts.append((_region_label(context, key)["en"], text))
     if not parts:
         return _unsure("formatting.ai_nothing_to_send")
-    message = build_message(str(settings.get("question") or ""), _language(context), parts)
+    message = build_message(str(settings.get("question") or ""), _language(context), parts, show_formatting)
     verdict, findings = parse_reply(context.ai(settings.get("prompt"), message))
     if verdict is None:
         return _unsure("formatting.ai_unreadable")
@@ -908,6 +913,10 @@ ELEMENT_CHECKS = {
     "paragraph.underline_only_links": (
         "paragraph", elements.paragraph_underline_only_links, "formatting.el_paragraph_underline",
     ),
+    "paragraph.markers_superscript": (
+        "paragraph", elements.paragraph_markers_superscript, "formatting.el_paragraph_markers",
+    ),
+    "species.italic": ("species", elements.species_name_italic, "formatting.el_species_italic"),
     "picture.no_alt_text": ("picture", elements.picture_no_alt_text, "formatting.el_picture_has_alt_text"),
     "picture.alt_text_is": ("picture", elements.pictures_alt_text_is, "formatting.el_picture_alt_text"),
 }
@@ -919,6 +928,7 @@ _ELEMENT_FINDERS = {
     "caption": elements.captions,
     "paragraph": elements.paragraphs,
     "picture": elements.pictures,
+    "species": elements.species_names,
 }
 
 
@@ -1428,6 +1438,7 @@ RULE_TYPES = {
             Setting("question", "text", True, None),
             Setting("values", "facts", False, None),
             Setting("regions", "regions", False, None),
+            Setting("show_formatting", "yes_no", False, False),
         ],
         {"network"}, check_ai,
     ),

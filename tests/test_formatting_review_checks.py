@@ -250,3 +250,85 @@ class TestDocumentPropertiesOnTheTemplates:
         properties = Document(io.BytesIO(checked)).core_properties
         assert properties.author == "Pêches et Océans Canada. Secrétariat canadien des avis scientifiques"
         assert properties.keywords == "Pêches et Océans Canada;Secrétariat canadien des avis scientifiques;Réponse des Sciences"
+
+
+class TestRunFormatting:
+    def test_formatting_from_the_text_and_its_style(self):
+        document = Document()
+        style = document.styles.add_style("Latin", 1)
+        style.font.italic = True
+        paragraph = document.add_paragraph("Cod (", style="Latin")
+        paragraph.add_run("Gadus")
+        paragraph.add_run(" morhua").italic = True
+        paragraph.add_run(")").italic = False
+        paragraph.add_run("1").font.superscript = True
+        snapshot = build_snapshot(_save(document))
+        block = snapshot.blocks[0]
+        formatting = elements.character_formatting(snapshot.document, block)
+        assert len(formatting) == len(block.text) == len("Cod (Gadus morhua)1")
+        assert [marks.italic for marks in formatting] == [True] * 17 + [False, True]
+        assert elements.marked_text(snapshot.document, block) == "<i>Cod (Gadus morhua</i>)<i><sup>1</sup></i>"
+
+
+class TestSpeciesNames:
+    def test_names_italic_somewhere_are_italic_everywhere(self):
+        document = Document()
+        paragraph = document.add_paragraph("Atlantic cod (")
+        paragraph.add_run("Gadus morhua").italic = True
+        paragraph.add_run(") and grey seal (")
+        paragraph.add_run("Halichoerus").italic = True
+        paragraph.add_run(" grypus").italic = True
+        paragraph.add_run(").")
+        document.add_paragraph().add_run("Aussi disponible en français").italic = True
+        document.add_paragraph("DFO. 2024. Atlantic Cod (Gadus morhua) Stock Assessment.", style="Normal")
+        paragraph = document.add_paragraph("Diet of ")
+        paragraph.add_run("G. morhua").italic = True
+        paragraph.add_run(" and Gadus spp. Aussi disponible en français.")
+        outcome = _check(_save(document), "species.italic")
+        assert _messages(outcome) == ["formatting.el_species_italic"] * 2
+        assert _excerpts(outcome) == [
+            "DFO. 2024. Atlantic Cod (Gadus morhua) Stock Assessment.",
+            "Diet of G. morhua and Gadus spp. Aussi disponible en fran…",
+        ]
+
+    def test_no_italic_names(self):
+        document = Document()
+        document.add_paragraph("Atlantic cod (Gadus morhua).")
+        assert _check(_save(document), "species.italic").status == "pass"
+
+
+class TestAddressMarkers:
+    def _document(self, superscript_second):
+        document = Document()
+        authors = document.add_paragraph("Jane Smith")
+        authors.add_run("1,*").font.superscript = True
+        authors.add_run(" and Ann Roe")
+        authors.add_run("2").font.superscript = superscript_second
+        address = document.add_paragraph()
+        address.add_run("1").font.superscript = True
+        address.add_run("Fisheries and Oceans Canada\nMoncton, New Brunswick, E1C 9B6")
+        return _save(document)
+
+    def test_markers_are_superscript(self):
+        assert _check(self._document(True), "paragraph.markers_superscript").status == "pass"
+        outcome = _check(self._document(False), "paragraph.markers_superscript")
+        assert _excerpts(outcome) == ["Jane Smith1,* and Ann Roe2"]
+
+
+class TestAiFormatting:
+    def test_marks_are_sent_when_asked(self):
+        document = Document()
+        paragraph = document.add_paragraph("Jane Smith")
+        paragraph.add_run("1").font.superscript = True
+        layout = {"regions": [{"key": "all", "label": {"en": "All", "fr": "Tout"}, "method": "whole_document"}]}
+        sent = []
+
+        def model(prompt, message):
+            sent.append(message)
+            return '{"verdict": "ok", "findings": []}'
+
+        for show_formatting in (False, True):
+            settings = {"prompt": "format_addresses", "question": "Q", "regions": ["all"], "show_formatting": show_formatting}
+            _run(_save(document), _rule("a", "ai_check", settings, mode="ai"), layout=layout, ai=model)
+        assert "Jane Smith1" in sent[0] and "FORMATTING" not in sent[0]
+        assert "Jane Smith<sup>1</sup>" in sent[1] and "FORMATTING" in sent[1]
