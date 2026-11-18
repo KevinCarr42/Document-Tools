@@ -399,6 +399,67 @@ pass/fail items by hand, as above.
      - A look by the format reviewers at the "check this" findings (table
        width, tables without captions, and reference links).
 6. **Decide on PDF support** (§3.2 B). If yes, build it as its own step.
+   *Brief for the team written 2026-11-18. Nothing is built or installed.*
+
+   **Where things stand.** Since step 3, the Word file carries the Title,
+   Author, and Keywords that PDFMaker copies into the PDF, and the Word
+   language carries through as the PDF language. Everything else in the
+   Finalize guide is done in Acrobat and is a tick box in `csas_final`
+   (25 items). No PDF library is installed, and the repository has no CSAS
+   PDFs to try one on.
+
+   **Three options.**
+
+   | Option | What the user does | What it costs |
+   |---|---|---|
+   | **A. Stay Word-only** | As now: the PDF items stay tick boxes | Nothing |
+   | **B. Check the PDF** | Uploads the finished PDF beside the Word file; about 10 PDF items become automatic checks | One new library; the file is only read, so there is no risk to it |
+   | **C. Check and fix the PDF** | As B, and downloads a PDF with the settings below already made; the tag work is still done in Acrobat | As B, plus testing that Acrobat's Accessibility Check still passes on the saved file |
+
+   **What a library can and cannot do, item by item.**
+
+   | Finalize guide item | Check | Fix |
+   |---|---|---|
+   | Title, Author, and Keywords (document info and XMP) | Yes | Yes |
+   | Document language | Yes | Yes |
+   | Initial view: bookmarks panel and page, single page continuous, magnification, show document title | Yes | Yes |
+   | Bookmarks expanded; no "Word Bookmarks" entry | Yes | Yes |
+   | Page labels in roman numerals for RES and Proceedings front matter | Yes | Yes, if the number of roman pages is known (from the Word sections) |
+   | Top tag is `<Document>`, not `<Sect>` | Yes | Yes |
+   | Figures have alt text | Yes | No: leave to the person |
+   | Captions nested under their figures; no empty top-level `<P>` | Yes | No |
+   | Table header cells have their scope set to Column | Yes | Possible later, for the first row only |
+   | SAR first-page layout table, footnote `<Reference>` tags, link tags, forms, and reading order | No | No: stays manual |
+
+   **Library.** `pikepdf` is the recommendation. It is built on qpdf,
+   installs as a ready-made wheel on Windows and Linux (so the Dockerfile
+   needs no change beyond `uv`), and saves a PDF without disturbing its tag
+   tree. Its licence is MPL-2.0. `pypdf` is pure Python and BSD-licensed,
+   and it is enough for reading, but it is less safe for rewriting tagged
+   PDFs. Either needs whatever software approval the department requires.
+
+   **Size of the work.** About the size of steps 2 and 3 together:
+   - a PDF upload beside the Word file (as the second document is now);
+   - a PDF reader module, like `elements.py`;
+   - a `pdf_property` check and a `set_pdf_property` fix;
+   - the seed changes that turn the tick boxes into checks;
+   - labels and tests.
+
+   It would also serve "Submitting to the DFO Library" in the secondary
+   workflow, where Foxit is used.
+
+   **Recommendation.** Start with B, check only. It removes the most
+   error-prone part of the guide (settings that are easy to miss and slow to
+   verify) with no risk to the file. Add C for the document-level settings
+   once a few fixed PDFs have passed Acrobat's checker. Keep the tag work
+   manual.
+
+   **What we need from the team:**
+   - A, B, or C.
+   - Approval for the new library, if needed.
+   - Three to five finished PDFs of each type, ideally before and after the
+     Acrobat work, to build and test against.
+   - The magnification answer (100% or Fit Width), which the check needs.
 
 ## 5. Questions for the team
 
