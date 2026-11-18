@@ -376,17 +376,48 @@ def _sort_words(text):
     return unaccent(fold(clean(text))).translate(_PUNCTUATION).split()
 
 
-# The paragraphs of a region, headings left out, in alphabetical order (a
-# list of references).
+_REFERENCE_AUTHORS = re.compile(r"^(.{1,300}?)[\s.,]+((?:1[6-9]|20)\d{2}[a-z]?|n\.d\.|in press|sous presse)\b", re.IGNORECASE)
+# The last author's final period goes with the year ("Mate, B.R. 2005").
+_INITIALS = re.compile(r"^(?:(?:[A-Z][a-z]?\.\s?-?)+[A-Z]?|[A-Z])$")
+_CAPTION_START = re.compile(r"^(?:table|tableau|figure)\s+[a-z]?\d", re.IGNORECASE)
+
+
+# Where a reference sorts: by first author (surname and initials); then one
+# author before two, and two before three or more; two authors by the second
+# surname, and the rest by year. None when the text is not a reference.
+def _reference_key(text):
+    match = _REFERENCE_AUTHORS.match(re.sub(r"\([^)]*\)", " ", clean(text)))
+    if match is None or _CAPTION_START.match(clean(text)):
+        return None
+    names = [part.strip() for part in re.split(r",|&|\band\b|\bet\b", match.group(1)) if part.strip()]
+    surnames = [name for name in names if not _INITIALS.match(name)]
+    if not surnames:
+        return None
+    first = _sort_words(names[0])
+    if len(names) > 1 and _INITIALS.match(names[1]):
+        first.append("".join(_sort_words(names[1])))
+    year = match.group(2).casefold()
+    if len(surnames) == 2:
+        return first, 1, _sort_words(surnames[1]), year
+    return first, 0 if len(surnames) == 1 else 2, [], year
+
+
+# The references of a region in the CSAS order (see _reference_key).
+# Headings, table cells, and paragraphs that are not references are left out.
 def _check_alphabetical(context, key):
     region = _region(context, key)
     if region is None:
         return _region_missing(context, key)
-    entries = [block for block in region.blocks if block.text.strip() and block.heading_level is None]
+    entries = []
+    for block in region.blocks:
+        if block.text.strip() and block.heading_level is None and block.table is None:
+            sort_key = _reference_key(block.text)
+            if sort_key is not None:
+                entries.append((block, sort_key))
     findings = [
         Finding("formatting.not_alphabetical", {"previous": _excerpt(clean(previous.text), 60)}, _excerpt(clean(entry.text)))
-        for previous, entry in zip(entries, entries[1:])
-        if _sort_words(entry.text) < _sort_words(previous.text)
+        for (previous, previous_key), (entry, entry_key) in zip(entries, entries[1:])
+        if entry_key < previous_key
     ]
     if findings:
         return _failed(findings)
@@ -426,6 +457,10 @@ def check_page_numbering(context, settings):
     page = pages[min(_region_pages(region) or {1}) - 1]
     section = context.snapshot.sections[min(page.section, len(context.snapshot.sections) - 1)]
     label = _region_label(context, key)
+    # Pages are counted from explicit breaks only, so a region with no break
+    # before it is counted on page 1, where numbering cannot continue.
+    if settings.get("continues") and page.number == 1:
+        return _unsure("formatting.page_unknown", region=label)
     findings = []
     if settings.get("shown") is True and not page.shown:
         findings.append(Finding("formatting.page_number_hidden", {"region": label}, None))

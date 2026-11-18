@@ -352,6 +352,52 @@ pass/fail items by hand, as above.
 5. **Test everything on real CSAS pairs and real secondary submissions.**
    This should happen before any of the above goes to users, and in practice
    alongside steps 1 to 4.
+   *First pass done 2026-11-18, on CSAS documents only.*
+   - **What was run:** the three CSAS workflows, with and without fixes, on
+     25 real documents: 11 FSAR/FSRR originals with their Translation
+     Bureau translations (the pair given as the second document), one 2024
+     SAR, and two RES. The AI items ran as tick boxes (no model).
+   - **No errors:** no rule crashed or was left incomplete, and every fix
+     ran. After the fixes, the title, author, keywords, and alt-text checks
+     pass on all 25.
+   - **Fixed (false alarms found on the real files):**
+     - *Citation facts* picked up a reference when the colophon shared a page
+       with the references (the translations lost their page breaks).
+       `paragraph_with_style` facts now take an `after` label, and the
+       citation facts read from "Correct citation for this publication:"
+       on. This alone cleared about 30 wrong results across five rules.
+     - *Caption numbering* misread appendix numbers such as "A2.1"; it now
+       counts within "A2", and a sub-numbered appendix may start at ".0".
+     - *Figure alt text* wanted "Figure 1." and rejected "Figure 1", which
+       is what every sample uses (and what the new guide says). Both pass
+       now (129 false alarms).
+     - *Reference order* now follows the CSAS rule: same first author, then
+       one author, two authors (by the second surname), three or more (by
+       year). Captions and table cells after the references are skipped.
+     - *Page numbering* of the colophon: with no page break before it, the
+       page cannot be known. That is now "check this" with its own message,
+       not "page number hidden".
+     - `hdl.handle.net` counts as a trusted link, like `doi.org`.
+   - **Real problems it found** (a sample, to show the team): a "DRAFT"
+     watermark in 8 files; "Science Response *Report*" in a translated cover
+     header, so the document type is not recognised; a translated title
+     that differs from the original's ("Stock Status" vs "Stock
+     Assessment"); "DFO Can. Sci. Resp." missing "Advis. Sec. Sci." in an
+     English citation; the English DFO signature left in French
+     translations; Table 4 followed by Table 6; species names not in
+     italics in the citation or the translated citation in nearly every
+     FSAR; a `file:///C:/Users/…` link in the references; a cover header
+     region without "Region" ("Newfoundland and Labrador"); references
+     out of order.
+   - **Expected, not problems:** the copyright year fails on all of them
+     because they were published before 2026; the old 2024 documents lack
+     the Open Government Licence line.
+   - **Still to do:**
+     - Secondary submissions: none are in the repository. Ask the team for
+       some.
+     - The AI items, with the model on.
+     - A look by the format reviewers at the "check this" findings (table
+       width, tables without captions, and reference links).
 6. **Decide on PDF support** (§3.2 B). If yes, build it as its own step.
 
 ## 5. Questions for the team
@@ -367,3 +413,9 @@ pass/fail items by hand, as above.
 - Is there a machine-readable source for the Science Advisory Schedule, for
   checking the mandatory paragraph?
 - Should FSAR and FSRR get their own rows in the list and their own templates?
+- Figure alt text: "Figure 1" (the new Format Review guide, and every
+  published sample) or "Figure 1." (the older checklist)? Both are accepted
+  for now; the fix writes "Figure 1.".
+- Can we have a few real secondary submissions (technical reports and
+  manuscript reports), and a couple of finished RES and SAR pairs that went
+  through format review, to test on?

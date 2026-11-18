@@ -103,14 +103,16 @@ _LINK_LANGUAGE = {
 }
 # "Table 1.", "Tableau A2 :", "Figure 3:"; an appendix letter numbers its own
 # sequence.
-_CAPTION_NUMBER = re.compile(r"^(table|tableau|figure)\s+([a-z]?)[.-]?(\d+)\s*([.:])?", re.IGNORECASE)
+# The second group is what numbers restart under: an appendix letter, and any
+# number before a dot ("Table A1.2" is the second table of appendix A1).
+_CAPTION_NUMBER = re.compile(r"^(table|tableau|figure)\s+([a-z]?(?:\d+\.(?=\d))?)[.-]?(\d+)\s*([.:])?", re.IGNORECASE)
 _CONTINUED = re.compile(r"\b(?:continued|suite)\b", re.IGNORECASE)
 # Entries of a list of tables or figures, which repeat the captions.
 _CAPTION_LIST_STYLE = re.compile(r"table of figures|toc|table des illustrations")
 # Half-points: 7 pt.
 _SMALLEST_TABLE_TEXT = 14
 _TRUSTED_HOST = re.compile(
-    r"(?:^|\.)(?:doi\.org|gc\.ca|canada\.ca|gov|gouv|edu)(?:\.[a-z]{2,3}){0,2}$|(?:^|\.)ac\.[a-z]{2}$",
+    r"(?:^|\.)(?:doi\.org|hdl\.handle\.net|gc\.ca|canada\.ca|gov|gouv|edu)(?:\.[a-z]{2,3}){0,2}$|(?:^|\.)ac\.[a-z]{2}$",
 )
 _CSAS_ARCHIVE = re.compile(r"waves-vagues\.dfo-mpo\.gc\.ca|publications\.gc\.ca/", re.IGNORECASE)
 _CSAS_PDF = re.compile(r"/csas-sccs/.*\.pdf(?:$|[?#])", re.IGNORECASE)
@@ -231,6 +233,9 @@ def captions(snapshot, blocks=None):
         number = int(match.group(3))
         separator = match.group(4) or ""
         expected = last_numbers.get(sequence, 0) + 1
+        # Sub-numbered sequences sometimes start at 0 (A2.0, A2.1, …).
+        if sequence not in last_numbers and number == 0 and match.group(2)[-1:] == ".":
+            expected = 0
         last_numbers[sequence] = number
         first_separators.setdefault(kind, separator)
         found.append(Caption(kind, block, number, expected, separator, first_separators[kind]))
@@ -679,12 +684,14 @@ def _alt_texts(element):
     return [(properties.get("descr") or "").strip() for properties in element.iter(_DOC_PR)]
 
 
+# "Figure 1" and "Figure 1." are both accepted: the two CSAS guides differ.
 def figure_alt_text_is_number(snapshot, figure):
     expected = figure_number_text(snapshot, figure)
     alt_texts = _alt_texts(figure.block.element)
     if expected is None or not alt_texts:
         return None
-    if all(" ".join(alt_text.split()).casefold() == " ".join(expected.split()).casefold() for alt_text in alt_texts):
+    wanted = " ".join(expected.split()).casefold().rstrip(".")
+    if all(" ".join(alt_text.split()).casefold().rstrip(".") == wanted for alt_text in alt_texts):
         return None
     return f"{expected} → {alt_texts[0] or '(none)'}"
 

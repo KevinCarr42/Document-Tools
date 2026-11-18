@@ -263,8 +263,14 @@ def fact_table_row(context, definition, blocks):
     return _joined(row)
 
 
+# "after" names label paragraphs ("Correct citation for this publication:");
+# when one is found, only the paragraphs after it are read, so a reference in
+# the same style on the same page is not taken for the citation.
 def fact_paragraph_with_style(context, definition, blocks):
     styles = {fold(style) for style in _as_list(definition.get("style"))}
+    position = _label_position(blocks, _as_list(definition.get("after"))) if definition.get("after") else None
+    if position is not None:
+        blocks = blocks[position + 1:]
     for block in blocks:
         if block.style and fold(block.style) in styles and block.text.strip():
             return clean(block.text), block

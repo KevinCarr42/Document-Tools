@@ -267,6 +267,10 @@
             "region": "colophon",
             "style": [
               "citation"
+            ],
+            "after": [
+              "Correct citation for this publication",
+              "La présente publication doit être citée comme suit"
             ]
           },
           {
@@ -280,6 +284,10 @@
             "style": [
               "citation - translated",
               "citation - traduite"
+            ],
+            "after": [
+              "Correct citation for this publication",
+              "La présente publication doit être citée comme suit"
             ]
           },
           {
@@ -293,7 +301,11 @@
             "style": [
               "citation"
             ],
-            "extract": "\\d{4}\\.\\s+(.+?)\\.\\s+(?:DFO Can\\.|Secr\\. can\\.)"
+            "extract": "\\d{4}\\.\\s+(.+?)\\.\\s+(?:DFO Can\\.|Secr\\. can\\.)",
+            "after": [
+              "Correct citation for this publication",
+              "La présente publication doit être citée comme suit"
+            ]
           },
           {
             "key": "citation_authors",
@@ -306,7 +318,11 @@
             "style": [
               "citation"
             ],
-            "extract": "^(.+?)\\s+\\d{4}[a-z]?\\.\\s"
+            "extract": "^(.+?)\\s+\\d{4}[a-z]?\\.\\s",
+            "after": [
+              "Correct citation for this publication",
+              "La présente publication doit être citée comme suit"
+            ]
           },
           {
             "key": "citation_number",
@@ -319,7 +335,11 @@
             "style": [
               "citation"
             ],
-            "extract": "(\\d{4}/(?:\\d{3}|nnn))"
+            "extract": "(\\d{4}/(?:\\d{3}|nnn))",
+            "after": [
+              "Correct citation for this publication",
+              "La présente publication doit être citée comme suit"
+            ]
           },
           {
             "key": "current_year",

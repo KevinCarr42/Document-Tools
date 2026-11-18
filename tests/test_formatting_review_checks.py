@@ -6,6 +6,7 @@ from docx.oxml.ns import qn
 from docx.shared import Pt
 
 from src.formatting import elements
+from src.formatting.runner import build_context
 from src.formatting.snapshot import build_snapshot
 from tests.test_formatting_csas import (
     TEMPLATE_DIR, TEMPLATE_FILES, _figure, _messages, _run, _save, _statuses, _table, _with_link, needs_templates,
@@ -332,3 +333,49 @@ class TestAiFormatting:
             _run(_save(document), _rule("a", "ai_check", settings, mode="ai"), layout=layout, ai=model)
         assert "Jane Smith1" in sent[0] and "FORMATTING" not in sent[0]
         assert "Jane Smith<sup>1</sup>" in sent[1] and "FORMATTING" in sent[1]
+
+
+class TestFoundOnRealDocuments:
+    def test_appendix_captions_are_numbered_within_their_appendix(self):
+        document = Document()
+        for text in ("Table 1. Catch.", "Table A1.1. Effort.", "Table A1.2. Effort.", "Figure A2.0. Map.",
+                     "Figure A2.1. Map.", "Table A3.1. Catch.", "Table A3.3. Catch."):
+            document.add_paragraph(text, style="Caption")
+        assert _excerpts(_check(_save(document), "caption.in_sequence")) == ["Table A3.3. Catch."]
+
+    def test_figure_alt_text_with_or_without_the_period(self):
+        alt_texts = ("Figure 1", "Figure 2.", "Map of the area")
+        document = Document()
+        for number in (1, 2, 3):
+            _figure(document, width=2)
+            document.add_paragraph(f"Figure {number}. Caption.", style="Caption")
+        for properties, alt_text in zip(document.element.body.iter(qn("wp:docPr")), alt_texts):
+            properties.set("descr", alt_text)
+        assert _excerpts(_check(_save(document), "figure.alt_text_is_number")) == ["Figure 3. → Map of the area"]
+
+    def test_references_in_the_csas_order(self):
+        document = Document()
+        document.add_heading("REFERENCES CITED", level=1)
+        for text in ("Decker, A.S. 2010. One author.", "Decker, A.S., and Irvine, J.R. 2013. Two authors.",
+                     "Decker, A.S., and Jones, B. 2009. Two authors, by the second surname.",
+                     "Decker, A.S., Hawkshaw, M.A., and Patten, B.A. 2012. Three authors, by year.",
+                     "Decker, A.S., Abel, C., and Ross, D. 2014. Three authors, by year.",
+                     "DFO (Fisheries and Oceans Canada). 2009. An organisation.", "DFO. 2016. Again.",
+                     "Table A1. Adapted from Weil et al. (2024). Not a reference, 1990.",
+                     "Baumgartner, M.F., Cole, T.V.N., and Mate, B.R. 2003a. Out of place."):
+            document.add_paragraph(text)
+        _, outcome = _run(_save(document), _rule("a", "order", {"alphabetical": "whole_document"}))
+        assert _excerpts(outcome) == ["Baumgartner, M.F., Cole, T.V.N., and Mate, B.R. 2003a. Out of place."]
+
+    def test_citation_is_read_after_its_label(self):
+        document = Document()
+        document.styles.add_style("citation", 1)
+        document.add_paragraph("Anderson, S.C. 2019. A reference on the same page.", style="citation")
+        document.add_paragraph("Correct Citation for this Publication:")
+        document.add_paragraph("DFO. 2025. The report. DFO Can. Sci. Advis. Sec. Sci. Advis. Rep. 2025/026.", style="citation")
+        fact = {"key": "citation", "method": "paragraph_with_style", "style": ["citation"],
+                "after": ["Correct citation for this publication"]}
+        context = build_context(_save(document), {"facts": [fact]})
+        assert context.facts["citation"].value.startswith("DFO. 2025.")
+        context = build_context(_save(document), {"facts": [dict(fact, after=["Not in the document"])]})
+        assert context.facts["citation"].value.startswith("Anderson")
