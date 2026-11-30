@@ -365,7 +365,15 @@ uv run python scripts/seed_formatting.py
 uv run streamlit run author_app.py --server.port 8502 --server.maxUploadSize 200
 ```
 
-The seed script loads the formatting checklists from `data/format_seeds/` and is safe to run again. Open <http://localhost:8502>. The largest document authors may submit is set in the staff app under **Settings → Formatting** (admin mode).
+The seed script loads the formatting checklists from `data/format_seeds/` and is safe to run again. Open <http://localhost:8502>. The largest document authors may submit is set in the staff app under **Settings → Formatting** (admin mode). The staff app links to the author app from **Settings → References**; set `AUTHOR_APP_URL` in `.env` when it is not at <http://localhost:8502>.
+
+## Run both apps
+
+```bash
+uv run python scripts/run_apps.py
+```
+
+Starts the staff app on <http://localhost:8501> and the author app on <http://localhost:8502>, as above, in one command. Ctrl+C stops both. Both use the same database, so settings saved in the staff app (low-data mode, models, and the formatting settings) apply to authors on their next run.
 
 ## Run from Python / a notebook
 

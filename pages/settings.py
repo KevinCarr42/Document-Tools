@@ -1,3 +1,5 @@
+import os
+
 import streamlit as st
 
 from src.access import is_admin, listen_for_admin_code
@@ -153,6 +155,21 @@ def _render_hub():
         with col4:
             st.space(size="small")
             st.markdown(t("settings.costs.hub_description"))
+
+    st.write("")
+    st.markdown(f"### {t('settings.references_section')}")
+
+    col3, col4 = st.columns(col_width, vertical_alignment="center")
+    with col3:
+        st.link_button(
+            t("settings.author_app"),
+            os.getenv("AUTHOR_APP_URL") or "http://localhost:8502",
+            icon=":material/open_in_new:",
+            width="stretch",
+        )
+    with col4:
+        st.space(size="small")
+        st.markdown(t("settings.author_app.hub_description"))
 
 
 _, col, _ = st.columns([1, 8, 1])
