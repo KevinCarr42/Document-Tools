@@ -7,8 +7,9 @@ from streamlit.testing.v1 import AppTest
 
 from src.formatting.definitions import DefinitionRepository, export_workflow, seed_bundle
 from src.formatting.editing import (
-    apply_only_for, apply_settings, compare, expanded, find_rule, find_stage, layout_and_lists,
-    move_rule, move_stage, save_working, set_flag, trial_bundle, workflows_using_list, working_body,
+    add_input, apply_only_for, apply_options, apply_settings, compare, delete_input, expanded, find_input,
+    find_rule, find_stage, layout_and_lists, move_input, move_rule, move_rule_to_stage, move_stage, offered_inputs,
+    save_working, set_flag, trial_bundle, workflows_including, workflows_using_list, working_body,
 )
 from src.formatting.report import outcomes_from_records
 from src.formatting.rule_types import RULE_TYPES, SETTING_CHOICES
@@ -121,6 +122,60 @@ class TestMoves:
         assert find_stage(AUTHOR, stage["key"]) is stage
         assert find_rule(AUTHOR, stage["key"], stage["rules"][0]["key"]) is stage["rules"][0]
         assert find_rule(AUTHOR, "no_such_stage", "x") is None
+
+
+class TestWorkflowParts:
+    def test_move_a_rule_to_another_stage(self):
+        body = copy.deepcopy(AUTHOR)
+        first, second = body["stages"][0], body["stages"][1]
+        rule_key = first["rules"][0]["key"]
+        move_rule_to_stage(body, first["key"], rule_key, second["key"])
+        assert rule_key not in [rule["key"] for rule in first["rules"]]
+        assert second["rules"][-1]["key"] == rule_key
+        before = copy.deepcopy(body)
+        move_rule_to_stage(body, second["key"], rule_key, second["key"])
+        move_rule_to_stage(body, second["key"], rule_key, "no_such_stage")
+        assert body == before
+
+    def test_inputs(self):
+        layout = next(item for item in SEED["publication_types"] if item["slug"] == "secondary")["body"]
+        processing = copy.deepcopy(next(item for item in SEED["workflows"] if item["slug"] == "secondary_processing")["body"])
+        assert list(offered_inputs(processing, layout)) == ["process_id"]
+        body = copy.deepcopy(AUTHOR)
+        offered = offered_inputs(body, layout)
+        assert list(offered) == ["doi", "process_id"]
+        add_input(body, "doi", offered["doi"])
+        add_input(body, "process_id", offered["process_id"])
+        assert find_input(body, "process_id")["needs"] == "dmapps"
+        assert find_input(body, "doi")["label"] == offered["doi"]
+        move_input(body, "process_id", -1)
+        assert [item["key"] for item in body["inputs"]] == ["process_id", "doi"]
+        delete_input(body, "process_id")
+        assert [item["key"] for item in body["inputs"]] == ["doi"]
+
+    def test_options(self):
+        body = copy.deepcopy(AUTHOR)
+        unchanged = {"apply_fixes_default": True, "metadata_source": None, "return_threshold": None, "offer_reduce_images": False}
+        apply_options(body, "none", unchanged)
+        assert body == AUTHOR
+        apply_options(body, "optional", dict(unchanged, apply_fixes_default=False, return_threshold=5))
+        assert body["second_document"] == "optional"
+        assert body["options"] == {"apply_fixes_default": False, "return_threshold": 5}
+        apply_options(body, "optional", unchanged)
+        assert body["options"] == {"apply_fixes_default": True}
+
+    def test_workflows_including(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        processing = definitions.live("workflow", "secondary_processing").body
+        assert workflows_including(db_path, "secondary_author") == [processing["name"]]
+        assert workflows_including(db_path, "secondary_processing") == []
+        body = copy.deepcopy(AUTHOR)
+        body["stages"][0]["rules"].append({
+            "key": "bring_in", "type": "include", "mode": "check",
+            "title": {"en": "Processing", "fr": "Traitement"}, "settings": {"workflow": "secondary_processing"},
+        })
+        save_working(definitions, "workflow", "secondary_author", body)
+        assert workflows_including(db_path, "secondary_processing") == [AUTHOR["name"]]
 
 
 class TestCompare:
@@ -417,6 +472,81 @@ class TestWorkflowScreen:
         next(box for box in view.checkbox if box.label == "Authors").uncheck().run()
         assert "must be shown to someone" in _shown(view)
         assert WorkflowRepository(db_path).get("secondary_processing").audience == "author"
+
+    def test_options(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        view = _view(fmt_workflow="secondary_author")
+        _button(view, "Save options").click().run()
+        assert definitions.draft("workflow", "secondary_author") is None
+        view = _view(fmt_workflow="secondary_author")
+        next(box for box in view.selectbox if box.label == "Second document").set_value("optional")
+        next(box for box in view.number_input if box.label.startswith("Suggest returning")).set_value(4)
+        _button(view, "Save options").click().run()
+        assert not view.exception
+        draft = definitions.draft("workflow", "secondary_author").body
+        assert draft["second_document"] == "optional"
+        assert draft["options"] == {"apply_fixes_default": True, "return_threshold": 4}
+
+    def test_add_edit_and_delete_a_box(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        view = _view(fmt_workflow="secondary_author")
+        next(box for box in view.selectbox if box.label == "Add a box for").set_value("doi")
+        _button(view, "Add box").click().run()
+        assert not view.exception
+        assert [item["key"] for item in definitions.draft("workflow", "secondary_author").body["inputs"]] == ["doi"]
+        view = _view(fmt_workflow="secondary_author")
+        _input(view, "Label (English)").set_value("DOI, if there is one")
+        _button(view, "Save box").click().run()
+        assert find_input(definitions.draft("workflow", "secondary_author").body, "doi")["label"]["en"] == "DOI, if there is one"
+        view = _view(fmt_workflow="secondary_author")
+        next(button for button in view.button if button.key == "fmt_input_move_secondary_author_delete").click().run()
+        # Back to what is published, so nothing is left to publish.
+        assert definitions.draft("workflow", "secondary_author") is None
+
+    def test_a_choice_box_keeps_its_choices(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        body = copy.deepcopy(AUTHOR)
+        body["inputs"] = [{
+            "key": "template", "widget": "choice", "label": {"en": "Template", "fr": "Modèle"},
+            "empty_label": {"en": "None", "fr": "Aucun"},
+            "choices": [{"value": "report", "label": {"en": "Report", "fr": "Rapport"}}],
+        }]
+        save_working(definitions, "workflow", "secondary_author", body)
+        view = _view(fmt_workflow="secondary_author")
+        _button(view, "Save box").click().run()
+        assert not view.exception
+        assert definitions.draft("workflow", "secondary_author").body == body
+
+    def test_move_a_rule_to_another_stage(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        first, second = AUTHOR["stages"][0], AUTHOR["stages"][1]
+        view = _view(fmt_workflow="secondary_author")
+        next(box for box in view.selectbox if box.key == f"fmt_move_to_secondary_author_{first['key']}").set_value(second["key"])
+        _button(view, "Move").click().run()
+        assert not view.exception
+        stages = definitions.draft("workflow", "secondary_author").body["stages"]
+        assert stages[1]["rules"][-1]["key"] == first["rules"][0]["key"]
+        assert view.session_state["fmt_stage_secondary_author"] == second["key"]
+
+    def test_delete_and_restore_a_workflow(self, db_path):
+        workflows = WorkflowRepository(db_path)
+        view = _view(fmt_workflow="secondary_processing")
+        assert _button(view, "Delete workflow").disabled
+        next(box for box in view.checkbox if box.label == "Yes, delete this workflow").check().run()
+        _button(view, "Delete workflow").click().run()
+        assert not view.exception
+        assert workflows.get("secondary_processing").deleted_at is not None
+        view = _view()
+        assert "secondary_processing" not in view.selectbox(key="fmt_workflow").options
+        _button(view, "Restore").click().run()
+        assert not view.exception
+        assert workflows.get("secondary_processing").deleted_at is None
+
+    # The processing workflow includes the author checklist.
+    def test_an_included_workflow_cannot_be_deleted(self, db_path):
+        view = _view(fmt_workflow="secondary_author")
+        assert "can't be deleted while these workflows include it" in _shown(view)
+        assert not any(button.label == "Delete workflow" for button in view.button)
 
     def test_empty_database(self, tmp_path, monkeypatch):
         monkeypatch.setattr("src.views.settings_formatting.DB_PATH", str(tmp_path / "empty.db"))

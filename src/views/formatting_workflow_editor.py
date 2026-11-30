@@ -11,9 +11,11 @@ from src.formatting.creating import (
 )
 from src.formatting.definitions import DefinitionRepository
 from src.formatting.editing import (
-    apply_only_for, apply_settings, expanded, find_rule, find_stage, layout_and_lists,
-    move_rule, move_stage, save_working, set_flag, trial_bundle, working_body,
+    add_input, apply_only_for, apply_options, apply_settings, delete_input, expanded, find_input, find_rule,
+    find_stage, layout_and_lists, move_input, move_rule, move_rule_to_stage, move_stage, offered_inputs,
+    save_working, set_flag, trial_bundle, workflows_including, working_body,
 )
+from src.formatting.definitions import SECOND_DOCUMENT
 from src.formatting.methods import compile_pattern
 from src.formatting.report import confirm_choices, outcomes_from_records, pick
 from src.formatting.rule_types import RULE_TYPES, SETTING_CHOICES
@@ -160,7 +162,7 @@ def _where_input(current, column_labels, names, key):
 
 
 # The last row is empty, for adding a value; a row emptied out is dropped.
-def _items_input(label, current, key):
+def _items_input(label, current, key, text_label=None):
     st.caption(label)
     items = []
     for position, item in enumerate(list(current or []) + [{}]):
@@ -172,7 +174,7 @@ def _items_input(label, current, key):
                 "en": english_column.text_input(t("fmt.wf.item_label_en"), value=item_label.get("en") or "", key=f"{key}_{position}_en").strip(),
                 "fr": french_column.text_input(t("fmt.wf.item_label_fr"), value=item_label.get("fr") or "", key=f"{key}_{position}_fr").strip(),
             },
-            text=text_column.text_input(t("fmt.wf.item_text"), value=item.get("text") or "", key=f"{key}_{position}_text").strip(),
+            text=text_column.text_input(text_label or t("fmt.wf.item_text"), value=item.get("text") or "", key=f"{key}_{position}_text").strip(),
         )
         if entry["label"]["en"] or entry["label"]["fr"] or entry["text"]:
             items.append(entry)
@@ -349,6 +351,158 @@ def _render_about(db_path, slug, body):
         _save(db_path, slug, body)
 
 
+def _render_options(db_path, slug, body):
+    options = body.get("options") or {}
+    key = f"fmt_options_{slug}_{_token([body.get('second_document'), options])}"
+    second_labels = {choice: t(f"fmt.wf.second_{choice}") for choice in SECOND_DOCUMENT}
+    with st.form(f"{key}_form", border=False):
+        second_document = st.selectbox(
+            t("fmt.wf.second_document"), options=list(second_labels),
+            index=list(second_labels).index(body.get("second_document", "none")),
+            format_func=lambda value: second_labels[value], key=f"{key}_second",
+        )
+        apply_fixes = st.checkbox(
+            t("fmt.wf.opt_apply_fixes"), value=bool(options.get("apply_fixes_default", True)), key=f"{key}_fixes",
+        )
+        dmapps = st.checkbox(
+            t("fmt.wf.opt_dmapps"), value=options.get("metadata_source") == "dmapps", key=f"{key}_dmapps",
+        )
+        threshold = st.number_input(
+            t("fmt.wf.opt_return_threshold"), value=int(options.get("return_threshold") or 0),
+            min_value=0, step=1, key=f"{key}_threshold",
+        )
+        reduce_images = st.checkbox(
+            t("fmt.wf.opt_reduce_images"), value=bool(options.get("offer_reduce_images")), key=f"{key}_reduce",
+        )
+        submitted = st.form_submit_button(t("fmt.wf.save_options"))
+    if submitted:
+        apply_options(body, second_document, {
+            "apply_fixes_default": apply_fixes,
+            "metadata_source": "dmapps" if dmapps else None,
+            "return_threshold": int(threshold) or None,
+            "offer_reduce_images": reduce_images,
+        })
+        _save(db_path, slug, body)
+
+
+def _render_input_form(db_path, slug, body, item, language):
+    label = item.get("label") or {}
+    item_help = item.get("help") or {}
+    empty_label = item.get("empty_label") or {}
+    key = f"fmt_input_form_{slug}_{item['key']}_{_token(item)}"
+    stage_labels = {stage["key"]: pick(stage.get("name"), language) for stage in body.get("stages") or []}
+    widget_labels = {"text": t("fmt.wf.widget_text"), "choice": t("fmt.wf.widget_choice")}
+    with st.form(f"{key}_form", border=False):
+        label_en = st.text_input(t("fmt.wf.input_label_en"), value=label.get("en") or "", key=f"{key}_label_en")
+        label_fr = st.text_input(t("fmt.wf.input_label_fr"), value=label.get("fr") or "", key=f"{key}_label_fr")
+        help_en = st.text_area(t("fmt.wf.help_en"), value=item_help.get("en") or "", key=f"{key}_help_en")
+        help_fr = st.text_area(t("fmt.wf.help_fr"), value=item_help.get("fr") or "", key=f"{key}_help_fr")
+        stages = _multiselect(t("fmt.wf.input_stages"), stage_labels, item.get("stages"), f"{key}_stages")
+        widget = st.radio(
+            t("fmt.wf.input_widget"), options=list(widget_labels), index=list(widget_labels).index(item.get("widget", "text")),
+            format_func=lambda value: widget_labels[value], horizontal=True, key=f"{key}_widget",
+        )
+        choices = None
+        if item.get("widget") == "choice":
+            empty_en = st.text_input(t("fmt.wf.input_empty_en"), value=empty_label.get("en") or "", key=f"{key}_empty_en")
+            empty_fr = st.text_input(t("fmt.wf.input_empty_fr"), value=empty_label.get("fr") or "", key=f"{key}_empty_fr")
+            current = [{"label": choice.get("label") or {}, "text": choice.get("value")} for choice in item.get("choices") or []]
+            choices = _items_input(t("fmt.wf.input_choices"), current, f"{key}_choices", t("fmt.wf.input_value"))
+        else:
+            st.caption(t("fmt.wf.input_choices_note"))
+        submitted = st.form_submit_button(t("fmt.wf.save_input"))
+    if not submitted:
+        return
+    stored = find_input(body, item["key"])
+    stored["label"] = {"en": label_en.strip(), "fr": label_fr.strip()}
+    if "help" in stored or help_en.strip() or help_fr.strip():
+        stored["help"] = {"en": help_en.strip(), "fr": help_fr.strip()}
+    if stages:
+        stored["stages"] = stages
+    else:
+        stored.pop("stages", None)
+    stored["widget"] = widget
+    if choices is not None:
+        stored["empty_label"] = {"en": empty_en.strip(), "fr": empty_fr.strip()}
+        stored["choices"] = [{"value": choice["text"], "label": choice["label"]} for choice in choices if choice["text"]]
+    _save(db_path, slug, body)
+
+
+def _render_inputs(db_path, slug, body, layout, language):
+    st.markdown(f"**{t('fmt.wf.inputs')}**")
+    inputs = body.get("inputs") or []
+    if not inputs:
+        st.caption(t("fmt.wf.no_inputs"))
+    else:
+        input_labels = {item["key"]: pick(item.get("label"), language) or item["key"] for item in inputs}
+        input_key = _pick(t("fmt.wf.inputs_pick"), input_labels, f"fmt_input_pick_{slug}")
+        action = _move_buttons(
+            t("fmt.wf.input_up"), t("fmt.wf.input_down"), t("fmt.wf.delete_input"), False, f"fmt_input_move_{slug}",
+        )
+        if action == "delete":
+            delete_input(body, input_key)
+            _save(db_path, slug, body)
+        elif action:
+            move_input(body, input_key, action)
+            _save(db_path, slug, body)
+        _render_input_form(db_path, slug, body, find_input(body, input_key), language)
+
+    offered = offered_inputs(body, layout)
+    if not offered:
+        st.caption(t("fmt.wf.add_input_none"))
+        return
+    offered_labels = {input_key: pick(name, language) or input_key for input_key, name in offered.items()}
+    add_column, button_column = st.columns([3, 1], vertical_alignment="bottom")
+    new_key = add_column.selectbox(
+        t("fmt.wf.add_input"), options=list(offered_labels),
+        format_func=lambda value: offered_labels[value], key=f"fmt_add_input_{slug}",
+    )
+    if button_column.button(t("fmt.wf.add_input_button"), key=f"fmt_add_input_button_{slug}"):
+        add_input(body, new_key, offered[new_key])
+        st.session_state[f"fmt_input_pick_{slug}_pending"] = new_key
+        _save(db_path, slug, body)
+
+
+def _render_inputs_and_options(db_path, slug, body, layout, language):
+    with st.expander(t("fmt.wf.inputs_and_options")):
+        _render_options(db_path, slug, body)
+        st.divider()
+        _render_inputs(db_path, slug, body, layout, language)
+
+
+# A workflow is set aside, not erased: it can be restored from "Restore a
+# deleted workflow", drafts and history included.
+def _render_delete(db_path, header, language):
+    with st.expander(t("fmt.wf.delete_workflow")):
+        including = workflows_including(db_path, header.slug)
+        if including:
+            st.info(t("fmt.wf.delete_included", names=", ".join(pick(name, language) for name in including)))
+            return
+        st.caption(t("fmt.wf.delete_caption"))
+        confirmed = st.checkbox(t("fmt.wf.delete_confirm"), key=f"fmt_delete_confirm_{header.slug}")
+        if st.button(t("fmt.wf.delete_button"), disabled=not confirmed, key=f"fmt_delete_{header.slug}"):
+            WorkflowRepository(db_path).soft_delete(header.id)
+            flash("success", t("fmt.wf.deleted"))
+            st.rerun()
+
+
+def _render_restore(db_path):
+    deleted = WorkflowRepository(db_path).list_deleted(task="format")
+    if not deleted:
+        return
+    with st.expander(t("fmt.wf.restore_workflow")):
+        labels = {workflow.id: workflow.name for workflow in deleted}
+        chosen = st.selectbox(
+            t("fmt.wf.restore_pick"), options=list(labels), format_func=lambda value: labels[value],
+            key="fmt_restore_pick",
+        )
+        if st.button(t("fmt.wf.restore_button"), key="fmt_restore_button"):
+            WorkflowRepository(db_path).restore(chosen)
+            st.session_state["fmt_workflow_pending"] = next(workflow.slug for workflow in deleted if workflow.id == chosen)
+            flash("success", t("fmt.wf.restored"))
+            st.rerun()
+
+
 def _render_audience(db_path, header):
     st.caption(t("fmt.wf.shown_to"))
     staff_column, author_column, _ = st.columns([1, 1, 4])
@@ -388,6 +542,23 @@ def _move_buttons(up_help, down_help, delete_help, delete_disabled, key):
     ):
         return "delete"
     return 0
+
+
+# The rule stays selected in the stage it moved to.
+def _render_move_to_stage(db_path, slug, body, stage_key, rule_key, stage_labels):
+    targets = {key: label for key, label in stage_labels.items() if key != stage_key}
+    if not targets:
+        return
+    with st.expander(t("fmt.wf.move_to_stage")):
+        target = st.selectbox(
+            t("fmt.wf.move_to_stage_pick"), options=list(targets), format_func=lambda value: targets[value],
+            key=f"fmt_move_to_{slug}_{stage_key}",
+        )
+        if st.button(t("fmt.wf.move_to_stage_button"), key=f"fmt_move_to_button_{slug}_{stage_key}"):
+            move_rule_to_stage(body, stage_key, rule_key, target)
+            st.session_state[f"fmt_stage_{slug}_pending"] = target
+            st.session_state[f"fmt_rule_pick_{slug}_{target}_pending"] = rule_key
+            _save(db_path, slug, body)
 
 
 def _render_add_stage(db_path, slug, body):
@@ -664,6 +835,7 @@ def render_workflows(db_path):
             headers[header.slug] = header
             labels[header.slug] = pick(body.get("name"), language) or header.name
     _render_new_workflow(db_path, labels, language)
+    _render_restore(db_path)
     if not headers:
         st.info(t("fmt.wf.none"))
         return
@@ -677,13 +849,15 @@ def render_workflows(db_path):
     header = headers[slug]
     body, _ = working_body(definitions, "workflow", slug)
 
+    layout, lists = layout_and_lists(db_path, header.publication_type)
     _render_audience(db_path, header)
     render_versions(db_path, "workflow", slug, f"fmt_versions_workflow_{slug}")
     _render_about(db_path, slug, body)
+    _render_inputs_and_options(db_path, slug, body, layout, language)
     _render_test(db_path, slug, body, language)
+    _render_delete(db_path, header, language)
     st.divider()
 
-    layout, lists = layout_and_lists(db_path, header.publication_type)
     names = _Names(db_path, header, layout, lists, language)
     stages = body.get("stages") or []
     list_column, form_column = st.columns([2, 3], gap="large")
@@ -729,6 +903,7 @@ def render_workflows(db_path):
             elif action:
                 move_rule(body, stage_key, rule_key, action)
                 _save(db_path, slug, body)
+            _render_move_to_stage(db_path, slug, body, stage_key, rule_key, stage_labels)
         _render_add_rule(db_path, slug, body, stage_key, language)
 
     with form_column:

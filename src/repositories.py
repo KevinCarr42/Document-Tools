@@ -363,6 +363,14 @@ class WorkflowRepository:
         )
         self._conn.commit()
     
+    def list_deleted(self, task="proofread"):
+        rows = self._conn.execute(
+            f"SELECT {self._WF_COLS} FROM workflows "
+            "WHERE deleted_at IS NOT NULL AND task = ? ORDER BY sort_order, name",
+            (task,),
+        ).fetchall()
+        return [Workflow(*r) for r in rows]
+
     def restore(self, workflow_id):
         self._conn.execute(
             "UPDATE workflows SET deleted_at = NULL WHERE id = ?",

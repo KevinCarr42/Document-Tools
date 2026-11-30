@@ -68,6 +68,98 @@ def move_rule(body, stage_key, rule_key, delta):
         _move(rules, position, delta)
 
 
+# The rule goes to the end of the other stage.
+def move_rule_to_stage(body, stage_key, rule_key, target_key):
+    rule = find_rule(body, stage_key, rule_key)
+    target = find_stage(body, target_key)
+    if rule is None or target is None or target_key == stage_key:
+        return
+    find_stage(body, stage_key)["rules"].remove(rule)
+    target.setdefault("rules", []).append(rule)
+
+
+def find_input(body, input_key):
+    return next((item for item in body.get("inputs") or [] if item.get("key") == input_key), None)
+
+
+def move_input(body, input_key, delta):
+    inputs = body.get("inputs") or []
+    position = next((index for index, item in enumerate(inputs) if item.get("key") == input_key), None)
+    if position is not None:
+        _move(inputs, position, delta)
+
+
+def delete_input(body, input_key):
+    body["inputs"] = [item for item in body.get("inputs") or [] if item.get("key") != input_key]
+
+
+# What a workflow can ask the user to type: the values its layout reads from
+# a box (input key -> the fact's {"en", "fr"} name), and the DM Apps Process
+# ID. Those it already asks for are left out.
+def offered_inputs(body, layout):
+    offered = {}
+    for fact in layout.get("facts") or []:
+        if fact.get("method") == "user_input":
+            input_key = fact.get("input") or fact.get("key")
+            offered[input_key] = fact.get("name") or {"en": input_key, "fr": input_key}
+    offered["process_id"] = {"en": "DM Apps Process ID (optional)", "fr": "Numéro de processus dans DM Apps (facultatif)"}
+    asked = {item.get("key") for item in body.get("inputs") or []}
+    return {input_key: name for input_key, name in offered.items() if input_key not in asked}
+
+
+def add_input(body, input_key, name):
+    item = {"key": input_key, "widget": "text", "label": dict(name)}
+    if input_key == "process_id":
+        item["needs"] = "dmapps"
+    body.setdefault("inputs", []).append(item)
+
+
+# ---- Options ----
+
+OPTION_DEFAULTS = {
+    "apply_fixes_default": True,
+    "metadata_source": None,
+    "return_threshold": None,
+    "offer_reduce_images": False,
+}
+
+
+# values is option -> what the form holds. An option left at its default is
+# not written into a workflow that never had it, and an emptied one is dropped.
+def apply_options(body, second_document, values):
+    set_flag(body, "second_document", second_document, "none")
+    options = dict(body.get("options") or {})
+    for key, value in values.items():
+        if is_empty(value):
+            options.pop(key, None)
+        else:
+            set_flag(options, key, value, OPTION_DEFAULTS[key])
+    if options or "options" in body:
+        body["options"] = options
+
+
+def _includes(body, slug):
+    return any(
+        rule.get("type") == "include" and (rule.get("settings") or {}).get("workflow") == slug
+        for stage in body.get("stages") or [] for rule in stage.get("rules") or []
+    )
+
+
+# The names of the other workflows that bring this one in with an "include"
+# item, in what is published or in unpublished changes.
+def workflows_including(db_path, slug):
+    definitions = DefinitionRepository(db_path)
+    names = []
+    for workflow in WorkflowRepository(db_path).list_active(task="format"):
+        if workflow.slug == slug:
+            continue
+        stored = [definitions.live("workflow", workflow.slug), definitions.draft("workflow", workflow.slug)]
+        bodies = [item.body for item in stored if item is not None]
+        if any(_includes(body, slug) for body in bodies):
+            names.append(bodies[-1].get("name") or {"en": workflow.name, "fr": workflow.name})
+    return names
+
+
 # ---- Compare ----
 # A plain list of what differs going from "old" to "new".
 

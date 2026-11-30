@@ -92,7 +92,9 @@ def _render_import(db_path, language):
 def _render_waiting(db_path, language):
     st.markdown(f"##### {t('fmt.io.waiting_title')}")
     definitions = DefinitionRepository(db_path)
-    drafts = definitions.list_drafts()
+    # A deleted workflow keeps its unpublished changes for when it is restored.
+    deleted = {workflow.slug for workflow in WorkflowRepository(db_path).list_deleted(task="format")}
+    drafts = [(kind, slug) for kind, slug in definitions.list_drafts() if not (kind == "workflow" and slug in deleted)]
     if not drafts:
         st.caption(t("fmt.io.waiting_none"))
         return
