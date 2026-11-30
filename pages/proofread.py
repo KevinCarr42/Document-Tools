@@ -3,7 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.cost_display import show_cost_estimate, show_words_cost_estimate
-from src.helpers import MODEL_MODES, REFINE_ESCALATION_MODEL, task_assignment
+from src.helpers import MODEL_MODES, REFINE_ESCALATION_MODEL, active_task_assignment, low_data_mode
 from src.i18n import t
 from src.nlp import detect_language
 from src.page_state import PageState
@@ -161,7 +161,8 @@ with col:
         )
     
     prompt_task = prompt_task_for(selected_workflow)
-    assignment = task_assignment(prompt_task, DEFAULT_DB_PATH)
+    assignment = active_task_assignment(prompt_task, DEFAULT_DB_PATH)
+    low_data = low_data_mode(DEFAULT_DB_PATH)
     
     
     def _mode_label(mode):
@@ -176,17 +177,21 @@ with col:
         horizontal=True,
         help=t("proofread.model_mode_help"),
         key=f"proofread_model_mode__{prompt_task}",
-        disabled=running,
+        disabled=running or low_data,
     )
     
-    max_iterations = st.number_input(
-        t("proofread.max_iterations_label"),
-        min_value=1,
-        max_value=10,
-        value=DEFAULT_MAX_ITERATIONS,
-        step=1,
-        disabled=running,
-    )
+    if low_data:
+        max_iterations = 1
+        st.caption(t("low_data.one_pass"))
+    else:
+        max_iterations = st.number_input(
+            t("proofread.max_iterations_label"),
+            min_value=1,
+            max_value=10,
+            value=DEFAULT_MAX_ITERATIONS,
+            step=1,
+            disabled=running,
+        )
     
     if target is not None:
         current_key = _dedupe_key(selected_slug, model_mode, target, source)
@@ -295,7 +300,15 @@ with col:
         st.markdown(f"#### {t('proofread.refine.heading')}")
         st.caption(t("proofread.refine.caption"))
         _load_result_paragraphs(result)
-        refine_assignment = task_assignment(result["prompt_task"], DEFAULT_DB_PATH)
+        refine_assignment = active_task_assignment(result["prompt_task"], DEFAULT_DB_PATH)
+        # Low data mode drops the escalation and runs a single pass (see refine_cli).
+        refine_modes = REFINE_MODES
+        refine_passes = REFINE_MAX_ITERATIONS
+        if low_data:
+            refine_modes = tuple(mode for mode in REFINE_MODES if mode != "max")
+            refine_passes = 1
+            if st.session_state.get("proofread_refine_mode") == "max":
+                st.session_state["proofread_refine_mode"] = refine_modes[0]
 
         instruction = st.text_area(
             t("proofread.refine.instruction_label"),
@@ -311,12 +324,12 @@ with col:
         )
         refine_mode = st.radio(
             t("proofread.model_mode_label"),
-            options=REFINE_MODES,
+            options=refine_modes,
             format_func=lambda mode: _refine_mode_label(mode, refine_assignment),
             horizontal=True,
             help=t("proofread.refine.mode_help"),
             key="proofread_refine_mode",
-            disabled=running,
+            disabled=running or low_data,
         )
 
         terms = instruction_terms(instruction)
@@ -335,11 +348,11 @@ with col:
             refine_words = sum(len(result["paragraphs"][index].split()) for index in refine_indices)
             models_by_label = {
                 _refine_mode_label(mode, refine_assignment): _refine_model(mode, refine_assignment)
-                for mode in REFINE_MODES
+                for mode in refine_modes
             }
             show_words_cost_estimate(
                 "proofread", models_by_label, _refine_mode_label(refine_mode, refine_assignment),
-                refine_words, REFINE_MAX_ITERATIONS,
+                refine_words, refine_passes,
             )
             if st.button(t("proofread.refine.button"), type="primary", disabled=running):
                 page_state.start_job("refine")

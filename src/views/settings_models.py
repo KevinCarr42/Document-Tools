@@ -1,9 +1,9 @@
 import streamlit as st
 
-from src.helpers import MODEL_MODES, MODEL_TASKS, MODELS, task_assignment
+from src.helpers import MODEL_MODES, MODEL_TASKS, MODELS, low_data_model, task_assignment
 from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
-from src.repositories import ModelAssignmentRepository
+from src.repositories import AppSettingRepository, ModelAssignmentRepository
 from src.styles import _SETTINGS_VIEWS_CSS
 from src.views import back_to_settings
 
@@ -67,9 +67,22 @@ def render():
             selections[task] = selection
             st.space(size="small")
         
+        st.markdown(f"##### {t('low_data.toggle_label')}")
+        st.caption(t("settings.models.low_data.help"))
+        with st.columns(len(MODEL_MODES))[0]:
+            low_data_selection = st.selectbox(
+                t("settings.models.low_data_model"),
+                options=model_names,
+                index=model_names.index(low_data_model(DB_PATH)),
+                format_func=_model_label,
+                key="model_assignment__low_data",
+            )
+        st.space(size="small")
+        
         if st.form_submit_button(t("settings.models.save"), type="primary"):
             for task, selection in selections.items():
                 assignment_repo.set(
                     task, selection["fast_model"], selection["high_model"], selection["default_mode"],
                 )
+            AppSettingRepository(DB_PATH).set("low_data_model", low_data_selection)
             st.success(t("settings.models.saved"))

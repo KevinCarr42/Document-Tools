@@ -6,7 +6,8 @@ from azure.core.exceptions import HttpResponseError
 from src.helpers import (
     MODEL_MODES,
     SYNC_DOCUMENT_TRANSLATION_MAX_BYTES,
-    task_assignment,
+    active_task_assignment,
+    low_data_mode,
     translate_document_bytes,
 )
 from src.i18n import t
@@ -135,7 +136,8 @@ with col:
         proofread_result = st.session_state.translate_proofread_result
         if proofread_result is None:
             st.markdown(f"**{t('translate.proofread_prompt')}**")
-            assignment = task_assignment("proofread_translation", DEFAULT_DB_PATH)
+            assignment = active_task_assignment("proofread_translation", DEFAULT_DB_PATH)
+            low_data = low_data_mode(DEFAULT_DB_PATH)
             
             
             def _mode_label(mode):
@@ -150,17 +152,21 @@ with col:
                 horizontal=True,
                 help=t("proofread.model_mode_help"),
                 key="translate_proofread_model_mode",
-                disabled=running,
+                disabled=running or low_data,
             )
-            proofread_iterations = st.number_input(
-                t("proofread.max_iterations_label"),
-                min_value=1,
-                max_value=10,
-                value=DEFAULT_MAX_ITERATIONS,
-                step=1,
-                key="translate_proofread_iterations",
-                disabled=running,
-            )
+            if low_data:
+                proofread_iterations = 1
+                st.caption(t("low_data.one_pass"))
+            else:
+                proofread_iterations = st.number_input(
+                    t("proofread.max_iterations_label"),
+                    min_value=1,
+                    max_value=10,
+                    value=DEFAULT_MAX_ITERATIONS,
+                    step=1,
+                    key="translate_proofread_iterations",
+                    disabled=running,
+                )
             if st.button(t("proofread.button"), type="secondary", key="translate_proofread_btn", disabled=running):
                 page_state.start_job("proofread")
             

@@ -3,7 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.cost_display import show_cost_estimate
-from src.helpers import MODEL_MODES, task_assignment
+from src.helpers import MODEL_MODES, active_task_assignment, low_data_mode
 from src.i18n import t
 from src.page_state import PageState
 from src.repositories import PromptRepository
@@ -43,7 +43,7 @@ with col:
         disabled=running,
     )
     
-    assignment = task_assignment("summary", DEFAULT_DB_PATH)
+    assignment = active_task_assignment("summary", DEFAULT_DB_PATH)
     
     
     def _mode_label(mode):
@@ -58,7 +58,7 @@ with col:
         horizontal=True,
         help=t("summary.model_mode_help"),
         key="summary_model_mode",
-        disabled=running,
+        disabled=running or low_data_mode(DEFAULT_DB_PATH),
     )
     
     target = st.file_uploader(

@@ -2,6 +2,7 @@ import streamlit as st
 
 from src.access import is_admin, listen_for_admin_code
 from src.i18n import t, toggle_lang
+from src.views.low_data import render_settings_toggle
 from src.views import open_view, settings_costs, settings_formatting, settings_glossary, settings_models, settings_prompts, settings_workflows
 
 
@@ -32,6 +33,12 @@ def _render_hub():
             toggle_lang()
             st.rerun()
         st.space("xsmall")
+    
+    if is_admin():
+        st.write("")
+        st.markdown(f"### {t('low_data.toggle_label')}")
+        st.caption(t("low_data.settings_caption"))
+        render_settings_toggle()
     
     st.write("")
     st.markdown(f"### {t('settings.database_section')}")

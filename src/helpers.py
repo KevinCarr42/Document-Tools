@@ -15,7 +15,7 @@ from azure.core.credentials import AzureKeyCredential
 from dotenv import load_dotenv
 from openai import APIError, BadRequestError, OpenAI
 
-from src.repositories import ModelAssignmentRepository, RunRepository
+from src.repositories import AppSettingRepository, ModelAssignmentRepository, RunRepository
 
 load_dotenv(override=True)
 
@@ -409,8 +409,30 @@ def task_assignment(task, db_path):
     return assignment
 
 
+# Low data mode (Settings, admin) runs every task on one cheap model, with a
+# single proofreading pass. Settings > Models picks that model.
+def low_data_mode(db_path):
+    return AppSettingRepository(str(db_path)).get("low_data_mode") == "yes"
+
+
+def low_data_model(db_path):
+    model_name = AppSettingRepository(str(db_path)).get("low_data_model")
+    if model_name in MODELS:
+        return model_name
+    return DEFAULT_MODEL
+
+
+# The assignment a run actually uses: the saved one, or the low data model in
+# both modes while low data mode is on.
+def active_task_assignment(task, db_path):
+    if low_data_mode(db_path):
+        model_name = low_data_model(db_path)
+        return {"fast_model": model_name, "high_model": model_name, "default_mode": "fast"}
+    return task_assignment(task, db_path)
+
+
 def task_model(task, db_path, mode=None):
-    assignment = task_assignment(task, db_path)
+    assignment = active_task_assignment(task, db_path)
     if mode is None:
         mode = assignment["default_mode"]
     model_name = assignment[f"{mode}_model"]

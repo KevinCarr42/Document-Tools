@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.helpers import MODEL_MODES, MODELS, track_run
+from src.helpers import MODEL_MODES, MODELS, low_data_mode, track_run
 from src.proofreader import (
     DEFAULT_DB_PATH,
     REFINE_MAX_ITERATIONS,
@@ -31,6 +31,11 @@ def main():
                         help="which of the task's Settings > Models entries to use; omit for its default")
     parser.add_argument("--usage-id", default=None, help="anonymous usage ID recorded with the run")
     args = parser.parse_args()
+
+    # Low data mode overrides the page's choice, including the escalation model.
+    if low_data_mode(args.db_path or DEFAULT_DB_PATH):
+        args.max_iterations = 1
+        args.model = None
 
     target_bytes = Path(args.target).read_bytes()
     source_bytes = Path(args.source).read_bytes() if args.source else None

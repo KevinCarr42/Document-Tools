@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.helpers import MODEL_MODES, MODELS, track_run
+from src.helpers import MODEL_MODES, MODELS, low_data_mode, track_run
 from src.summarizer import DEFAULT_DB_PATH, summarize_bytes
 from src.utils import configure_logging
 
@@ -20,6 +20,8 @@ def main():
                         help="which of the summary's Settings > Models entries to use; omit for its default")
     parser.add_argument("--usage-id", default=None, help="anonymous usage ID recorded with the run")
     args = parser.parse_args()
+    if low_data_mode(args.db_path or DEFAULT_DB_PATH):
+        args.model = None
     
     target_bytes = Path(args.target).read_bytes()
     
