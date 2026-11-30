@@ -15,8 +15,8 @@ SEED_DIR = ROOT / "data" / "format_seeds"
 TEMPLATE_DIR = ROOT / "data" / "Templates2026"
 # publication type -> template key -> start of the file name; the files end
 # in -eng.docx and -fra.docx. The fisheries templates (FSAR, FSRR) have the
-# same cover header as SAR and SRR, so they are not loaded.
-TEMPLATES = {"csas": {"sar": "SAR-AS2026", "srr": "SRR-RS2026", "res": "RES2026"}}
+# same cover header as SAR and SRR; the layout's "template" fact picks them.
+TEMPLATES = {"csas": {"sar": "SAR-AS2026", "srr": "SRR-RS2026", "res": "RES2026", "fsar": "FSAR-PAS2026", "fsrr": "FSRR-PRS2026"}}
 LANGUAGE_SUFFIXES = {"en": "eng", "fr": "fra"}
 
 

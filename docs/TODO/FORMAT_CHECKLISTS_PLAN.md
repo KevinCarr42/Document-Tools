@@ -82,7 +82,7 @@ tests pass, but nothing has been tried on real submissions yet.
 - [ ] Get the other six secondary series templates (needed for the explanatory-page text).
 
 ### Known gaps in what's built
-- [ ] FSAR and FSRR are treated as SAR and SRR, and their templates aren't loaded.
+- [x] FSAR and FSRR are treated as SAR and SRR, and their templates aren't loaded. *Done 2026-11-30: they stay the SAR and SRR series (same cover header, ISSN, and citation), and a new `template` fact picks the FSAR or FSRR template when the document has a BASIS FOR ASSESSMENT heading (`csas_templates` list). The seed script loads all four templates, and the Templates screen offers them for upload. Facts gained two general options: `value` on a `pattern` fact, and `default` on any fact. No rule assumes the SAR or FSAR sections, so no checklist item changed. On the samples, every FSAR and FSRR (and SAR-AS2024-055, which uses the fisheries layout) picks the right template; four Translation Bureau files have a different cover header picture with either template.*
 - [ ] Some RES items are still manual tick boxes: authors and addresses. *Done 2026-11-30: roman numbering (`pt_roman`, `pt_roman_abstract`), and the foreword (`pt_foreword`) and "Published by" address, website, and email (new `pt_published_by`), compared with the stored template.*
 - [x] The running header's alignment (`ad_running_alignment`) and title (`pt_running_title`) are tick boxes. *Done 2026-11-30: a new `row` element (`row.left_then_right`) reads the header table's first and last cells, including alignment from the style. `pt_running_title` checks the header title is the cover title with words left out ("check this"; a new `shortened` setting on `values_equal`, and a `title_running` fact). A new item, `ad_running_same` (`running_headers_same`), compares the header of every section. On the real documents it found a typo, "Snow Crabe", in a translated header, and asks for a look at "WCVI Chinook".*
 - [x] `ft_reference_order` in `csas_final` was a tick box. *Done 2026-11-30: it is the same "check this" order check as pre-translation, and two new items report a reference starting "MPO." in English or "DFO." in French.*
@@ -498,7 +498,7 @@ pass/fail items by hand, as above.
   boxes?
 - Is there a machine-readable source for the Science Advisory Schedule, for
   checking the mandatory paragraph?
-- Should FSAR and FSRR get their own rows in the list and their own templates?
+- Should FSAR and FSRR get their own rows in the list and their own templates? *Answered 2026-11-30: their own templates, but not their own rows; they are the same series.*
 - Figure alt text: "Figure 1" (the new Format Review guide, and every
   published sample) or "Figure 1." (the older checklist)? Both are accepted
   for now; the fix writes "Figure 1.".

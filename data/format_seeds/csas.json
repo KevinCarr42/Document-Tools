@@ -209,6 +209,32 @@
             "confirm": true
           },
           {
+            "key": "fisheries",
+            "name": {
+              "en": "Fisheries layout (FSAR or FSRR)",
+              "fr": "Présentation des pêches (ASP ou RSP)"
+            },
+            "method": "pattern",
+            "pattern": "^ *(?:BASIS FOR ASSESSMENT|BASE DE L.ÉVALUATION|FONDEMENT DE L.ÉVALUATION) *$",
+            "value": "yes",
+            "default": "no"
+          },
+          {
+            "key": "template",
+            "name": {
+              "en": "Template",
+              "fr": "Modèle"
+            },
+            "method": "lookup",
+            "list": "csas_templates",
+            "where": {
+              "document_type": "document_type",
+              "fisheries": "fisheries"
+            },
+            "column": "template",
+            "default": "{document_type}"
+          },
+          {
             "key": "report_number",
             "name": {
               "en": "Report number",
@@ -478,6 +504,95 @@
     }
   ],
   "reference_lists": [
+    {
+      "slug": "csas_templates",
+      "name_en": "CSAS templates",
+      "name_fr": "Modèles du SCAS",
+      "description": "The template a document is compared with when it is not simply its document type's: a Science Advisory Report or Science Response with the fisheries layout (a BASIS FOR ASSESSMENT heading) uses the FSAR or FSRR template. Any other document uses the template named by its document type.",
+      "publication_type": "csas",
+      "body": {
+        "columns": [
+          {
+            "key": "document_type",
+            "label": {
+              "en": "Document type code",
+              "fr": "Code du type de document"
+            },
+            "type": "text"
+          },
+          {
+            "key": "fisheries",
+            "label": {
+              "en": "Fisheries layout",
+              "fr": "Présentation des pêches"
+            },
+            "type": "choice",
+            "choices": [
+              "yes",
+              "no"
+            ]
+          },
+          {
+            "key": "template",
+            "label": {
+              "en": "Template",
+              "fr": "Modèle"
+            },
+            "type": "text"
+          },
+          {
+            "key": "language",
+            "label": {
+              "en": "Language",
+              "fr": "Langue"
+            },
+            "type": "choice",
+            "choices": [
+              "en",
+              "fr"
+            ]
+          },
+          {
+            "key": "label",
+            "label": {
+              "en": "Name shown in Settings",
+              "fr": "Nom affiché dans les paramètres"
+            },
+            "type": "text"
+          }
+        ],
+        "rows": [
+          {
+            "document_type": "sar",
+            "fisheries": "yes",
+            "template": "fsar",
+            "language": "en",
+            "label": "Fisheries Science Advisory Report (FSAR)"
+          },
+          {
+            "document_type": "sar",
+            "fisheries": "yes",
+            "template": "fsar",
+            "language": "fr",
+            "label": "Avis scientifique sur les pêches (ASP)"
+          },
+          {
+            "document_type": "srr",
+            "fisheries": "yes",
+            "template": "fsrr",
+            "language": "en",
+            "label": "Fisheries Science Response (FSRR)"
+          },
+          {
+            "document_type": "srr",
+            "fisheries": "yes",
+            "template": "fsrr",
+            "language": "fr",
+            "label": "Réponse des Sciences sur les pêches (RSP)"
+          }
+        ]
+      }
+    },
     {
       "slug": "csas_document_types",
       "name_en": "CSAS document types",
@@ -1382,7 +1497,7 @@
                 },
                 "settings": {
                   "region": "cover_header",
-                  "template": "document_type"
+                  "template": "template"
                 }
               },
               {
@@ -1459,7 +1574,7 @@
                 },
                 "settings": {
                   "region": "cover_footer",
-                  "template": "document_type"
+                  "template": "template"
                 }
               },
               {
@@ -1678,7 +1793,7 @@
                 },
                 "settings": {
                   "region": "foreword",
-                  "template": "document_type"
+                  "template": "template"
                 },
                 "applies_when": {
                   "document_type": "res"
@@ -1694,7 +1809,7 @@
                 },
                 "settings": {
                   "region": "published_by",
-                  "template": "document_type",
+                  "template": "template",
                   "ignore": "^(©|DOI|ISSN|ISBN|This report is published|Ce rapport est publié|Department of Fisheries and Oceans, [0-9]{4}|ministère des Pêches et des Océans, [0-9]{4})"
                 },
                 "help": {

@@ -378,6 +378,38 @@ class TestFacts:
         assert not find_facts(snapshot, {}, layout)["bad"].found
 
 
+class TestFactValueAndDefault:
+    LAYOUT = {
+        "regions": [],
+        "facts": [
+            {"key": "series", "method": "pattern", "pattern": "(Science Advisory Report)"},
+            {"key": "fisheries", "method": "pattern", "pattern": "^BASIS FOR ASSESSMENT$", "value": "yes", "default": "no"},
+            {"key": "template", "method": "lookup", "list": "templates", "where": {"fisheries": "fisheries"}, "column": "template",
+             "default": "{series} template"},
+            {"key": "nothing", "method": "pattern", "pattern": "^Nowhere$", "default": "{missing}"},
+        ],
+    }
+    LISTS = {"templates": {"rows": [{"fisheries": "yes", "template": "fisheries template"}]}}
+
+    def _facts(self, *paragraphs):
+        document = Document()
+        for text in paragraphs:
+            document.add_paragraph(text)
+        buffer = io.BytesIO()
+        document.save(buffer)
+        snapshot = build_snapshot(buffer.getvalue())
+        return find_facts(snapshot, find_regions(snapshot, self.LAYOUT), self.LAYOUT, lists=self.LISTS)
+
+    def test_value_when_found_and_default_otherwise(self):
+        facts = self._facts("Science Advisory Report", "BASIS FOR ASSESSMENT")
+        assert (facts["fisheries"].value, facts["template"].value) == ("yes", "fisheries template")
+        facts = self._facts("Science Advisory Report", "The basis for assessment is new.")
+        assert (facts["fisheries"].value, facts["template"].value) == ("no", "Science Advisory Report template")
+
+    def test_a_default_naming_a_missing_fact_is_not_found(self):
+        assert not self._facts("Science Advisory Report")["nothing"].found
+
+
 class TestSeedFile:
     def test_seed_definitions_are_valid(self):
         list_slugs = set(LISTS)

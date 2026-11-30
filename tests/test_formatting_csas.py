@@ -466,10 +466,17 @@ class TestSeed:
             assert f"fmt.rule.{key}" in TRANSLATIONS["fr"]
 
 
+FISHERIES_TEMPLATE_FILES = {
+    ("fsar", "en"): "FSAR-PAS2026-eng.docx", ("fsar", "fr"): "FSAR-PAS2026-fra.docx",
+    ("fsrr", "en"): "FSRR-PRS2026-eng.docx", ("fsrr", "fr"): "FSRR-PRS2026-fra.docx",
+}
+
+
 def _templates():
+    files = TEMPLATE_FILES | FISHERIES_TEMPLATE_FILES
     return {
-        key: {language: derive((TEMPLATE_DIR / TEMPLATE_FILES[(key, language)]).read_bytes(), LAYOUT) for language in ("en", "fr")}
-        for key in ("sar", "srr", "res")
+        key: {language: derive((TEMPLATE_DIR / files[(key, language)]).read_bytes(), LAYOUT) for language in ("en", "fr")}
+        for key in ("sar", "srr", "res", "fsar", "fsrr")
     }
 
 
@@ -494,6 +501,22 @@ class TestOnTheTemplates:
         assert context.facts["catalogue_number"].value.startswith(row["catalogue_prefix"])
         for region in ("cover_header", "cover_footer", "colophon", "references"):
             assert context.regions[region].found, region
+
+    @pytest.mark.parametrize("file_name,template", [
+        ("FSAR-PAS2026-eng.docx", "fsar"), ("FSAR-PAS2026-fra.docx", "fsar"),
+        ("FSRR-PRS2026-eng.docx", "fsrr"), ("FSRR-PRS2026-fra.docx", "fsrr"),
+        ("SAR-AS2026-eng.docx", "sar"), ("SRR-RS2026-fra.docx", "srr"), ("RES2026-eng.docx", "res"),
+    ])
+    def test_each_template_picks_its_own(self, file_name, template):
+        context = build_context((TEMPLATE_DIR / file_name).read_bytes(), LAYOUT, LISTS)
+        assert context.facts["template"].value == template
+
+    def test_the_fisheries_templates_are_offered_for_upload(self):
+        from src.views.formatting_templates import _template_keys
+        keys = _template_keys(LAYOUT, LISTS, "en")
+        assert keys["fsar"] == "Fisheries Science Advisory Report (FSAR)"
+        assert keys["sar"] == "Science Advisory Report"
+        assert list(keys)[:3] == ["sar", "srr", "res"]
 
     @pytest.mark.parametrize("language,old,new,keywords", [
         ("en", "Research Document ", "Proceedings Series ", "Fisheries and Oceans Canada; Canadian Science Advisory Secretariat; Proceedings"),

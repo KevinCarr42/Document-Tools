@@ -14,12 +14,17 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 
 # What a template can be for: the choices of the first value the layout asks
 # the user to confirm, other than the language (the series, for secondary
-# publications). Empty when the layout has no such value.
+# publications). Empty when the layout has no such value. A "template" fact
+# that looks up a list adds that list's templates (the FSAR and FSRR).
 def _template_keys(layout, lists, language):
+    keys = {}
     for fact in layout.get("facts") or []:
-        if fact.get("confirm") and fact.get("key") != "language":
-            return dict(confirm_choices(fact, lists, language))
-    return {}
+        if not keys and fact.get("confirm") and fact.get("key") != "language":
+            keys = dict(confirm_choices(fact, lists, language))
+        if fact.get("key") == "template" and fact.get("list"):
+            extra = {"list": fact["list"], "returns": fact.get("column"), "columns": ["label"]}
+            keys.update(confirm_choices(extra, lists, language))
+    return keys
 
 
 def _derive(docx_bytes, layout):

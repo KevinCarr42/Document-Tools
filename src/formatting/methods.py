@@ -227,12 +227,16 @@ def _joined(run):
     return "\n".join(clean(block.text) for block in run), run[0]
 
 
+# "value", when given, is what the fact holds if the pattern is found at all
+# ("yes" when a fisheries heading is present).
 def fact_pattern(context, definition, blocks):
     pattern = compile_pattern(definition.get("pattern"))
     if pattern is None:
         return None, None
     for block in blocks:
         match = pattern.search(clean(block.text))
+        if match and definition.get("value"):
+            return definition["value"], block
         if match:
             return (match.group(1) if match.groups() else match.group(0)).strip(), block
     return None, None
@@ -373,6 +377,11 @@ FACT_METHODS = {
 }
 
 
+def _earlier_fact(facts, key):
+    fact = facts.get(key)
+    return str(fact.value) if fact is not None and fact.found else ""
+
+
 def find_facts(snapshot, regions, layout, lists=None, inputs=None, metadata=None):
     facts = {}
     context = FactContext(snapshot, regions, lists or {}, inputs or {}, metadata or {}, facts)
@@ -402,5 +411,9 @@ def find_facts(snapshot, regions, layout, lists=None, inputs=None, metadata=None
         if extract is not None and value not in (None, ""):
             match = extract.search(str(value))
             value = (match.group(1) if match.groups() else match.group(0)).strip() if match else None
+        # "default" is used when nothing was found; it can use facts read
+        # earlier, as "{document_type}".
+        if value in (None, "") and definition.get("default"):
+            value = _FIELD_PART.sub(lambda part: _earlier_fact(facts, part.group(1)), str(definition["default"]))
         facts[key] = Fact(key, value, value not in (None, ""), block, None)
     return facts
