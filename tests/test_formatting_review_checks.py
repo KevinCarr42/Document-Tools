@@ -479,3 +479,31 @@ class TestRunningHeader:
         document = Document(io.BytesIO(self._document(sections=2)))
         elements.running_header_texts(document)
         assert document.sections[1].header.is_linked_to_previous
+
+
+class TestAddressBreaks:
+    SETTINGS = {"check": "paragraph.address_breaks"}
+
+    def _outcome(self, *paragraphs):
+        document = Document()
+        document.add_paragraph("A.D. Taylor1 and D. Raab2")
+        for lines in paragraphs:
+            paragraph = document.add_paragraph(lines[0])
+            for line in lines[1:]:
+                run = paragraph.add_run()
+                run.add_break()
+                run.add_text(line)
+        _, outcome = _run(_save(document), _rule("a", "element_property", self.SETTINGS))
+        return outcome
+
+    def test_an_address_with_line_breaks_passes(self):
+        address = ("1Fisheries and Oceans Canada", "1 Challenger Drive", "Dartmouth, Nova Scotia, B2Y 4A2")
+        assert self._outcome(address, ("2Gulf Fisheries Centre", "Moncton, NB E1C 9B6")).status == "pass"
+
+    def test_address_lines_as_paragraphs_are_found(self):
+        outcome = self._outcome(("Fisheries and Oceans Canada",), ("1 Challenger Drive",), ("Dartmouth, Nova Scotia, B2Y 4A2",))
+        assert _excerpts(outcome) == ["Dartmouth, Nova Scotia, B2Y 4A2"]
+
+    def test_an_address_on_one_line_is_found(self):
+        outcome = self._outcome(("Fisheries and Oceans Canada, 1 Challenger Drive, Dartmouth, NS B2Y 4A2",))
+        assert _messages(outcome) == ["formatting.el_paragraph_address_breaks"]

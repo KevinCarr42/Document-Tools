@@ -997,6 +997,9 @@ ELEMENT_CHECKS = {
     "paragraph.underline_only_links": (
         "paragraph", elements.paragraph_underline_only_links, "formatting.el_paragraph_underline",
     ),
+    "paragraph.address_breaks": (
+        "paragraph", elements.paragraph_address_breaks, "formatting.el_paragraph_address_breaks",
+    ),
     "paragraph.markers_superscript": (
         "paragraph", elements.paragraph_markers_superscript, "formatting.el_paragraph_markers",
     ),

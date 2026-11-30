@@ -631,6 +631,19 @@ def paragraph_markers_superscript(snapshot, paragraph):
     return None
 
 
+# A Canadian postal code, which ends a mailing address.
+_POSTAL_CODE = re.compile(r"\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b")
+
+
+# The paragraph that ends a mailing address should hold the whole address,
+# its lines ended by line breaks rather than paragraph marks.
+def paragraph_address_breaks(snapshot, paragraph):
+    text = paragraph.block.text.strip()
+    if _POSTAL_CODE.search(text) and "\n" not in text:
+        return _excerpt(text)
+    return None
+
+
 # Whether a paragraph's style shows it in capitals.
 def style_has_caps(document, block):
     styles = _styles_by_id(document)

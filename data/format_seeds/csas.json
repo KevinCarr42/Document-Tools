@@ -1772,13 +1772,20 @@
             "rules": [
               {
                 "key": "pt_address_breaks",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
                   "en": "Line breaks are used at the end of mailing address lines",
                   "fr": "Des sauts de ligne terminent les lignes de l'adresse postale"
                 },
-                "settings": {},
+                "settings": {
+                  "check": "paragraph.address_breaks",
+                  "region": "cover_page"
+                },
+                "help": {
+                  "en": "Each address is one paragraph whose lines end with line breaks (Shift+Enter). The check finds an address by its postal code, so it can't see an address that has none.",
+                  "fr": "Chaque adresse forme un paragraphe dont les lignes se terminent par des sauts de ligne (Maj+Entrée). La vérification repère une adresse par son code postal; elle ne voit donc pas une adresse qui n'en a pas."
+                },
                 "applies_when": {
                   "document_type": "res"
                 }
