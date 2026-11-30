@@ -8,7 +8,7 @@ from docx.oxml.ns import qn
 
 from src.formatting.definitions import DefinitionRepository
 from src.formatting.editing import find_stage, working_body
-from src.formatting.rule_types import RULE_TYPES
+from src.formatting.rule_types import RULE_TYPES, Setting
 from src.repositories import WorkflowRepository
 
 # Making new things in Settings: stages, rules, workflows, and publication
@@ -245,6 +245,70 @@ def checklist_to_body(docx_bytes, name_en, name_fr):
 # ---- Document layout ----
 
 _LAYOUT_NAMES = {"regions": "label", "facts": "name"}
+
+# What each method reads, for the Settings form: method -> [Setting]. The
+# widgets are those of the rule forms, plus "list_columns" (several columns of
+# the chosen list). Patterns are shown under Advanced.
+_HEADER_FOOTER = [Setting("page", "choice", False, "first"), Setting("section", "choice", False, "first")]
+_READ = [Setting("extract", "pattern", False, None), Setting("default", "text", False, None)]
+LAYOUT_SETTINGS = {
+    "regions": {
+        "whole_document": [],
+        "first_page": [],
+        "header": _HEADER_FOOTER,
+        "footer": _HEADER_FOOTER,
+        "page_containing": [Setting("text", "texts", True, None), Setting("after", "region", False, None)],
+        "page_after": [Setting("region", "region", True, None)],
+        "between_headings": [Setting("heading", "texts", True, None), Setting("until", "texts", False, None)],
+        "after": [Setting("regions", "regions", True, None)],
+        "before": [Setting("region", "region", True, None)],
+        "paragraphs_with_style": [Setting("style", "texts", True, None)],
+    },
+    "facts": {
+        "pattern": [Setting("region", "region", False, None), Setting("pattern", "pattern", True, None),
+                    Setting("value", "text", False, None)] + _READ,
+        "line_after": [Setting("region", "region", False, None), Setting("label", "texts", True, None)] + _READ,
+        "line_before": [Setting("region", "region", False, None), Setting("label", "texts", True, None)] + _READ,
+        "table_row": [Setting("region", "region", False, None), Setting("row", "number", True, None)] + _READ,
+        "paragraph_with_style": [Setting("region", "region", False, None), Setting("style", "texts", True, None),
+                                 Setting("after", "texts", False, None)] + _READ,
+        "heading_text": [Setting("region", "region", True, None)] + _READ,
+        "list_scan": [Setting("region", "region", False, None), Setting("list", "reference_list", True, None),
+                      Setting("columns", "list_columns", True, None), Setting("returns", "list_column", False, None),
+                      Setting("followed_by", "pattern", False, None)] + _READ,
+        "lookup": [Setting("list", "reference_list", True, None), Setting("where", "column_matches", True, None),
+                   Setting("column", "list_column", True, None)] + _READ,
+        "detected_language": [Setting("region", "region", False, None)],
+        "user_input": [Setting("input", "text", True, None), Setting("or_metadata", "text", False, None),
+                       Setting("default", "text", False, None)],
+        "metadata": [Setting("field", "text", True, None), Setting("default", "text", False, None)],
+        "today": [Setting("part", "choice", False, None)],
+    },
+}
+LAYOUT_CHOICES = {"page": ("first", "running"), "section": ("first", "last"), "part": ("year",)}
+
+
+# Writes what a layout item's form holds (setting key -> value) into a copy of
+# the item. A setting emptied out is dropped, and one left at its default is
+# not written into an item that never had it. After a change of method, the
+# old method's settings that the new one doesn't read are dropped; settings
+# the form doesn't know are kept.
+def apply_layout_settings(kind, item, method, values):
+    updated = dict(item)
+    old_settings = LAYOUT_SETTINGS[kind].get(item.get("method")) or []
+    for setting in old_settings:
+        value = values.get(setting.key)
+        if value in (None, "", [], {}):
+            updated.pop(setting.key, None)
+        elif setting.key in updated or value != setting.default:
+            updated[setting.key] = value
+    if method != item.get("method"):
+        kept = {setting.key for setting in LAYOUT_SETTINGS[kind].get(method) or []}
+        for setting in old_settings:
+            if setting.key not in kept:
+                updated.pop(setting.key, None)
+    updated["method"] = method
+    return updated
 
 
 # What a region or fact holds besides its key, its name, and its method.

@@ -1,13 +1,15 @@
 import copy
 import io
+import json
 
 import pytest
 from docx import Document
 
 from src.formatting.creating import (
-    RULE_STARTS, add_rule, add_stage, blank_workflow, checklist_to_body, copy_rule, create_publication_type,
-    create_workflow, delete_rule, delete_stage, duplicate_workflow, layout_item_rest, layout_items_using,
-    make_key, new_layout_item, new_rule, only_rule, rule_keys, rules_using,
+    LAYOUT_CHOICES, LAYOUT_SETTINGS, RULE_STARTS, add_rule, add_stage, apply_layout_settings, blank_workflow,
+    checklist_to_body, copy_rule, create_publication_type, create_workflow, delete_rule, delete_stage,
+    duplicate_workflow, layout_item_rest, layout_items_using, make_key, new_layout_item, new_rule, only_rule,
+    rule_keys, rules_using,
 )
 from src.formatting.definitions import DefinitionRepository, seed_bundle, validate
 from src.formatting.editing import trial_bundle
@@ -334,6 +336,41 @@ class TestCreatingOnTheWorkflowScreen:
         assert rules[0]["type"] in RULE_TYPES
 
 
+class TestLayoutSettings:
+    def test_every_method_has_its_settings_and_wording(self):
+        assert set(LAYOUT_SETTINGS["regions"]) == set(REGION_METHODS)
+        assert set(LAYOUT_SETTINGS["facts"]) == set(FACT_METHODS)
+        for methods in LAYOUT_SETTINGS.values():
+            for method, settings in methods.items():
+                for setting in settings:
+                    labels = [f"fmt.layset.{method}.{setting.key}", f"fmt.layset.{setting.key}"]
+                    if setting.widget != "column_matches":
+                        assert any(label in TRANSLATIONS["fr"] for label in labels), (method, setting.key)
+                    for choice in LAYOUT_CHOICES.get(setting.key, ()) if setting.widget == "choice" else ():
+                        assert f"fmt.laychoice.{setting.key}.{choice}" in TRANSLATIONS["fr"]
+
+    def test_every_seeded_setting_has_a_box(self):
+        for path in sorted((ROOT / "data" / "format_seeds").glob("*.json")):
+            bundle = json.loads(path.read_text(encoding="utf-8"))
+            for publication_type in bundle["publication_types"]:
+                for kind in ("regions", "facts"):
+                    for item in publication_type["body"].get(kind) or []:
+                        known = {setting.key for setting in LAYOUT_SETTINGS[kind][item["method"]]}
+                        assert set(layout_item_rest(kind, item)) <= known, (path.name, item["key"])
+
+    def test_apply_layout_settings(self):
+        item = {"key": "abstract", "label": {"en": "Abstract", "fr": "Résumé"}, "method": "between_headings",
+                "heading": ["ABSTRACT"], "until": ["NEXT"], "note": "kept"}
+        unchanged = {"heading": ["ABSTRACT"], "until": ["NEXT"]}
+        assert apply_layout_settings("regions", item, "between_headings", unchanged) == item
+        assert "until" not in apply_layout_settings("regions", item, "between_headings", {"heading": ["ABSTRACT"], "until": []})
+        moved = apply_layout_settings("regions", item, "paragraphs_with_style", unchanged)
+        assert moved == {"key": "abstract", "label": item["label"], "method": "paragraphs_with_style", "note": "kept"}
+        header = {"key": "cover_header", "method": "header"}
+        assert apply_layout_settings("regions", header, "header", {"page": "first", "section": None}) == header
+        assert apply_layout_settings("regions", header, "header", {"page": "running", "section": None})["page"] == "running"
+
+
 class TestTemplateAndLayoutScreens:
     def test_templates_screen_lists_what_was_uploaded(self, db_path):
         TemplateRepository(db_path).add(
@@ -362,6 +399,34 @@ class TestTemplateAndLayoutScreens:
         _button(view, "Save").click().run()
         assert not view.exception
         assert DefinitionRepository(db_path).draft("publication_type", "secondary") is None
+
+    def test_saving_each_layout_item_unchanged_makes_no_draft(self, db_path):
+        for kind in ("regions", "facts"):
+            for item in LAYOUT[kind]:
+                view = _view("layout", **{
+                    "fmt_lay_kind_secondary": kind, f"fmt_lay_pick_secondary_{kind}": item["key"],
+                })
+                _button(view, "Save").click().run()
+                assert not view.exception, item["key"]
+                assert DefinitionRepository(db_path).draft("publication_type", "secondary") is None, item["key"]
+
+    def test_edit_a_heading_and_a_pattern(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        state = {"fmt_lay_pick_secondary_regions": "abstract"}
+        view = _view("layout", **state)
+        next(area for area in view.text_area if area.label.startswith("Heading that starts it")).set_value("ABSTRACT\nSUMMARY")
+        _button(view, "Save").click().run()
+        assert not view.exception
+        region = next(item for item in definitions.draft("publication_type", "secondary").body["regions"] if item["key"] == "abstract")
+        assert region["heading"] == ["ABSTRACT", "SUMMARY"]
+
+        state = {"fmt_lay_kind_secondary": "facts", "fmt_lay_pick_secondary_facts": "year_cover"}
+        view = _view("layout", **state)
+        next(box for box in view.text_input if box.label == "Pattern to look for").set_value("(unclosed")
+        _button(view, "Save").click().run()
+        assert "Pattern to look for" in _shown(view)
+        fact = next(item for item in definitions.draft("publication_type", "secondary").body["facts"] if item["key"] == "year_cover")
+        assert fact == next(item for item in LAYOUT["facts"] if item["key"] == "year_cover")
 
     def test_bad_details_are_refused(self, db_path):
         view = _view("layout")

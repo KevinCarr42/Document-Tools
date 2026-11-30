@@ -4,16 +4,20 @@ import json
 import pandas as pd
 import streamlit as st
 
+from types import SimpleNamespace
+
 from src.formatting.creating import (
-    create_publication_type, layout_item_rest, layout_items_using, new_layout_item, rules_using,
+    LAYOUT_CHOICES, LAYOUT_SETTINGS, apply_layout_settings, create_publication_type, layout_item_rest,
+    layout_items_using, new_layout_item, rules_using,
 )
 from src.formatting.definitions import DefinitionRepository
 from src.formatting.editing import layout_and_lists, save_working, set_flag, working_body
-from src.formatting.methods import FACT_METHODS, REGION_METHODS
+from src.formatting.methods import FACT_METHODS, REGION_METHODS, compile_pattern
 from src.formatting.report import pick
 from src.formatting.runner import build_context
-from src.i18n import get_lang, t
+from src.i18n import TRANSLATIONS, get_lang, t
 from src.views.formatting_versions import AUTHOR, flash, render_versions
+from src.views.formatting_workflow_editor import _multiselect, _select, _texts_input, _where_input
 
 KIND = "publication_type"
 _METHODS = {"regions": REGION_METHODS, "facts": FACT_METHODS}
@@ -84,7 +88,96 @@ def _render_add(db_path, slug, layout, kind):
         _save(db_path, slug, layout)
 
 
+def _setting_label(method, setting_key):
+    specific = f"fmt.layset.{method}.{setting_key}"
+    if specific in TRANSLATIONS["en"]:
+        return t(specific)
+    return t(f"fmt.layset.{setting_key}")
+
+
+def _list_column_labels(lists, list_slug, language):
+    columns = (lists.get(list_slug) or {}).get("columns") or []
+    return {column.get("key"): pick(column.get("label"), language) or column.get("key") for column in columns}
+
+
+# names holds what a setting can point at: regions, facts (both those above
+# the item), lists, and list_bodies.
+def _layout_setting_input(method, setting, item, names, key, language):
+    current = item.get(setting.key)
+    label = _setting_label(method, setting.key)
+    widget = setting.widget
+    columns = _list_column_labels(names.list_bodies, item.get("list"), language)
+    if widget == "region":
+        return _select(label, names.regions, current, key, setting.required)
+    if widget == "regions":
+        return _multiselect(label, names.regions, current, key)
+    if widget == "reference_list":
+        return _select(label, names.lists, current, key, setting.required)
+    if widget == "list_column":
+        return _select(label, columns, current, key, setting.required)
+    if widget == "list_columns":
+        return _multiselect(label, columns, current, key)
+    if widget == "column_matches":
+        return _where_input(current, columns, names, key)
+    if widget == "texts":
+        return _texts_input(label, current, key, True)
+    if widget == "choice":
+        choices = {choice: t(f"fmt.laychoice.{setting.key}.{choice}") for choice in LAYOUT_CHOICES[setting.key]}
+        return _select(label, choices, current, key, setting.required)
+    if widget == "number":
+        return st.number_input(label, value=current, step=1, min_value=0, key=key)
+    typed = st.text_input(label, value="" if current is None else str(current), key=key)
+    # A space at either end of a pattern can matter (". " ends a sentence).
+    if widget == "pattern":
+        return typed
+    return typed.strip()
+
+
+def _layout_names(db_path, layout, kind, item, language):
+    definitions = DefinitionRepository(db_path)
+    regions = layout.get("regions") or []
+    if kind == "regions":
+        position = next(index for index, region in enumerate(regions) if region.get("key") == item["key"])
+        regions = regions[:position]
+    facts = layout.get("facts") or []
+    if kind == "facts":
+        position = next(index for index, fact in enumerate(facts) if fact.get("key") == item["key"])
+        facts = facts[:position]
+    _, lists = layout_and_lists(db_path, None)
+    return SimpleNamespace(
+        regions={region.get("key"): _item_label("regions", region, language) for region in regions},
+        facts={fact.get("key"): _item_label("facts", fact, language) for fact in facts},
+        lists={header.slug: header.name_fr if language == "fr" else header.name_en for header in definitions.list_reference_lists()},
+        list_bodies=lists,
+    )
+
+
+# Returns setting key -> value for the settings of the item's stored method.
+# Patterns, and any setting the form doesn't know, are under Advanced.
+def _layout_settings_inputs(db_path, layout, kind, item, key, language):
+    settings = LAYOUT_SETTINGS[kind].get(item.get("method")) or []
+    names = _layout_names(db_path, layout, kind, item, language)
+    plain = [setting for setting in settings if setting.widget != "pattern"]
+    patterns = [setting for setting in settings if setting.widget == "pattern"]
+    values = {}
+    for setting in plain:
+        values[setting.key] = _layout_setting_input(item.get("method"), setting, item, names, f"{key}_{setting.key}", language)
+    if any(setting.widget in ("list_column", "list_columns", "column_matches") for setting in plain):
+        st.caption(t("fmt.wf.column_pick_note"))
+    known = {setting.key for setting in settings}
+    others = {detail: value for detail, value in layout_item_rest(kind, item).items() if detail not in known}
+    with st.expander(t("fmt.wf.advanced")):
+        for setting in patterns:
+            values[setting.key] = _layout_setting_input(item.get("method"), setting, item, names, f"{key}_{setting.key}", language)
+        others_text = st.text_area(
+            t("fmt.lay.others"), value=json.dumps(others, ensure_ascii=False, indent=2) if others else "",
+            height=120, key=f"{key}_others",
+        )
+    return values, others, others_text
+
+
 def _render_item_form(db_path, slug, layout, kind, item):
+    language = get_lang()
     key = f"fmt_lay_item_{slug}_{kind}_{item['key']}_{_token(item)}"
     name = item.get(_NAMES[kind]) or {}
     labels = _method_labels(kind, item.get("method"))
@@ -98,30 +191,36 @@ def _render_item_form(db_path, slug, layout, kind, item):
             index=list(labels).index(item["method"]) if item.get("method") in labels else None,
             format_func=lambda value: labels[value], key=f"{key}_method",
         )
+        st.caption(t("fmt.lay.method_note"))
         confirm = bool(item.get("confirm"))
         if kind == "facts":
             confirm = st.checkbox(t("fmt.lay.confirm"), value=confirm, key=f"{key}_confirm")
-        details_text = st.text_area(
-            t("fmt.lay.rest"),
-            value=json.dumps(layout_item_rest(kind, item), ensure_ascii=False, indent=2),
-            height=220, key=f"{key}_rest",
-        )
+        values, others, others_text = _layout_settings_inputs(db_path, layout, kind, item, key, language)
         submitted = st.form_submit_button(t("fmt.lay.save"), type="primary")
     if not submitted:
         return
-    details = _parse_details(details_text)
-    if details is None:
+    new_others = _parse_details(others_text)
+    if new_others is None:
         st.error(t("fmt.lay.rest_bad"))
         return
-    updated = {"key": item["key"]}
+    settings = LAYOUT_SETTINGS[kind].get(item.get("method")) or []
+    bad_pattern = next(
+        (setting.key for setting in settings if setting.widget == "pattern" and values.get(setting.key)
+         and compile_pattern(values[setting.key]) is None),
+        None,
+    )
+    if bad_pattern is not None:
+        st.error(t("fmt.wf.bad_pattern", setting=_setting_label(item.get("method"), bad_pattern)))
+        return
+    updated = apply_layout_settings(kind, item, method, values)
+    for detail in others:
+        if detail not in new_others:
+            updated.pop(detail, None)
+    updated.update({detail: value for detail, value in new_others.items() if detail not in ("key", "method", _NAMES[kind])})
     if _NAMES[kind] in item or name_en or name_fr:
         updated[_NAMES[kind]] = {"en": name_en, "fr": name_fr}
-    updated["method"] = method
-    updated.update({detail: value for detail, value in details.items() if detail not in updated})
     if kind == "facts":
         set_flag(updated, "confirm", confirm, False)
-        if "confirm" in item and "confirm" not in updated:
-            updated["confirm"] = confirm
     items = layout[kind]
     position = next(index for index, other in enumerate(items) if other.get("key") == item["key"])
     # Unchanged, the item keeps the order its settings were stored in, so
