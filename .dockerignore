@@ -9,9 +9,14 @@ __pycache__
 .gitignore
 .idea
 .vscode
-data
+data/*
+!data/format_seeds
+!data/format_specs
+!data/translation_issues.json
 docs
-scripts
+scripts/*
+!scripts/seed_prompts.py
+!scripts/seed_formatting.py
 *.ipynb
 .pytest_cache
 .ruff_cache

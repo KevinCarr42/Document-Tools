@@ -471,6 +471,8 @@ def check_page_numbering(context, settings):
             findings.append(Finding("formatting.page_number_wrong", {"region": label, "expected": settings["label"], "found": page.label}, None))
         if settings.get("format") == "roman" and section.number_format not in _ROMAN_FORMATS:
             findings.append(Finding("formatting.page_number_not_roman", {"region": label, "found": page.label}, None))
+        if settings.get("format") == "lower_roman" and section.number_format != "lowerRoman":
+            findings.append(Finding("formatting.page_number_not_lower_roman", {"region": label, "found": page.label}, None))
         if settings.get("format") == "arabic" and section.number_format in _ROMAN_FORMATS:
             findings.append(Finding("formatting.page_number_not_arabic", {"region": label, "found": page.label}, None))
         if settings.get("continues") and page.number > 1 and page.value != pages[page.number - 2].value + 1:
@@ -896,6 +898,7 @@ def check_list_structure(context, settings):
     if problem is not None:
         return problem
     findings = []
+    list_styles = {fold(style) for style in _as_list(settings.get("styles")) if str(style).strip()}
     # One list is a run of list items with no ordinary paragraph between them.
     previous_level = None
     kinds = {}
@@ -903,6 +906,12 @@ def check_list_structure(context, settings):
         if not block.text.strip():
             continue
         item = list_item(context.snapshot.document, block)
+        if settings.get("no_inline_enumerations") and item is None and elements.inline_enumeration(block):
+            findings.append(Finding("formatting.list_inline", {}, _excerpt(block.text)))
+        if list_styles and item is None and block.table is None and elements.typed_bullet(block):
+            findings.append(Finding("formatting.list_typed_bullet", {}, _excerpt(block.text)))
+        if list_styles and item is not None and fold(block.style or "") not in list_styles:
+            findings.append(Finding("formatting.list_style", {"style": block.style or ""}, _excerpt(block.text)))
         if item is None:
             previous_level = None
             kinds = {}
@@ -1405,6 +1414,8 @@ RULE_TYPES = {
             Setting("region", "region", False, None),
             Setting("no_skipped_levels", "yes_no", False, True),
             Setting("no_mixed", "yes_no", False, True),
+            Setting("styles", "texts", False, None),
+            Setting("no_inline_enumerations", "yes_no", False, False),
         ],
         set(), check_list_structure,
     ),
@@ -1496,7 +1507,7 @@ SETTING_CHOICES = {
     ("text_present", "require"): ("all", "any"),
     ("value_is", "format"): tuple(_FORMATS),
     ("value_is", "when_missing"): ("check_this", "problem", "pass"),
-    ("page_numbering", "format"): ("roman", "arabic"),
+    ("page_numbering", "format"): ("roman", "lower_roman", "arabic"),
     ("matches_reference", "strictness"): ("ignore_spacing", "ignore_case", "exact"),
     ("replace_text", "in"): ("both", "heading", "blocks"),
     ("run_pass", "pass"): tuple(PASSES),

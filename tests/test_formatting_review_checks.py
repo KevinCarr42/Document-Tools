@@ -379,3 +379,46 @@ class TestFoundOnRealDocuments:
         assert context.facts["citation"].value.startswith("DFO. 2025.")
         context = build_context(_save(document), {"facts": [dict(fact, after=["Not in the document"])]})
         assert context.facts["citation"].value.startswith("Anderson")
+
+
+class TestListStyles:
+    STYLES = {"no_skipped_levels": False, "no_mixed": False, "styles": ["List Bullet", "List Number"]}
+
+    def _list(self, settings, *paragraphs):
+        document = Document()
+        for text, style in paragraphs:
+            document.add_paragraph(text, style=style)
+        _, outcome = _run(_save(document), _rule("a", "list_structure", settings))
+        return outcome
+
+    def test_template_list_styles_pass(self):
+        outcome = self._list(self.STYLES, ("First point.", "List Bullet"), ("Second step.", "List Number"))
+        assert outcome.status == "pass"
+
+    def test_other_list_style_and_typed_bullet(self):
+        outcome = self._list(
+            dict(self.STYLES, styles=["List Number"]),
+            ("First point.", "List Bullet"), ("• A typed bullet.", None), ("- Another one.", None),
+            ("-5 degrees is cold.", None),
+        )
+        assert _messages(outcome) == [
+            "formatting.list_style", "formatting.list_typed_bullet", "formatting.list_typed_bullet",
+        ]
+
+    def test_no_styles_checks_nothing(self):
+        settings = {"no_skipped_levels": False, "no_mixed": False}
+        assert self._list(settings, ("• A typed bullet.", None)).status == "pass"
+
+    def test_inline_enumerations(self):
+        settings = {"no_skipped_levels": False, "no_mixed": False, "no_inline_enumerations": True}
+        outcome = self._list(
+            settings,
+            ("The advice shall include (i) the status, (ii) the trend, and (iii) the outlook.", None),
+            ("Two options: (a) close the fishery or (b) keep it open.", None),
+            ("Figure 1. Landings (a), effort (b), and catch rate (c).", "Caption"),
+            ("Sites (1), (2), and (3) were sampled.", None),
+        )
+        assert _excerpts(outcome) == [
+            "The advice shall include (i) the status, (ii) the trend, and (iii) the outlook.",
+            "Sites (1), (2), and (3) were sampled.",
+        ]

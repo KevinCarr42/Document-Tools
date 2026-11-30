@@ -84,6 +84,18 @@
             ]
           },
           {
+            "key": "abstract",
+            "label": {
+              "en": "Abstract",
+              "fr": "Résumé"
+            },
+            "method": "between_headings",
+            "heading": [
+              "ABSTRACT",
+              "RÉSUMÉ"
+            ]
+          },
+          {
             "key": "references",
             "label": {
               "en": "References",
@@ -1506,13 +1518,34 @@
               },
               {
                 "key": "pt_roman",
-                "type": "manual",
-                "mode": "manual",
+                "type": "page_numbering",
+                "mode": "check",
                 "title": {
-                  "en": "The table of contents and abstract pages are numbered in lowercase roman numerals",
-                  "fr": "Les pages de la table des matières et du résumé sont numérotées en chiffres romains minuscules"
+                  "en": "The table of contents page is numbered in lowercase roman numerals",
+                  "fr": "La page de la table des matières est numérotée en chiffres romains minuscules"
                 },
-                "settings": {},
+                "settings": {
+                  "region": "table_of_contents",
+                  "shown": true,
+                  "format": "lower_roman"
+                },
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "pt_roman_abstract",
+                "type": "page_numbering",
+                "mode": "check",
+                "title": {
+                  "en": "The abstract page is numbered in lowercase roman numerals",
+                  "fr": "La page du résumé est numérotée en chiffres romains minuscules"
+                },
+                "settings": {
+                  "region": "abstract",
+                  "shown": true,
+                  "format": "lower_roman"
+                },
                 "applies_when": {
                   "document_type": "res"
                 }
@@ -2037,13 +2070,43 @@
               },
               {
                 "key": "ad_list_styles",
-                "type": "manual",
-                "mode": "manual",
+                "type": "list_structure",
+                "mode": "check",
                 "title": {
-                  "en": "Bulleted and numbered lists use the template styles, and long in-line enumerations are avoided",
-                  "fr": "Les listes à puces et numérotées utilisent les styles du modèle, et les longues énumérations dans le texte sont évitées"
+                  "en": "Bulleted and numbered lists use the template styles",
+                  "fr": "Les listes à puces et numérotées utilisent les styles du modèle"
                 },
-                "settings": {},
+                "settings": {
+                  "no_skipped_levels": false,
+                  "no_mixed": false,
+                  "styles": [
+                    "List Bullet",
+                    "List Bullet 2",
+                    "List Bullet 3",
+                    "List Number",
+                    "List Number 2",
+                    "List Number 3"
+                  ]
+                },
+                "help": {
+                  "en": "A bullet typed at the start of a paragraph is reported too.",
+                  "fr": "Une puce tapée au début d'un paragraphe est aussi signalée."
+                }
+              },
+              {
+                "key": "ad_inline_enumerations",
+                "type": "list_structure",
+                "mode": "check",
+                "title": {
+                  "en": "Long in-line enumerations are avoided",
+                  "fr": "Les longues énumérations dans le texte sont évitées"
+                },
+                "settings": {
+                  "no_skipped_levels": false,
+                  "no_mixed": false,
+                  "no_inline_enumerations": true
+                },
+                "severity": "check_this",
                 "help": {
                   "en": "For example, write \"(i) … (ii) … (iii) …\" in a sentence as a numbered list instead.",
                   "fr": "Par exemple, présentez plutôt « (i) … (ii) … (iii) … » dans une phrase sous forme de liste numérotée."

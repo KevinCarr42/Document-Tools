@@ -83,12 +83,12 @@ tests pass, but nothing has been tried on real submissions yet.
 
 ### Known gaps in what's built
 - [ ] FSAR and FSRR are treated as SAR and SRR, and their templates aren't loaded.
-- [ ] Some RES items are still manual tick boxes: roman numbering, the foreword, authors, and addresses. Nothing compares text with `templates.derived` yet.
+- [ ] Some RES items are still manual tick boxes: the foreword, authors, and addresses. Nothing compares text with `templates.derived` yet. *Roman numbering done 2026-11-30: `pt_roman` and `pt_roman_abstract` check for lowercase roman numerals (new `lower_roman` format and `abstract` region).*
 - [ ] Settings editor gaps: no control for `second_document`. You also can't create a list, change a list's columns, delete a workflow, move a rule to another stage, or edit a workflow's inputs and options on screen. For now these all go through export, edit, and import.
 - [ ] The Document layout screen still edits method settings as JSON.
 - [ ] Rules about headers, footers, and the explanatory page need wiring to the stored templates (`templates.derived`).
 - [ ] The curated CSAS style spec could move into `templates.derived`. This is proposed only, and needs discussion first (§K.11).
-- [ ] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed.
+- [x] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed. *Done 2026-11-30: one image runs either app (`APP=author_app.py` for the author app) and runs both seed scripts at start. The database is inside the container, so it needs a volume to survive a restart.*
 - [ ] Remove the built-in Format page fallback once every deployment has run the seed script.
 
 ### Waiting on others
@@ -398,6 +398,13 @@ pass/fail items by hand, as above.
      - The AI items, with the model on.
      - A look by the format reviewers at the "check this" findings (table
        width, tables without captions, and reference links).
+   - **Lists (2026-11-30).** `ad_list_styles` is now a check: list items
+     must use List Bullet or List Number (levels 1 to 3), and a bullet typed
+     at the start of a paragraph is reported. A new item,
+     `ad_inline_enumerations`, reports "(i) … (ii) … (iii)" (or a, b, c, or
+     1, 2, 3) in running text as "check this"; captions are skipped, because
+     they name figure panels that way. Both are new `list_structure`
+     settings. They raised nothing on the templates or the 25 real documents.
 6. **Decide on PDF support** (§3.2 B). If yes, build it as its own step.
    *Brief for the team written 2026-11-18. Nothing is built or installed.*
 

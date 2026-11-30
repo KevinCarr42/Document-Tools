@@ -92,6 +92,9 @@ _CAPTION_TEXT = {
 }
 _FIGURE_NUMBER = re.compile(r"^(figure\s*[\w.-]*\d[\w-]*)", re.IGNORECASE)
 _HEADING_STYLE = re.compile(r"^(?:heading|titre|annexe|appendix)")
+_TYPED_BULLET = re.compile(r"^\s*[•▪◦●■□➢►–-]\s")
+_ENUMERATION_MARKER = re.compile(r"\(([a-z]|[1-9]|i{1,3})\)")
+_ENUMERATION_SEQUENCES = (("i", "ii", "iii"), ("a", "b", "c"), ("1", "2", "3"))
 _EXTENT = qn("wp:extent")
 # Pictures smaller than this (in EMU, three quarters of an inch) are logos.
 _SMALLEST_FIGURE = 685800
@@ -815,6 +818,19 @@ def list_item(document, block):
         if number_format is not None and number_format.get(_VAL) == "bullet":
             kind = "bullet"
     return num_id, level, kind
+
+
+def typed_bullet(block):
+    return bool(_TYPED_BULLET.match(block.text))
+
+
+# Three markers of one kind in order, as in "(i) … (ii) … (iii)". Captions
+# are left out: they name the panels of a figure as "(a) … (b) … (c)".
+def inline_enumeration(block):
+    if block.table is not None or is_caption(block, "table") or is_caption(block, "figure"):
+        return False
+    markers = set(_ENUMERATION_MARKER.findall(block.text.casefold()))
+    return any(set(sequence) <= markers for sequence in _ENUMERATION_SEQUENCES)
 
 
 # ---- Images ----

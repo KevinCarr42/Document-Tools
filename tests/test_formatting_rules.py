@@ -290,6 +290,21 @@ class TestPageNumbering:
         result = _check("page_numbering", {"region": "report_content", "label": "2", "format": "roman"}, filled)
         assert _messages(result) == ["formatting.page_number_wrong", "formatting.page_number_not_roman"]
 
+    def test_lowercase_roman(self, filled, filled_bytes):
+        settings = {"region": "abstract", "format": "lower_roman"}
+        assert _check("page_numbering", settings, filled).status == "pass"
+        document = Document(io.BytesIO(filled_bytes))
+        for section in document.sections:
+            number_type = section._sectPr.find(qn("w:pgNumType"))
+            if number_type is not None and number_type.get(qn("w:fmt")) == "lowerRoman":
+                number_type.set(qn("w:fmt"), "upperRoman")
+        buffer = io.BytesIO()
+        document.save(buffer)
+        upper = build_context(buffer.getvalue(), LAYOUT, LISTS)
+        assert _check("page_numbering", {"region": "abstract", "format": "roman"}, upper).status == "pass"
+        result = _check("page_numbering", settings, upper)
+        assert _messages(result) == ["formatting.page_number_not_lower_roman"]
+
     def test_continues(self, filled):
         assert _check("page_numbering", {"region": "abstract", "continues": True}, filled).status == "pass"
         result = _check("page_numbering", {"region": "report_content", "continues": True}, filled)

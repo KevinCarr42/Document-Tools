@@ -14,11 +14,27 @@ RUN uv sync --frozen --no-dev
 
 COPY src ./src
 COPY pages ./pages
+COPY author_pages ./author_pages
 COPY .streamlit ./.streamlit
-COPY streamlit_app.py i18n.py styles.py utils.py ./
+COPY streamlit_app.py author_app.py schema.sql ./
+COPY data/format_seeds ./data/format_seeds
+COPY data/format_specs ./data/format_specs
+COPY data/translation_issues.json ./data/
+COPY scripts/seed_prompts.py scripts/seed_formatting.py ./scripts/
 
-EXPOSE 8501
+# One image for both apps. The staff app is the default; run the author app
+# from the same image with:
+#   -e APP=author_app.py -e STREAMLIT_SERVER_PORT=8502 -e STREAMLIT_SERVER_MAX_UPLOAD_SIZE=200
+# Streamlit reads these over .streamlit/config.toml.
+ENV APP=streamlit_app.py \
+    STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
+    STREAMLIT_SERVER_PORT=8501 \
+    STREAMLIT_SERVER_HEADLESS=true \
+    STREAMLIT_SERVER_RUN_ON_SAVE=false \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 
-CMD ["uv", "run", "--no-dev", "streamlit", "run", "streamlit_app.py", \
-     "--server.address=0.0.0.0", "--server.port=8501", \
-     "--server.headless=true", "--browser.gatherUsageStats=false"]
+EXPOSE 8501 8502
+
+# The seed scripts are safe to re-run, so every start brings the database's
+# prompts and shipped checklists up to date.
+CMD ["sh", "-c", "uv run --no-dev python scripts/seed_prompts.py && uv run --no-dev python scripts/seed_formatting.py && exec uv run --no-dev streamlit run \"$APP\""]
