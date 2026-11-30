@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -7,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 from src.formatting.ai import REPLY_FORMAT
 from src.repositories import PromptRepository, WorkflowRepository
 
-DB_PATH = ROOT / "data" / "document_tools.db"
+DB_PATH = Path(os.getenv("DOCUMENT_TOOLS_DB") or ROOT / "data" / "document_tools.db")
 
 SYSTEM_PROMPT_TRANSLATION = """\
 You are a professional proofreader of translations between English and French (either

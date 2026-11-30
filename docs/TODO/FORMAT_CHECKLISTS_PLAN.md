@@ -84,11 +84,16 @@ tests pass, but nothing has been tried on real submissions yet.
 ### Known gaps in what's built
 - [ ] FSAR and FSRR are treated as SAR and SRR, and their templates aren't loaded.
 - [ ] Some RES items are still manual tick boxes: the foreword, authors, and addresses. Nothing compares text with `templates.derived` yet. *Roman numbering done 2026-11-30: `pt_roman` and `pt_roman_abstract` check for lowercase roman numerals (new `lower_roman` format and `abstract` region).*
+- [ ] The running header's alignment (`ad_running_alignment`) and title (`pt_running_title`) are tick boxes. The header is a table, so judging cell alignment needs a new kind of element.
+- [x] `ft_reference_order` in `csas_final` was a tick box. *Done 2026-11-30: it is the same "check this" order check as pre-translation, and two new items report a reference starting "MPO." in English or "DFO." in French.*
+- [x] Superscripts were lost when text was read. *Done 2026-11-18 (step 4 below).*
 - [ ] Settings editor gaps: no control for `second_document`. You also can't create a list, change a list's columns, delete a workflow, move a rule to another stage, or edit a workflow's inputs and options on screen. For now these all go through export, edit, and import.
 - [ ] The Document layout screen still edits method settings as JSON.
 - [ ] Rules about headers, footers, and the explanatory page need wiring to the stored templates (`templates.derived`).
 - [ ] The curated CSAS style spec could move into `templates.derived`. This is proposed only, and needs discussion first (§K.11).
-- [x] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed. *Done 2026-11-30: one image runs either app (`APP=author_app.py` for the author app) and runs both seed scripts at start. The database is inside the container, so it needs a volume to survive a restart.*
+- [x] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed. *Done 2026-11-30: one image runs either app (`APP=author_app.py` for the author app) and runs both seed scripts at start. The database is in `/app/db` (set by the new `DOCUMENT_TOOLS_DB`), so both apps can share one volume there.*
+- [ ] A new database has no glossary: `scripts/import_lexical_constraints.py` and its source files are not in the image. It replaces the glossary tables, so it should run once by hand, not at every start.
+- [ ] The AI prompts still describe address markers as digits after a name, although the address items now send `<sup>` marks. Reword them when tuning on the real model.
 - [ ] Remove the built-in Format page fallback once every deployment has run the seed script.
 
 ### Waiting on others

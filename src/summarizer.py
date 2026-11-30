@@ -1,14 +1,12 @@
 from pathlib import Path
 
 from src.helpers import chat_with, document_fingerprint, llm_log_context, task_model
-from src.proofreader import read_docx_paragraphs
+from src.proofreader import DEFAULT_DB_PATH, read_docx_paragraphs
 from src.repositories import PromptRepository
 
 SUMMARY_CHUNK_CHAR_BUDGET = 100_000
 MAX_ABSOLUTE_CHARS = 5_000_000
 MAX_OUTPUT_TOKENS = 4_000
-
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "document_tools.db"
 
 
 def _chunk_paragraphs(paragraphs):

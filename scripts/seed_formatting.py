@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from src.formatting.definitions import DefinitionError, DefinitionRepository, se
 from src.formatting.templates import derive
 from src.repositories import TemplateRepository
 
-DB_PATH = ROOT / "data" / "document_tools.db"
+DB_PATH = Path(os.getenv("DOCUMENT_TOOLS_DB") or ROOT / "data" / "document_tools.db")
 SEED_DIR = ROOT / "data" / "format_seeds"
 TEMPLATE_DIR = ROOT / "data" / "Templates2026"
 # publication type -> template key -> start of the file name; the files end

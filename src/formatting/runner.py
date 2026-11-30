@@ -81,6 +81,13 @@ def _run_rule(stage, rule, context):
         without = [without]
     if any(context.facts.get(key) is None or not context.facts[key].found for key in without):
         return None, None
+    # "skip_with" is the reverse: a tick box is left out once a value lets an
+    # automatic rule check the same thing.
+    replaced_by = rule.get("skip_with") or []
+    if not isinstance(replaced_by, list):
+        replaced_by = [replaced_by]
+    if any(context.facts.get(key) is not None and context.facts[key].found for key in replaced_by):
+        return None, None
     applies = _applies(rule, context)
     if applies is None:
         facts = ", ".join(key.replace("_", " ") for key in rule.get("applies_when") or {})

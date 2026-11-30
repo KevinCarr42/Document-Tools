@@ -9,6 +9,7 @@ import argparse
 import difflib
 import io
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -58,7 +59,8 @@ MAX_ABSOLUTE_CHARS = 5_000_000
 DEFAULT_MAX_ITERATIONS = 3
 MAX_OUTPUT_TOKENS = 16_000
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "document_tools.db"
+# DOCUMENT_TOOLS_DB moves the database, for example onto a Docker volume.
+DEFAULT_DB_PATH = Path(os.getenv("DOCUMENT_TOOLS_DB") or Path(__file__).resolve().parent.parent / "data" / "document_tools.db")
 
 _HYPERLINK = qn("w:hyperlink")
 _FLD_SIMPLE = qn("w:fldSimple")

@@ -26,7 +26,10 @@ COPY scripts/seed_prompts.py scripts/seed_formatting.py ./scripts/
 # from the same image with:
 #   -e APP=author_app.py -e STREAMLIT_SERVER_PORT=8502 -e STREAMLIT_SERVER_MAX_UPLOAD_SIZE=200
 # Streamlit reads these over .streamlit/config.toml.
+# The database is in /app/db, apart from the shipped files in /app/data, so
+# both apps can share one volume that keeps it: -v document-tools-db:/app/db
 ENV APP=streamlit_app.py \
+    DOCUMENT_TOOLS_DB=/app/db/document_tools.db \
     STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
     STREAMLIT_SERVER_PORT=8501 \
     STREAMLIT_SERVER_HEADLESS=true \

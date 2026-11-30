@@ -255,7 +255,7 @@ def rules_using(db_path, publication_type, key):
         for stage in body.get("stages") or []:
             for rule in stage.get("rules") or []:
                 pointers = [rule.get("settings"), rule.get("skip_when_missing"), rule.get("skip_without"),
-                            list(rule.get("applies_when") or {})]
+                            rule.get("skip_with"), list(rule.get("applies_when") or {})]
                 if _mentions(pointers, key) or _mentions(stage.get("skip_when_missing"), key):
                     titles.append(rule.get("title") or {"en": rule.get("key"), "fr": rule.get("key")})
     return titles

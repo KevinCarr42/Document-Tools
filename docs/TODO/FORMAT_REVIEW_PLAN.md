@@ -541,7 +541,9 @@ because it is the contract between the editor, the seed files, and the runner.
   method `user_input` and `"input": <key>` reads what was typed.
 - `skip_without` on a rule names a fact, or several; the rule is left out of
   the report until all of them have a value. The rules that write the DOI
-  use it, so they don't appear until a DOI is typed in.
+  use it, so they don't appear until a DOI is typed in. `skip_with` is the
+  reverse: the rule is left out once any of its facts has a value. The tick
+  box for the lead region uses it, so it goes when DM Apps supplies one.
 - `applies_when` is a plain list of fact conditions, all of which must hold:
   `{"document_type": ["RES"]}`, `{"language": "en"}`. This covers the
   checklists' "for RES only", "for SAR/SR", and "in English reports". There is
@@ -1334,8 +1336,9 @@ Known gaps:
   figure.
 - Link language is judged from the address (`-eng`, `/fr/`, and so on) of
   Government of Canada pages only; links are not opened.
-- RES items on roman numbering, the foreword, authors, and addresses are
-  tick boxes. Nothing compares text with `templates.derived["regions"]` yet.
+- RES items on the foreword, authors, and addresses are tick boxes.
+  Nothing compares text with `templates.derived["regions"]` yet. (Roman
+  numbering became a check on 2026-11-30.)
 - The second upload and the template screens are not covered by screen
   tests (AppTest cannot upload files); the engine paths are.
 - `data/Templates2026/` is matched by the `temp*` line in `.gitignore`, so
@@ -1377,8 +1380,10 @@ Known gaps:
 
 - The prompts have not been run against the model or tuned on real
   documents. The tests use a stand-in for the model.
-- Superscripts are lost when text is read, so an address marker reaches the
-  model as a digit after a name; the prompts say so.
+- *Fixed 2026-11-18:* superscripts used to be lost when text was read. The
+  "show formatting" setting now sends them as `<sup>` marks, and it is on for
+  the four address items. The two prompts still describe markers as digits
+  after a name; reword them when the prompts are tuned on the real model.
 - CSAS advisory report titles are in capitals, which cannot be judged for
   case; the prompt answers "unsure" for those.
 - The question is written in English only. No cost estimate is shown before
@@ -1432,9 +1437,11 @@ To be settled with the endpoint (Part II §11):
 - `document_type` and `issn` are not compared: the codes DM Apps uses for
   each series are not known, and one ISSN field cannot hold both languages'
   numbers.
-- The answer is not cached; each run with a Process ID makes one call.
-- The pre-translation tick box "matches the lead region in the CSAS App" is
-  still shown when the automatic check ran.
+- *Done 2026-11-30:* the Format page keeps a successful answer for five
+  minutes per Process ID and hands it to the run, so "Check again" makes no
+  new call. A failed lookup is not kept.
+- *Done 2026-11-30:* the pre-translation tick box "matches the lead region
+  in the CSAS App" is left out when DM Apps gave a lead region (`skip_with`).
 - Secondary publications have no metadata source (Part II §12).
 
 ### K.11 As built in step 12 (later items)

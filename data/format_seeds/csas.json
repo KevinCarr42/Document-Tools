@@ -1327,7 +1327,8 @@
                   "en": "The region in the cover header matches the lead region in the CSAS App",
                   "fr": "La région dans l'en-tête de la page couverture correspond à la région responsable dans l'application du SCAS"
                 },
-                "settings": {}
+                "settings": {},
+                "skip_with": "dm_lead_region"
               },
               {
                 "key": "pt_lead_region_dm",
@@ -2527,13 +2528,50 @@
               },
               {
                 "key": "ft_reference_order",
-                "type": "manual",
-                "mode": "manual",
+                "type": "order",
+                "mode": "check",
                 "title": {
-                  "en": "The references are in alphabetical order, with the author as \"DFO\" in English and \"MPO\" in French",
-                  "fr": "Les références sont en ordre alphabétique, l'auteur étant « DFO » en anglais et « MPO » en français"
+                  "en": "The references are in alphabetical order",
+                  "fr": "Les références sont en ordre alphabétique"
                 },
-                "settings": {}
+                "settings": {
+                  "alphabetical": "references"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "ft_reference_author_en",
+                "type": "text_absent",
+                "mode": "check",
+                "title": {
+                  "en": "In English, the author of DFO publications in the references is \"DFO\", not \"MPO\"",
+                  "fr": "En anglais, l'auteur des publications du MPO dans les références est « DFO », et non « MPO »"
+                },
+                "settings": {
+                  "region": "references",
+                  "pattern": "^MPO\\."
+                },
+                "severity": "check_this",
+                "applies_when": {
+                  "language": "en"
+                }
+              },
+              {
+                "key": "ft_reference_author_fr",
+                "type": "text_absent",
+                "mode": "check",
+                "title": {
+                  "en": "In French, the author of DFO publications in the references is \"MPO\", not \"DFO\"",
+                  "fr": "En français, l'auteur des publications du MPO dans les références est « MPO », et non « DFO »"
+                },
+                "settings": {
+                  "region": "references",
+                  "pattern": "^DFO\\."
+                },
+                "severity": "check_this",
+                "applies_when": {
+                  "language": "fr"
+                }
               },
               {
                 "key": "ft_meeting_title",

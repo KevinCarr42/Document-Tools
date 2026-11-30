@@ -31,11 +31,14 @@ def _from_bundle(bundle_path, slug):
 # Publication details for the Process ID the user typed, when the workflow
 # takes them from DM Apps. Returns (values, what happened); a lookup that
 # fails never stops the run, and the items that need the values fall back to
-# what was typed.
-def _metadata(definition, inputs):
+# what was typed. payload is an answer the page already has for this
+# Process ID; without one, DM Apps is asked.
+def _metadata(definition, inputs, payload=None):
     process_id = str(inputs.get("process_id") or "").strip()
     if (definition.get("options") or {}).get("metadata_source") != "dmapps" or not process_id:
         return {}, None
+    if payload is not None:
+        return as_values(payload), {"status": "ok", "process_id": process_id}
     try:
         payload = fetch_publication_metadata(process_id)
     except DmAppsError as error:
@@ -54,6 +57,7 @@ def main():
     parser.add_argument("--no-fixes", action="store_true")
     parser.add_argument("--inputs", default=None, help="JSON object of values the workflow asks the user for")
     parser.add_argument("--second", default=None, help="the same publication in the other language")
+    parser.add_argument("--metadata", default=None, help="a JSON file with the DM Apps answer for the Process ID")
     parser.add_argument("--ai", action="store_true", help="let the AI items put their questions to the model")
     parser.add_argument("--model-mode", default=None, choices=MODEL_MODES,
                         help="which of the formatting entries in Settings > Models to use; omit for its default")
@@ -74,7 +78,8 @@ def main():
     templates = load_templates(args.db, header.publication_type) if header is not None else {}
 
     inputs = json.loads(args.inputs) if args.inputs else {}
-    metadata, metadata_status = _metadata(definition, inputs)
+    payload = json.loads(Path(args.metadata).read_text(encoding="utf-8")) if args.metadata else None
+    metadata, metadata_status = _metadata(definition, inputs, payload)
     ai = make_asker(args.db, args.model_mode) if args.ai else None
     # A run that makes no model calls writes nothing to the runs table.
     with track_run(MODEL_TASK, args.db, args.model_mode, args.usage_id):

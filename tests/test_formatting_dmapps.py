@@ -8,6 +8,7 @@ import pytest
 from docx import Document
 
 from src import dmapps, format_cli
+from src.views import format_check
 from src.dmapps import DmAppsError, as_values, fetch_publication_metadata
 from src.formatting.definitions import load_workflow, seed_bundle, validate
 from src.formatting.rule_types import RULE_TYPES
@@ -242,12 +243,13 @@ class TestOnTheTemplate:
         metadata = dict(as_values(PAYLOAD), lead_region_en="Name of the Region")
         statuses, _ = _statuses(tmp_path, "csas_pre_translation", self._template(), metadata=metadata, stage_keys=["cover"])
         assert statuses["pt_lead_region_dm"] == "pass"
+        assert "pt_lead_region" not in statuses
 
 
 class TestCommandLine:
     LAYOUT = {"regions": [], "facts": [{"key": "dm_number", "method": "metadata", "field": "publication_number"}]}
 
-    def _run(self, monkeypatch, tmp_path, inputs, options):
+    def _run(self, monkeypatch, tmp_path, inputs, options, payload=None):
         rule = _rule("a", "value_is", {"value": "dm_number", "equals": "2026/012", "when_missing": "problem"})
         body = dict(_workflow([rule]), options=options)
         bundle = {
@@ -261,6 +263,9 @@ class TestCommandLine:
             "--db", tmp_path / "none.db", "--results-out", tmp_path / "results.json",
             "--report-out", tmp_path / "report.txt", "--inputs", json.dumps(inputs),
         ]
+        if payload is not None:
+            (tmp_path / "metadata.json").write_text(json.dumps(payload), encoding="utf-8")
+            arguments += ["--metadata", tmp_path / "metadata.json"]
         monkeypatch.setattr(sys, "argv", ["format_cli"] + [str(argument) for argument in arguments])
         monkeypatch.setattr(format_cli, "configure_logging", lambda: None)
         format_cli.main()
@@ -278,7 +283,42 @@ class TestCommandLine:
         assert status == "problem"
         assert looked_up == {"status": "unavailable", "process_id": "1407"}
 
+    def test_an_answer_from_the_page_is_used_without_a_call(self, endpoint, monkeypatch, tmp_path):
+        status, looked_up = self._run(
+            monkeypatch, tmp_path, {"process_id": "1407"}, {"metadata_source": "dmapps"}, payload=PAYLOAD,
+        )
+        assert status == "pass"
+        assert looked_up == {"status": "ok", "process_id": "1407"}
+        assert endpoint.requests == []
+
     def test_nothing_is_looked_up_without_an_id_or_for_another_workflow(self, endpoint, monkeypatch, tmp_path):
         assert self._run(monkeypatch, tmp_path, {}, {"metadata_source": "dmapps"})[1] is None
         assert self._run(monkeypatch, tmp_path, {"process_id": "1407"}, {})[1] is None
+        assert endpoint.requests == []
+
+
+class TestPageCache:
+    WORKFLOW = format_check.OfferedWorkflow("test", {"options": {"metadata_source": "dmapps"}}, {}, {}, 1)
+
+    @pytest.fixture(autouse=True)
+    def empty_cache(self):
+        format_check._publication_metadata.clear()
+        yield
+        format_check._publication_metadata.clear()
+
+    def test_the_same_process_id_is_asked_once(self, endpoint):
+        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": "1407"}) == PAYLOAD
+        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": " 1407 "}) == PAYLOAD
+        assert len(endpoint.requests) == 1
+
+    def test_a_failure_is_not_kept(self, endpoint):
+        endpoint.answer = urllib.error.URLError("no route")
+        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": "1407"}) is None
+        endpoint.answer = json.dumps(PAYLOAD).encode("utf-8")
+        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": "1407"}) == PAYLOAD
+        assert len(endpoint.requests) == 2
+
+    def test_nothing_is_asked_for_another_workflow(self, endpoint):
+        other = self.WORKFLOW._replace(definition={})
+        assert format_check._cached_metadata(other, {"process_id": "1407"}) is None
         assert endpoint.requests == []

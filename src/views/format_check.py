@@ -2,6 +2,7 @@ from collections import namedtuple
 
 import streamlit as st
 
+from src.dmapps import DmAppsError, fetch_publication_metadata
 from src.formatting.definitions import DefinitionRepository, load_workflow, top_level_stages
 from src.formatting.editing import expanded
 from src.formatting.report import confirm_choices, outcomes_from_records, pick, render_text, run_record
@@ -94,11 +95,28 @@ def render_confirmed(layout, lists, confirmed, key_prefix, disabled):
 # "staff" or "author". Returns what the page keeps in session state. The
 # document itself is never stored, and an author's run keeps what was found
 # in it only when the setting allows.
+# A "Check again" with the same Process ID reuses the answer for a few
+# minutes. A failed lookup is not kept, so the run tries again and reports it.
+@st.cache_data(ttl=300, show_spinner=False)
+def _publication_metadata(process_id):
+    return fetch_publication_metadata(process_id)
+
+
+def _cached_metadata(workflow, inputs):
+    process_id = str((inputs or {}).get("process_id") or "").strip()
+    if (workflow.definition.get("options") or {}).get("metadata_source") != "dmapps" or not process_id:
+        return None
+    try:
+        return _publication_metadata(process_id)
+    except DmAppsError:
+        return None
+
+
 def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes, inputs, second=None, ai=False):
     checked_bytes, results = run_format(
         docx_bytes, name, workflow.slug, db_path,
         stage_keys=stage_keys, apply_fixes=apply_fixes, inputs=inputs, second=second,
-        ai=ai, usage_id=st.session_state.get("usage_id"),
+        ai=ai, usage_id=st.session_state.get("usage_id"), metadata=_cached_metadata(workflow, inputs),
     )
     keep_findings = app != "author" or AppSettingRepository(db_path).get("author_runs_keep_findings") == "yes"
     run_id = FormatRunRepository(db_path).record(
