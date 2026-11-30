@@ -1,11 +1,14 @@
+import argparse
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from dotenv import load_dotenv
 from openpyxl import load_workbook
 
 from src.repositories import (
@@ -13,7 +16,9 @@ from src.repositories import (
     SpeciesNameRepository, TableVariableRepository, TechnicalTermRepository,
 )
 
-DB_PATH = ROOT / "data" / "document_tools.db"
+load_dotenv(override=True)
+
+DB_PATH = Path(os.getenv("DOCUMENT_TOOLS_DB") or ROOT / "data" / "document_tools.db")
 DATA_DIR = ROOT / "data" / "lexical_constraints"
 XLSX_PATH = DATA_DIR / "Draft CSAS Translation Lexicon.xlsx"
 TABLE_TRANSLATIONS_PATH = DATA_DIR / "table_translations.json"
@@ -374,15 +379,21 @@ def _build_table_variable_rows():
     return rows
 
 
-def main():
+def main(if_empty=False):
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    
+
     acronyms = AcronymRepository(str(DB_PATH))
     technical = TechnicalTermRepository(str(DB_PATH))
     places = PlaceNameRepository(str(DB_PATH))
     species = SpeciesNameRepository(str(DB_PATH))
     table_vars = TableVariableRepository(str(DB_PATH))
-    
+
+    # A container start loads a new database only, so glossary edits made in
+    # Settings are never replaced by the source files.
+    if if_empty and any(repo.count() for repo in (acronyms, technical, places, species, table_vars)):
+        print(f"glossary already loaded at {DB_PATH}; nothing imported")
+        return
+
     for repo in (acronyms, technical, places, species, table_vars):
         repo.wipe()
     print(f"wiped per-category tables at {DB_PATH}")
@@ -416,4 +427,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--if-empty", action="store_true", help="import only when the glossary tables are empty")
+    main(if_empty=parser.parse_args().if_empty)

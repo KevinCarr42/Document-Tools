@@ -20,7 +20,8 @@ COPY streamlit_app.py author_app.py schema.sql ./
 COPY data/format_seeds ./data/format_seeds
 COPY data/format_specs ./data/format_specs
 COPY data/translation_issues.json ./data/
-COPY scripts/seed_prompts.py scripts/seed_formatting.py ./scripts/
+COPY data/lexical_constraints ./data/lexical_constraints
+COPY scripts/seed_prompts.py scripts/seed_formatting.py scripts/import_lexical_constraints.py ./scripts/
 
 # One image for both apps. The staff app is the default; run the author app
 # from the same image with:
@@ -39,5 +40,7 @@ ENV APP=streamlit_app.py \
 EXPOSE 8501 8502
 
 # The seed scripts are safe to re-run, so every start brings the database's
-# prompts and shipped checklists up to date.
-CMD ["sh", "-c", "uv run --no-dev python scripts/seed_prompts.py && uv run --no-dev python scripts/seed_formatting.py && exec uv run --no-dev streamlit run \"$APP\""]
+# prompts and shipped checklists up to date. The glossary is loaded into a
+# new database only; to reload it from the source files later, run
+# import_lexical_constraints.py without --if-empty, which replaces it.
+CMD ["sh", "-c", "uv run --no-dev python scripts/seed_prompts.py && uv run --no-dev python scripts/seed_formatting.py && uv run --no-dev python scripts/import_lexical_constraints.py --if-empty && exec uv run --no-dev streamlit run \"$APP\""]

@@ -13,10 +13,13 @@ data/*
 !data/format_seeds
 !data/format_specs
 !data/translation_issues.json
+!data/lexical_constraints
+data/lexical_constraints/older_versions
 docs
 scripts/*
 !scripts/seed_prompts.py
 !scripts/seed_formatting.py
+!scripts/import_lexical_constraints.py
 *.ipynb
 .pytest_cache
 .ruff_cache

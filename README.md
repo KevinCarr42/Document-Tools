@@ -336,7 +336,7 @@ uv run python scripts/import_lexical_constraints.py
 
 The schema (`schema.sql`) is created on first connection. Migrations are applied in-place by `_migrate()` on every connection, so older DB shapes are reshaped automatically — no manual migration tooling.
 
-Both scripts are safe to re-run. `seed_prompts.py` is fully idempotent, and `import_lexical_constraints.py` wipes the per-category tables before reloading from source, so it's the right command whenever the in-repo source data has changed.
+Both scripts are safe to re-run. `seed_prompts.py` is fully idempotent, and `import_lexical_constraints.py` wipes the per-category tables before reloading from source, so it's the right command whenever the in-repo source data has changed. With `--if-empty` it imports only into a database whose glossary tables are empty; the Docker image runs it that way at every start, so a new deployment gets the glossary and later edits are kept.
 
 **Glossary entries removed after import.** Re-importing restores every row in the source files, including entries deleted from the database afterwards. After any re-import or new lexicon version, check that these are still absent (or have been replaced by the narrower form noted):
 

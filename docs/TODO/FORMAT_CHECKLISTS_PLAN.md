@@ -93,7 +93,7 @@ tests pass, but nothing has been tried on real submissions yet.
 - [ ] Only the Technical Report templates are in hand for secondary, and the seed script does not load them. Upload each series' templates under Settings → Formatting → Templates once received; the explanatory page then compares against them.
 - [ ] The curated CSAS style spec could move into `templates.derived`. This is proposed only, and needs discussion first (§K.11).
 - [x] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed. *Done 2026-11-30: one image runs either app (`APP=author_app.py` for the author app) and runs both seed scripts at start. The database is in `/app/db` (set by the new `DOCUMENT_TOOLS_DB`), so both apps can share one volume there.*
-- [ ] A new database has no glossary: `scripts/import_lexical_constraints.py` and its source files are not in the image. It replaces the glossary tables, so it should run once by hand, not at every start.
+- [x] A new database has no glossary: `scripts/import_lexical_constraints.py` and its source files are not in the image. *Done 2026-11-30: both are in the image, and the script runs at every start with a new `--if-empty` flag, so it loads a new database only and never replaces glossary edits.*
 - [ ] The AI prompts still describe address markers as digits after a name, although the address items now send `<sup>` marks. Reword them when tuning on the real model.
 - [ ] Remove the built-in Format page fallback once every deployment has run the seed script.
 
