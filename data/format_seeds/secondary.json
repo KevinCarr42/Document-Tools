@@ -211,7 +211,7 @@
       "slug": "secondary_explanatory_pages",
       "name_en": "Secondary publication explanatory material pages",
       "name_fr": "Pages de notes explicatives des publications secondaires",
-      "description": "The full text of the explanatory material page from each series template, one row per series and report language, with one line per paragraph. A series with no row here is reported as 'check this' until its template text is added.",
+      "description": "The full text of the explanatory material page from each series template, one row per series and report language, with one line per paragraph. An uploaded template for the series is used instead of its row. A series with neither is reported as 'check this'.",
       "publication_type": "secondary",
       "body": {
         "columns": [
@@ -297,7 +297,7 @@
               {"key": "explanatory_matches_template", "type": "matches_reference", "mode": "check",
                "title": {"en": "The explanatory material page matches the template exactly", "fr": "La page de notes explicatives correspond exactement au gabarit"},
                "help": {"en": "Copy the page from the series template without changing it.", "fr": "Copiez la page du gabarit de la collection sans la modifier."},
-               "settings": {"region": "explanatory_page", "list": "secondary_explanatory_pages", "where": {"key": "series", "language": "language"}, "column": "text"}},
+               "settings": {"region": "explanatory_page", "template": "series", "list": "secondary_explanatory_pages", "where": {"key": "series", "language": "language"}, "column": "text"}},
               {"key": "explanatory_no_page_number", "type": "page_numbering", "mode": "check",
                "title": {"en": "There is no page number on the explanatory material page", "fr": "La page de notes explicatives ne porte aucun numéro de page"},
                "help": {"en": "The explanatory material page is also not counted in the pagination.", "fr": "La page de notes explicatives n'est pas non plus comptée dans la pagination."},

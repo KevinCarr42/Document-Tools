@@ -584,6 +584,12 @@ class TemplateRepository:
         ).fetchall()
         return [self._template(row) for row in rows]
 
+    def set_derived(self, template_id, derived):
+        self._conn.execute(
+            "UPDATE templates SET derived = ? WHERE id = ?", (json.dumps(derived, ensure_ascii=False), template_id),
+        )
+        self._conn.commit()
+
     # Bringing an earlier upload back into use retires the one that replaced it.
     def set_active(self, template_id, active):
         template = self.get(template_id)

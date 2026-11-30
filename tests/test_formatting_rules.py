@@ -386,6 +386,38 @@ class TestMatchesReference:
         assert [finding.excerpt for finding in result.findings] == ["ABSTRACT"]
 
 
+class TestMatchesTemplate:
+    REFERENCE = TestMatchesReference.REFERENCE
+
+    def _context(self, templates, inputs=None):
+        layout = dict(LAYOUT, facts=[{"key": "kind", "method": "user_input", "input": "kind"}])
+        return build_context(_document(SMALL), layout, LISTS, inputs={"kind": "tech"} if inputs is None else inputs,
+                             templates=templates)
+
+    def test_the_template_text_is_used_without_the_heading(self):
+        context = self._context({"tech": {"en": {"regions": {"abstract": self.REFERENCE}}}})
+        assert _check("matches_reference", {"region": "abstract", "template": "kind"}, context).status == "pass"
+        changed = {"tech": {"en": {"regions": {"abstract": self.REFERENCE.replace("Second", "Other")}}}}
+        result = _check("matches_reference", {"region": "abstract", "template": "kind"}, self._context(changed))
+        assert _messages(result) == ["formatting.reference_differs"]
+
+    def test_ignored_lines_are_left_out_of_the_template_too(self):
+        context = self._context({"tech": {"en": {"regions": {"abstract": self.REFERENCE + "\n© 2026"}}}})
+        settings = {"region": "abstract", "template": "kind", "ignore": "^©"}
+        assert _check("matches_reference", settings, context).status == "pass"
+
+    def test_the_text_stands_in_until_a_template_is_uploaded(self):
+        settings = {"region": "abstract", "template": "kind", "text": self.REFERENCE, "ignore": "^ABSTRACT$"}
+        assert _check("matches_reference", settings, self._context({})).status == "pass"
+
+    def test_no_template_and_nothing_to_stand_in(self):
+        result = _check("matches_reference", {"region": "abstract", "template": "kind"}, self._context({}))
+        assert result.status == "check_this"
+        assert _messages(result) == ["formatting.no_template_text"]
+        result = _check("matches_reference", {"region": "abstract", "template": "kind"}, self._context({}, inputs={}))
+        assert _messages(result) == ["formatting.fact_not_found"]
+
+
 class TestReplaceText:
     def test_match_across_runs_keeps_other_text(self):
         document = Document()

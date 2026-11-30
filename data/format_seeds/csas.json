@@ -84,6 +84,41 @@
             ]
           },
           {
+            "key": "foreword",
+            "label": {
+              "en": "Foreword",
+              "fr": "Avant-propos"
+            },
+            "method": "between_headings",
+            "heading": [
+              "Foreword",
+              "Avant-propos"
+            ],
+            "until": [
+              "Published by:",
+              "Publié par :",
+              "Publié par:"
+            ]
+          },
+          {
+            "key": "published_by",
+            "label": {
+              "en": "Published by",
+              "fr": "Publié par"
+            },
+            "method": "between_headings",
+            "heading": [
+              "Published by:",
+              "Publié par :",
+              "Publié par:"
+            ],
+            "until": [
+              "Correct citation for this publication:",
+              "La présente publication doit être citée comme suit :",
+              "La présente publication doit être citée comme suit:"
+            ]
+          },
+          {
             "key": "abstract",
             "label": {
               "en": "Abstract",
@@ -1589,13 +1624,37 @@
               },
               {
                 "key": "pt_foreword",
-                "type": "manual",
-                "mode": "manual",
+                "type": "matches_reference",
+                "mode": "check",
                 "title": {
                   "en": "The foreword text matches the latest version of the correct template",
                   "fr": "Le texte de l'avant-propos correspond à la version la plus récente du bon modèle"
                 },
-                "settings": {},
+                "settings": {
+                  "region": "foreword",
+                  "template": "document_type"
+                },
+                "applies_when": {
+                  "document_type": "res"
+                }
+              },
+              {
+                "key": "pt_published_by",
+                "type": "matches_reference",
+                "mode": "check",
+                "title": {
+                  "en": "The \"Published by\" address, website, and email match the latest version of the template",
+                  "fr": "L'adresse, le site Web et le courriel sous « Publié par » correspondent à la version la plus récente du modèle"
+                },
+                "settings": {
+                  "region": "published_by",
+                  "template": "document_type",
+                  "ignore": "^(©|DOI|ISSN|ISBN|This report is published|Ce rapport est publié|Department of Fisheries and Oceans, [0-9]{4}|ministère des Pêches et des Océans, [0-9]{4})"
+                },
+                "help": {
+                  "en": "The copyright, DOI, licence, ISSN, ISBN, and catalogue number lines have items of their own.",
+                  "fr": "Les lignes du droit d'auteur, du DOI, de la licence, de l'ISSN, de l'ISBN et du numéro de catalogue ont leurs propres éléments."
+                },
                 "applies_when": {
                   "document_type": "res"
                 }

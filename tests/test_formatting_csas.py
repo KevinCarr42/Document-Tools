@@ -507,6 +507,18 @@ class TestOnTheTemplates:
         _, statuses, _ = _statuses("csas_pre_translation", english, tmp_path, templates=swapped)
         assert statuses["pt_cover_header_images"] == "problem"
 
+    @pytest.mark.parametrize("language", ["en", "fr"])
+    def test_the_res_foreword_and_published_by_match_the_template(self, tmp_path, language):
+        templates = _templates()
+        document = (TEMPLATE_DIR / TEMPLATE_FILES[("res", language)]).read_bytes()
+        _, statuses, _ = _statuses("csas_pre_translation", document, tmp_path, templates=templates)
+        assert statuses["pt_foreword"] == "pass"
+        assert statuses["pt_published_by"] == "pass"
+        assert statuses["pt_roman"] == "pass"
+        assert statuses["pt_roman_abstract"] == "pass"
+        _, statuses, _ = _statuses("csas_pre_translation", document, tmp_path)
+        assert statuses["pt_foreword"] == "check_this"
+
     def test_without_a_template_the_pictures_need_a_look(self, tmp_path):
         english = (TEMPLATE_DIR / TEMPLATE_FILES[("sar", "en")]).read_bytes()
         _, statuses, _ = _statuses("csas_pre_translation", english, tmp_path)
@@ -559,6 +571,18 @@ class TestOnTheTemplates:
         _, results = run_format(docx_bytes, "srr.docx", "csas_pre_translation", db_path, stage_keys=["cover"])
         statuses = {record["rule"].split(".")[-1]: record["status"] for record in results["records"]}
         assert statuses["pt_cover_header_images"] == "pass"
+
+    def test_a_template_read_under_an_earlier_layout_is_read_again(self, tmp_path):
+        db_path = str(tmp_path / "csas.db")
+        seed_bundle(db_path, SEED)
+        docx_bytes = (TEMPLATE_DIR / TEMPLATE_FILES[("res", "en")]).read_bytes()
+        earlier = dict(LAYOUT, regions=[region for region in LAYOUT["regions"] if region["key"] != "foreword"])
+        repository = TemplateRepository(db_path)
+        repository.add("csas", "res", "en", "RES2026-eng.docx", docx_bytes, derive(docx_bytes, earlier), "test")
+        templates = load_templates(db_path, "csas")
+        assert "foreword" in templates["res"]["en"]["regions"]
+        assert repository.list("csas")[0].derived["layout_version"] == 1
+        assert load_templates(db_path, "csas") == templates
 
 
 @needs_samples

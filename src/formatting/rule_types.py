@@ -535,19 +535,44 @@ def check_toc(context, settings):
     return _passed()
 
 
+# The text of the same part of the template in use for the document's type
+# and language, or None when there is no such template or part.
+def _template_text(context, settings):
+    template_key = _fact_value(context, settings.get("template"))
+    derived = (context.templates.get(template_key) or {}).get(_language(context)) if template_key else None
+    return ((derived or {}).get("regions") or {}).get(settings.get("region"))
+
+
 def check_matches_reference(context, settings):
     key = settings.get("region")
     region = _region(context, key)
     if region is None:
         return _region_missing(context, key)
-    texts, problem = _expected_texts(context, settings)
-    if problem:
-        return problem
+    # A stored template wins; the text or list, when given, stands in until
+    # one is uploaded.
+    template_text = _template_text(context, settings) if settings.get("template") else None
+    if template_text is not None:
+        texts = [template_text]
+    elif settings.get("template") and not settings.get("list") and not settings.get("text"):
+        if _fact_value(context, settings["template"]) is None:
+            return _facts_missing([settings["template"]])
+        return _unsure("formatting.no_template_text", region=_region_label(context, key))
+    else:
+        texts, problem = _expected_texts(context, settings)
+        if problem:
+            return problem
     ignored = [pattern for pattern in (_text_pattern({"pattern": source}) for source in _as_list(settings.get("ignore"))) if pattern]
     strictness = {"ignore_case": settings.get("strictness") == "ignore_case"}
 
     expected = [line for text in texts for line in clean(text).split("\n") if line.strip()]
-    actual = [line for _, text in _region_lines(region) for line in text.split("\n") if line.strip()]
+    # A template holds the lines this rule leaves to others (a year, a
+    # number), so what is ignored is left out of both sides.
+    expected = [line for line in expected if not any(pattern.search(line) for pattern in ignored)]
+    lines = _region_lines(region)
+    # A template's text leaves out the part's heading.
+    if template_text is not None and region.heading is not None:
+        lines = [(block, text) for block, text in lines if block is not region.heading]
+    actual = [line for _, text in lines for line in text.split("\n") if line.strip()]
     actual = [line for line in actual if not any(pattern.search(line) for pattern in ignored)]
     if settings.get("strictness") == "exact":
         expected_keys, actual_keys = expected, actual
@@ -1350,6 +1375,7 @@ RULE_TYPES = {
         "matches_reference", ("check",),
         [
             Setting("region", "region", True, None),
+            Setting("template", "fact", False, None),
             Setting("text", "texts", False, None),
             Setting("list", "reference_list", False, None),
             Setting("where", "column_matches", False, None),

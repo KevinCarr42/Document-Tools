@@ -13,6 +13,7 @@ from src.formatting.definitions import (
 from src.formatting.report import counts, render_text
 from src.formatting.rule_types import RULE_TYPES
 from src.formatting.runner import build_context, run_workflow
+from src.formatting.templates import derive
 from src.repositories import WorkflowRepository
 from tests.test_formatting_layout import (
     CITATION_EN, FILL_EN, LAYOUT, LISTS, ROOT, SEED, _fill, _save, _template,
@@ -245,6 +246,16 @@ class TestOtherDocuments:
         assert statuses["explanatory_right_series"] == "pass"
         assert statuses["explanatory_matches_template"] == "check_this"
         assert statuses["issn_matches_series"] == "problem"
+
+    def test_an_uploaded_template_is_used_before_the_list(self):
+        derived = derive(_template("en"), LAYOUT)
+        manuscript = _fill(_template("en"), [("Technical Report", "Manuscript Report", False)], "")
+        templates = {"manuscript_fish": {"en": derived}}
+        statuses, _, _ = _statuses(manuscript, stage_keys=["explanatory_page"], templates=templates)
+        assert statuses["explanatory_matches_template"] == "problem"
+        changed = dict(derived, regions=dict(derived["regions"], explanatory_page="Some other page."))
+        statuses, _, _ = _statuses(_template("en"), stage_keys=["explanatory_page"], templates={"tech_fish": {"en": changed}})
+        assert statuses["explanatory_matches_template"] == "problem"
 
     def test_optional_stages_are_skipped_when_absent(self):
         document = Document(io.BytesIO(_good_document()))

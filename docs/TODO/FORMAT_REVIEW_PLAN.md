@@ -1268,6 +1268,16 @@ new screens is in `src/formatting/creating.py` and
   `image_matches` in step 9. The seed script does not load
   `data/Templates2026/` yet either (§L); that also waits for step 9, which
   defines the `csas` layout the derivation needs.
+  *Since 2026-11-30:* `matches_reference` has a `template` setting, a value
+  that names the template (`document_type` for CSAS, `series` for
+  secondary). It compares the part with the same part of the template in
+  use for the document's type and language, without its heading, and leaves
+  the lines matched by `ignore` out of both sides. A text or list on the
+  same rule stands in until a template is uploaded. The secondary
+  explanatory page uses it, with its list as the stand-in. What is kept
+  from a template depends on the layout, so each stored template records the
+  layout version it was read under, and `load_templates` reads it again from
+  its stored file once the published layout has changed.
 - **Document layout** is marked Advanced. Regions and facts are added,
   ordered, renamed, and deleted (only when no rule and no other region or
   fact uses them). The method is a dropdown in plain words; **the rest of a
@@ -1336,9 +1346,16 @@ Known gaps:
   figure.
 - Link language is judged from the address (`-eng`, `/fr/`, and so on) of
   Government of Canada pages only; links are not opened.
-- RES items on the foreword, authors, and addresses are tick boxes.
-  Nothing compares text with `templates.derived["regions"]` yet. (Roman
-  numbering became a check on 2026-11-30.)
+- RES items on authors and addresses are tick boxes. (Roman numbering, the
+  foreword, and the "Published by" address became checks on 2026-11-30, the
+  last two against the stored template.)
+- "The mandatory sections of the template are present" stays a tick box:
+  the templates' headings mix alternatives ("INTRODUCTION (or
+  BACKGROUND)"), optional sections, and style notes, and the FSARs use a
+  different set, so the list of mandatory sections cannot be read from them.
+- Cover and running headers and footers are not compared with the template
+  as text: they hold the region, title, number, and date, which differ in
+  every document. Their pictures are compared (`image_matches`).
 - The second upload and the template screens are not covered by screen
   tests (AppTest cannot upload files); the engine paths are.
 - `data/Templates2026/` is matched by the `temp*` line in `.gitignore`, so
