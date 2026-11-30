@@ -272,10 +272,25 @@ def check_values_equal(context, settings):
     values = {key: _fact_value(context, key) for key in keys}
     if len({_normalise(value, settings) for value in values.values()}) == 1:
         return _passed()
+    # The first value in full and the others shortened from it: words may be
+    # left out, but none added or moved.
+    if settings.get("shortened"):
+        full, *others = [_words(value) for value in values.values()]
+        if all(_is_shortened(full, other) for other in others):
+            return _passed()
     return _failed([
         Finding("formatting.value_shown", {"fact": _fact_label(key)}, _excerpt(value, 300))
         for key, value in values.items()
     ])
+
+
+def _words(text):
+    return unaccent(fold(clean(text))).translate(_PUNCTUATION).split()
+
+
+def _is_shortened(full, shortened):
+    remaining = iter(full)
+    return bool(shortened) and all(word in remaining for word in shortened)
 
 
 def _isbn_is_valid(text):
@@ -988,6 +1003,7 @@ ELEMENT_CHECKS = {
     "species.italic": ("species", elements.species_name_italic, "formatting.el_species_italic"),
     "picture.no_alt_text": ("picture", elements.picture_no_alt_text, "formatting.el_picture_has_alt_text"),
     "picture.alt_text_is": ("picture", elements.pictures_alt_text_is, "formatting.el_picture_alt_text"),
+    "row.left_then_right": ("row", elements.row_left_then_right, "formatting.el_row_alignment"),
 }
 
 _ELEMENT_FINDERS = {
@@ -998,6 +1014,7 @@ _ELEMENT_FINDERS = {
     "paragraph": elements.paragraphs,
     "picture": elements.pictures,
     "species": elements.species_names,
+    "row": elements.table_rows,
 }
 
 
@@ -1153,6 +1170,9 @@ DOCUMENT_CHECKS = {
     "title_set": (_title_set, "formatting.doc_no_title"),
     "author_set": (_core_property_set("author"), "formatting.doc_no_author"),
     "keywords_set": (_core_property_set("keywords"), "formatting.doc_no_keywords"),
+    "running_headers_same": (
+        lambda document: len(set(elements.running_header_texts(document))) <= 1, "formatting.doc_running_headers",
+    ),
 }
 
 
@@ -1296,6 +1316,7 @@ RULE_TYPES = {
             Setting("ignore_case", "yes_no", False, False),
             Setting("ignore_punctuation", "yes_no", False, False),
             Setting("ignore_spaces", "yes_no", False, False),
+            Setting("shortened", "yes_no", False, False),
         ],
         set(), check_values_equal,
     ),

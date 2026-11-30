@@ -30,6 +30,7 @@ _GRID_SPAN = qn("w:gridSpan")
 _SDT = qn("w:sdt")
 _SDT_CONTENT = qn("w:sdtContent")
 _SECT_PR = qn("w:sectPr")
+_JC = qn("w:jc")
 _PG_SZ = qn("w:pgSz")
 _PG_MAR = qn("w:pgMar")
 _W = qn("w:w")
@@ -140,6 +141,8 @@ Link = namedtuple("Link", ["text", "target", "block"])
 Caption = namedtuple("Caption", ["kind", "block", "number", "expected", "separator", "first_separator"])
 Paragraph = namedtuple("Paragraph", ["block"])
 Picture = namedtuple("Picture", ["block"])
+# The paragraphs with text in one row of a table, in order.
+TableRow = namedtuple("TableRow", ["blocks"])
 # One place a scientific name appears; start is its position in block.text.
 SpeciesName = namedtuple("SpeciesName", ["name", "block", "start", "italic"])
 # How one character of Block.text is formatted.
@@ -760,6 +763,38 @@ def pictures_alt_text_is(found, expected):
     return _excerpt(" | ".join(alt_text or "(none)" for alt_text in alt_texts)) or "(no picture)"
 
 
+# ---- Table rows ----
+
+# The rows of the tables among the blocks. Unlike tables(), this reads the
+# blocks it is given, so it also finds a table in a header or footer.
+def table_rows(snapshot, blocks=None):
+    rows = {}
+    for block in snapshot.blocks if blocks is None else blocks:
+        if block.table is not None and block.text.strip():
+            rows.setdefault((block.table, block.row), []).append(block)
+    return [TableRow(row_blocks) for row_blocks in rows.values()]
+
+
+def _alignment(styles, block):
+    if block.alignment:
+        return block.alignment
+    found = _style_setting(styles, _paragraph_style_id(block.element), f"{_PPR}/{_JC}")
+    return found.get(_VAL) if found is not None else "left"
+
+
+# A running header: the region on the left and the title on the right.
+def row_left_then_right(snapshot, row):
+    if len(row.blocks) < 2:
+        return None
+    styles = _styles_by_id(snapshot.document)
+    first, last = row.blocks[0], row.blocks[-1]
+    if _alignment(styles, first) not in ("left", "start", "both", "distribute"):
+        return _excerpt(first.text)
+    if _alignment(styles, last) not in ("right", "end"):
+        return _excerpt(last.text)
+    return None
+
+
 # ---- Lists ----
 
 def _numbering_root(document):
@@ -867,6 +902,21 @@ def has_comments(document):
 
 def tracked_change_count(document):
     return sum(1 for _ in document.element.body.iter(*_TRACKED))
+
+
+# The text of the header on the pages after the first of each section, from
+# the section that defines it. Asking python-docx for the header of a linked
+# first section would add one, so the definitions are found by hand.
+def running_header_texts(document):
+    texts = []
+    defined = None
+    for section in document.sections:
+        if not section.header.is_linked_to_previous:
+            defined = section.header._element
+        if defined is not None:
+            paragraphs = ["".join(node.text or "" for node in paragraph.iter(_T)) for paragraph in defined.iter(_P)]
+            texts.append(" ".join(" ".join(paragraphs).split()))
+    return texts
 
 
 def has_watermark(document):

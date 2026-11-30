@@ -240,6 +240,17 @@
             "extract": "^([^\\n]+)"
           },
           {
+            "key": "title_running",
+            "name": {
+              "en": "Title in the header of the other pages",
+              "fr": "Titre dans l'en-tête des autres pages"
+            },
+            "method": "table_row",
+            "region": "running_header",
+            "row": 1,
+            "extract": "([^\\n]+)\\Z"
+          },
+          {
             "key": "title",
             "name": {
               "en": "Title",
@@ -1505,13 +1516,25 @@
               },
               {
                 "key": "pt_running_title",
-                "type": "manual",
-                "mode": "manual",
+                "type": "values_equal",
+                "mode": "check",
                 "title": {
                   "en": "The full or shortened title and the year in the header match the cover page",
                   "fr": "Le titre complet ou abrégé et l'année dans l'en-tête correspondent à la page couverture"
                 },
-                "settings": {},
+                "settings": {
+                  "values": [
+                    "title",
+                    "title_running"
+                  ],
+                  "ignore_case": true,
+                  "shortened": true
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "A shortened title may leave words out of the cover title, but not add or reorder them.",
+                  "fr": "Un titre abrégé peut omettre des mots du titre de la couverture, mais pas en ajouter ni en changer l'ordre."
+                },
                 "applies_when": {
                   "document_type": [
                     "sar",
@@ -2114,13 +2137,34 @@
               },
               {
                 "key": "ad_running_alignment",
-                "type": "manual",
-                "mode": "manual",
+                "type": "element_property",
+                "mode": "check",
                 "title": {
-                  "en": "In the header from page 2 on, the Region is left-aligned and the title is right-aligned, and the header is the same throughout",
-                  "fr": "Dans l'en-tête à partir de la page 2, la région est alignée à gauche et le titre à droite, et l'en-tête est le même partout"
+                  "en": "In the header from page 2 on, the Region is left-aligned and the title is right-aligned",
+                  "fr": "Dans l'en-tête à partir de la page 2, la région est alignée à gauche et le titre à droite"
                 },
-                "settings": {},
+                "settings": {
+                  "check": "row.left_then_right",
+                  "region": "running_header"
+                },
+                "applies_when": {
+                  "document_type": [
+                    "sar",
+                    "srr"
+                  ]
+                }
+              },
+              {
+                "key": "ad_running_same",
+                "type": "document_property",
+                "mode": "check",
+                "title": {
+                  "en": "The header from page 2 on is the same throughout",
+                  "fr": "L'en-tête à partir de la page 2 est le même partout"
+                },
+                "settings": {
+                  "check": "running_headers_same"
+                },
                 "applies_when": {
                   "document_type": [
                     "sar",

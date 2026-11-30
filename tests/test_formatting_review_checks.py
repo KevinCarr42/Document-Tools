@@ -3,7 +3,8 @@ import io
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches, Pt
 
 from src.formatting import elements
 from src.formatting.runner import build_context
@@ -422,3 +423,59 @@ class TestListStyles:
             "The advice shall include (i) the status, (ii) the trend, and (iii) the outlook.",
             "Sites (1), (2), and (3) were sampled.",
         ]
+
+
+class TestRunningHeader:
+    LAYOUT = {
+        "regions": [{"key": "running_header", "label": {"en": "Header", "fr": "En-tête"}, "method": "header", "page": "running"}],
+        "facts": [
+            {"key": "title", "method": "user_input", "input": "title"},
+            {"key": "title_running", "method": "table_row", "region": "running_header", "row": 1, "extract": r"([^\n]+)\Z"},
+        ],
+    }
+
+    def _document(self, title_alignment=WD_ALIGN_PARAGRAPH.RIGHT, region_alignment=None, sections=1, other_title=None):
+        document = Document()
+        document.add_paragraph("Body.")
+        table = document.sections[0].header.add_table(rows=1, cols=2, width=Inches(6))
+        table.rows[0].cells[0].text = "Pacific Region"
+        table.rows[0].cells[1].text = "Coho Stock Assessment for 2022"
+        table.rows[0].cells[0].paragraphs[0].alignment = region_alignment
+        table.rows[0].cells[1].paragraphs[0].alignment = title_alignment
+        for _ in range(sections - 1):
+            section = document.add_section()
+            if other_title:
+                section.header.is_linked_to_previous = False
+                other = section.header.add_table(rows=1, cols=2, width=Inches(6))
+                other.rows[0].cells[0].text = "Pacific Region"
+                other.rows[0].cells[1].text = other_title
+        return _save(document)
+
+    def _outcome(self, docx_bytes, rule_type, settings, title="INTERIOR FRASER COHO (ONCORHYNCHUS KISUTCH) STOCK ASSESSMENT FOR 2022"):
+        _, outcome = _run(docx_bytes, _rule("a", rule_type, settings), layout=self.LAYOUT, inputs={"title": title})
+        return outcome
+
+    def test_region_left_and_title_right(self):
+        settings = {"check": "row.left_then_right", "region": "running_header"}
+        assert self._outcome(self._document(), "element_property", settings).status == "pass"
+        centred = self._document(title_alignment=WD_ALIGN_PARAGRAPH.CENTER)
+        assert _excerpts(self._outcome(centred, "element_property", settings)) == ["Coho Stock Assessment for 2022"]
+        right = self._document(region_alignment=WD_ALIGN_PARAGRAPH.RIGHT)
+        assert _excerpts(self._outcome(right, "element_property", settings)) == ["Pacific Region"]
+
+    def test_the_header_title_is_a_shortened_cover_title(self):
+        settings = {"values": ["title", "title_running"], "ignore_case": True, "shortened": True}
+        assert self._outcome(self._document(), "values_equal", settings).status == "pass"
+        assert self._outcome(self._document(), "values_equal", settings, title="COHO STOCK STATUS FOR 2022").status == "problem"
+        assert self._outcome(self._document(), "values_equal", dict(settings, shortened=False)).status == "problem"
+
+    def test_the_header_is_the_same_in_every_section(self):
+        settings = {"check": "running_headers_same"}
+        assert self._outcome(self._document(sections=2), "document_property", settings).status == "pass"
+        changed = self._document(sections=2, other_title="Coho Stock Assessment for 2023")
+        assert _messages(self._outcome(changed, "document_property", settings)) == ["formatting.doc_running_headers"]
+
+    def test_reading_the_headers_adds_none(self):
+        document = Document(io.BytesIO(self._document(sections=2)))
+        elements.running_header_texts(document)
+        assert document.sections[1].header.is_linked_to_previous
