@@ -338,6 +338,72 @@ def workflows_using_list(db_path, list_slug):
     return names
 
 
+# ---- List columns ----
+
+def find_column(body, column_key):
+    return next((column for column in body.get("columns") or [] if column.get("key") == column_key), None)
+
+
+def move_column(body, column_key, delta):
+    columns = body.get("columns") or []
+    position = next((index for index, column in enumerate(columns) if column.get("key") == column_key), None)
+    if position is not None:
+        _move(columns, position, delta)
+
+
+# choices is only kept for a choice column.
+def update_column(body, column_key, label_en, label_fr, column_type, choices=None):
+    column = find_column(body, column_key)
+    column["label"] = {"en": label_en, "fr": label_fr}
+    column["type"] = column_type
+    if column_type == "choice":
+        column["choices"] = list(choices or [])
+    else:
+        column.pop("choices", None)
+
+
+# The column's values go with it, so no row keeps a value for a column that
+# no longer exists.
+def delete_column(body, column_key):
+    body["columns"] = [column for column in body.get("columns") or [] if column.get("key") != column_key]
+    for row in body.get("rows") or []:
+        row.pop(column_key, None)
+
+
+def _list_settings(value, list_slug):
+    if isinstance(value, dict):
+        if value.get("list") == list_slug:
+            yield value
+        for item in value.values():
+            yield from _list_settings(item, list_slug)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _list_settings(item, list_slug)
+
+
+# The columns of a list that a workflow or a document layout reads, in what
+# is published or in unpublished changes. Deleting one would break them.
+def columns_in_use(db_path, list_slug):
+    definitions = DefinitionRepository(db_path)
+    items = [("workflow", workflow.slug) for workflow in WorkflowRepository(db_path).list_active(task="format")]
+    items += [("publication_type", header.slug) for header in definitions.list_publication_types()]
+    used = set()
+    for kind, slug in items:
+        for stored in (definitions.live(kind, slug), definitions.draft(kind, slug)):
+            if stored is None:
+                continue
+            for settings in _list_settings(stored.body, list_slug):
+                columns = settings.get("columns") or [settings.get("column")]
+                used.update(column for column in columns if column)
+                used.update(column for column in [settings.get("returns")] if column)
+                used.update((settings.get("where") or {}).keys())
+                # The Templates screen names a "template" fact's templates
+                # from these two columns.
+                if settings.get("key") == "template":
+                    used.update(("label", "language"))
+    return used
+
+
 # ---- Rule forms ----
 
 def is_empty(value):

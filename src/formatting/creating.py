@@ -150,6 +150,30 @@ def create_publication_type(db_path, name_en, name_fr, author=None):
     return slug
 
 
+# A list needs a column before it can be published, so it starts with one.
+def create_reference_list(db_path, name_en, name_fr, column_en, column_fr, description=None, author=None):
+    definitions = DefinitionRepository(db_path)
+    taken = set()
+    slug = make_key(name_en, taken, "list")
+    while definitions.get_reference_list(slug) is not None:
+        taken.add(slug)
+        slug = make_key(name_en, taken, "list")
+    definitions.create_reference_list(slug, name_en, name_fr, description=description or None)
+    column = {"key": make_key(column_en, set(), "column"), "label": {"en": column_en, "fr": column_fr}, "type": "text"}
+    definitions.save_draft("reference_list", slug, {"columns": [column], "rows": []}, author)
+    return slug
+
+
+# choices is only kept for a choice column. Returns the new column's key.
+def add_column(body, label_en, label_fr, column_type, choices=None):
+    taken = {column.get("key") for column in body.get("columns") or []}
+    column = {"key": make_key(label_en, taken, "column"), "label": {"en": label_en, "fr": label_fr}, "type": column_type}
+    if column_type == "choice":
+        column["choices"] = list(choices or [])
+    body.setdefault("columns", []).append(column)
+    return column["key"]
+
+
 # ---- Import a checklist ----
 
 def _is_heading(paragraph, text):

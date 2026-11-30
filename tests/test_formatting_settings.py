@@ -6,11 +6,14 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from src.formatting.definitions import DefinitionRepository, export_workflow, seed_bundle
+from src.formatting.creating import add_column, create_reference_list
 from src.formatting.editing import (
-    add_input, apply_only_for, apply_options, apply_settings, compare, delete_input, expanded, find_input,
-    find_rule, find_stage, layout_and_lists, move_input, move_rule, move_rule_to_stage, move_stage, offered_inputs,
-    save_working, set_flag, trial_bundle, workflows_including, workflows_using_list, working_body,
+    add_input, apply_only_for, apply_options, apply_settings, columns_in_use, compare, delete_column,
+    delete_input, expanded, find_column, find_input, find_rule, find_stage, layout_and_lists, move_column,
+    move_input, move_rule, move_rule_to_stage, move_stage, offered_inputs, save_working, set_flag, trial_bundle,
+    update_column, workflows_including, workflows_using_list, working_body,
 )
+from src.formatting.definitions import validate
 from src.formatting.report import outcomes_from_records
 from src.formatting.rule_types import RULE_TYPES, SETTING_CHOICES
 from src.i18n import TRANSLATIONS
@@ -300,6 +303,35 @@ class TestLists:
         assert len(names) == 2
         assert workflows_using_list(db_path, "no_such_list") == []
 
+    def test_create_a_list(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        slug = create_reference_list(db_path, "Report types", "Types de rapports", "Code", "Code", "What kind of report")
+        assert slug == "report_types"
+        assert create_reference_list(db_path, "Report types", "Types de rapports", "Code", "Code") == "report_types_2"
+        assert definitions.get_reference_list(slug).description == "What kind of report"
+        body = definitions.draft("reference_list", slug).body
+        assert body == {"columns": [{"key": "code", "label": {"en": "Code", "fr": "Code"}, "type": "text"}], "rows": []}
+        assert validate("reference_list", body) == []
+
+    def test_columns(self):
+        body = copy.deepcopy(SERIES)
+        key = add_column(body, "Series name", "Nom", "choice", ["a", "b"])
+        assert key == "series_name_2"
+        assert find_column(body, key)["choices"] == ["a", "b"]
+        update_column(body, key, "Short name", "Nom court", "text")
+        assert find_column(body, key) == {"key": key, "label": {"en": "Short name", "fr": "Nom court"}, "type": "text"}
+        move_column(body, key, -1)
+        assert body["columns"][-2]["key"] == key
+        body["rows"][0][key] = "x"
+        delete_column(body, key)
+        assert find_column(body, key) is None
+        assert all(key not in row for row in body["rows"])
+        assert validate("reference_list", body) == []
+
+    def test_columns_in_use(self, db_path):
+        assert {"key", "language", "issn"} <= columns_in_use(db_path, "secondary_series")
+        assert columns_in_use(db_path, "no_such_list") == set()
+
     def _frame(self, body, columns):
         frame = pd.DataFrame([{column["key"]: row.get(column["key"]) for column in columns} for row in body["rows"]])
         frame["_position"] = range(len(body["rows"]))
@@ -570,7 +602,8 @@ class TestListScreen:
 
     def test_long_text_is_edited_in_its_own_box(self, db_path):
         view = _view("lists", fmt_list="secondary_explanatory_pages")
-        area = view.text_area[0]
+        # The long-text box comes after the column forms.
+        area = view.text_area[-1]
         assert area.value == EXPLANATORY["rows"][0]["text"]
         area.set_value("New page text\nSecond paragraph")
         _button(view, "Save text").click().run()
@@ -578,6 +611,52 @@ class TestListScreen:
         draft = DefinitionRepository(db_path).draft("reference_list", "secondary_explanatory_pages")
         assert draft.body["rows"][0]["text"] == "New page text\nSecond paragraph"
         assert draft.body["rows"][1] == EXPLANATORY["rows"][1]
+
+
+    def test_create_a_list(self, db_path):
+        view = _view("lists")
+        _input(view, "Name (English)").set_value("Report types")
+        _input(view, "Name (French)").set_value("Types de rapports")
+        _input(view, "Column name (English)").set_value("Code")
+        _button(view, "Create list").click().run()
+        assert "Give the list and its first column a name" in _shown(view)
+        view = _view("lists")
+        for label, value in (("Name (English)", "Report types"), ("Name (French)", "Types de rapports"),
+                             ("Column name (English)", "Code"), ("Column name (French)", "Code")):
+            [box for box in view.text_input if box.label == label][0].set_value(value)
+        _button(view, "Create list").click().run()
+        assert not view.exception
+        assert DefinitionRepository(db_path).draft("reference_list", "report_types") is not None
+        assert view.session_state["fmt_list"] == "report_types"
+
+    def test_add_rename_and_delete_a_column(self, db_path):
+        definitions = DefinitionRepository(db_path)
+        view = _view("lists", fmt_list="secondary_statements")
+        assert next(button for button in view.button if button.key == "fmt_list_column_move_secondary_statements_delete").disabled
+        _input(view, "Column name (English)").set_value("Note")
+        _input(view, "Column name (French)").set_value("Note")
+        _button(view, "Add column").click().run()
+        assert not view.exception
+        assert find_column(definitions.draft("reference_list", "secondary_statements").body, "note")["type"] == "text"
+
+        view = _view("lists", fmt_list="secondary_statements", fmt_list_column_pick_secondary_statements="note")
+        next(box for box in view.text_input if (box.key or "").startswith("fmt_list_column_secondary_statements_note_") and box.key.endswith("_en")).set_value("Remark")
+        _button(view, "Save column").click().run()
+        assert find_column(definitions.draft("reference_list", "secondary_statements").body, "note")["label"]["en"] == "Remark"
+
+        view = _view("lists", fmt_list="secondary_statements", fmt_list_column_pick_secondary_statements="note")
+        next(button for button in view.button if button.key == "fmt_list_column_move_secondary_statements_delete").click().run()
+        assert not view.exception
+        assert definitions.draft("reference_list", "secondary_statements") is None
+
+    def test_a_choice_column_needs_choices(self, db_path):
+        view = _view("lists", fmt_list="secondary_statements")
+        _input(view, "Column name (English)").set_value("Kind")
+        _input(view, "Column name (French)").set_value("Type")
+        [box for box in view.selectbox if box.label == "Kind of column"][-1].set_value("choice")
+        _button(view, "Add column").click().run()
+        assert "List the choices, one per line." in _shown(view)
+        assert DefinitionRepository(db_path).draft("reference_list", "secondary_statements") is None
 
 
 class TestTransferScreen:
