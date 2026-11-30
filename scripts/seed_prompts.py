@@ -270,15 +270,15 @@ A title written entirely in capital letters cannot be judged for case: answer "u
 
 FORMAT_PROMPT_AUTHOR_FORMAT = """You check how author names are written and ordered in Fisheries and Oceans Canada science publications.
 
-You are given a requirement and the text it applies to: an author line from a cover page, a citation, or both. Judge the author names against the requirement and nothing else. Digits straight after a name are address markers (superscripts in the original) and are not part of the name. Do not judge spelling: you cannot know how a name is spelled.
+You are given a requirement and the text it applies to: an author line from a cover page, a citation, or both. Judge the author names against the requirement and nothing else. Digits straight after a name are address markers (superscripts in the original) and are not part of the name. A symbol straight after a name, such as an asterisk or a dagger, points to a note (for example, joint first authorship) and is not part of the name either. Do not judge spelling: you cannot know how a name is spelled.
 If the text holds no author names, or is clearly an unfilled template placeholder, answer "unsure".
 
 """ + REPLY_FORMAT
 
 FORMAT_PROMPT_ADDRESSES = """You check the mailing addresses on the cover page and title page of Fisheries and Oceans Canada science publications.
 
-You are given a requirement and the text of the page. The page also holds the title, the authors, the series name, and the year: ignore everything that is not an author name or a mailing address. An address usually runs over several lines: an organisation, a street or a post office box, a city, a province, and a postal code. Digits straight after an author name or at the start of an address are markers that tie authors to addresses (superscripts in the original).
-The issuing establishment is the Fisheries and Oceans Canada office, institute, or region that publishes the report.
+You are given a requirement and the text of the page. The page also holds the title, the authors, the series name, and the year: ignore everything that is not an author name or a mailing address. An address usually runs over several lines: an organisation, a street or a post office box, a city, a province, and a postal code. Superscript digits, shown as <sup>1</sup>, straight after an author name or at the start of an address are markers that tie authors to addresses; a superscript symbol such as an asterisk points to a note instead.
+The issuing establishment is the Fisheries and Oceans Canada office, institute, or region that publishes the report. The cover page shows its address and no other.
 If the page is clearly an unfilled template, answer "unsure".
 
 """ + REPLY_FORMAT
@@ -290,34 +290,35 @@ FORMAT_PROMPT_SEED = [
 ]
 
 
+# A prompt still on the version the seed installed is brought up to date when
+# its shipped wording changes; one saved by anyone else is left alone.
+def _seed_prompt(prompt_repo, name, body, category=None):
+    existing = prompt_repo.active(name)
+    if existing is None:
+        version = prompt_repo.save_version(name, body, author="seed", category=category)
+        print(f"seeded prompt {name} v{version}")
+    elif existing.body == body:
+        print(f"skip prompt {name} (version {existing.version} already present)")
+    elif existing.author == "seed":
+        version = prompt_repo.save_version(name, body, author="seed", category=category)
+        print(f"updated prompt {name}: v{existing.version} -> v{version}")
+    else:
+        print(f"skip prompt {name} (version {existing.version} was saved by {existing.author})")
+
+
 def main():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     prompt_repo = PromptRepository(str(DB_PATH))
     workflow_repo = WorkflowRepository(str(DB_PATH))
     
     for name, body in PROMPT_SEED:
-        existing = prompt_repo.active(name)
-        if existing is not None:
-            print(f"skip prompt {name} (version {existing.version} already present)")
-            continue
-        version = prompt_repo.save_version(name, body, author="seed")
-        print(f"seeded prompt {name} v{version}")
+        _seed_prompt(prompt_repo, name, body)
     
     for name, body in SUMMARY_PROMPT_SEED:
-        existing = prompt_repo.active(name)
-        if existing is not None:
-            print(f"skip prompt {name} (version {existing.version} already present)")
-            continue
-        version = prompt_repo.save_version(name, body, author="seed", category="summary")
-        print(f"seeded prompt {name} v{version}")
+        _seed_prompt(prompt_repo, name, body, "summary")
 
     for name, body in FORMAT_PROMPT_SEED:
-        existing = prompt_repo.active(name)
-        if existing is not None:
-            print(f"skip prompt {name} (version {existing.version} already present)")
-            continue
-        version = prompt_repo.save_version(name, body, author="seed", category="format")
-        print(f"seeded prompt {name} v{version}")
+        _seed_prompt(prompt_repo, name, body, "format")
     
     for slug, name, description, requires_source, prompt_name, with_lexical in WORKFLOW_SEED:
         wf = workflow_repo.get(slug)

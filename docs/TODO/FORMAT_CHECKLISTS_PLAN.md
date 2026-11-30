@@ -78,7 +78,7 @@ tests pass, but nothing has been tried on real submissions yet.
 ### Testing on real documents (most important)
 - [ ] Run the secondary workflows on real submissions: some that were accepted and some that were returned. We have none yet (§O.2).
 - [ ] Run the CSAS workflows on the ~20 real SAR/SRR pairs in the SharePoint archive.
-- [ ] Run the three AI prompts against the real model and tune them. So far they have only been tested with a stand-in model.
+- [x] Run the three AI prompts against the real model and tune them. *Done 2026-11-30 on the default `format` model, with 2 real RES documents, 7 copies of one with a planted fault each, the citation titles of 17 advisory reports, and 4 filled secondary templates. Every planted fault was found. On real documents it found a cover with no "and" before the last author (RES2024-049) and "Saumon Chinook" in a French citation title. Tuning: the author prompt now treats a symbol after a name (the joint-first-author asterisk) as a note, which removed a false alarm on every NCR copy; `title_page_issuing_first` now also reads the cover page, whose one address names the issuing establishment. `seed_prompts.py` now installs changed shipped wording as a new version when the live version is still the one the seed installed (author "seed"); a version saved by anyone else is left alone.*
 - [ ] Get the other six secondary series templates (needed for the explanatory-page text).
 
 ### Known gaps in what's built
@@ -94,7 +94,7 @@ tests pass, but nothing has been tried on real submissions yet.
 - [ ] The curated CSAS style spec could move into `templates.derived`. This is proposed only, and needs discussion first (§K.11).
 - [x] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed. *Done 2026-11-30: one image runs either app (`APP=author_app.py` for the author app) and runs both seed scripts at start. The database is in `/app/db` (set by the new `DOCUMENT_TOOLS_DB`), so both apps can share one volume there.*
 - [x] A new database has no glossary: `scripts/import_lexical_constraints.py` and its source files are not in the image. *Done 2026-11-30: both are in the image, and the script runs at every start with a new `--if-empty` flag, so it loads a new database only and never replaces glossary edits.*
-- [ ] The AI prompts still describe address markers as digits after a name, although the address items now send `<sup>` marks. Reword them when tuning on the real model.
+- [x] The AI prompts still describe address markers as digits after a name, although the address items now send `<sup>` marks. Reword them when tuning on the real model. *Done 2026-11-30.*
 - [ ] Remove the built-in Format page fallback once every deployment has run the seed script.
 
 ### Waiting on others

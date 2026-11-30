@@ -1395,12 +1395,13 @@ Known gaps:
 
 Known gaps:
 
-- The prompts have not been run against the model or tuned on real
-  documents. The tests use a stand-in for the model.
+- *Done 2026-11-30:* the prompts were run on the real model and tuned; see
+  FORMAT_CHECKLISTS_PLAN.md.
 - *Fixed 2026-11-18:* superscripts used to be lost when text was read. The
   "show formatting" setting now sends them as `<sup>` marks, and it is on for
   the four address items. The two prompts still describe markers as digits
   after a name; reword them when the prompts are tuned on the real model.
+  *Reworded 2026-11-30.*
 - CSAS advisory report titles are in capitals, which cannot be judged for
   case; the prompt answers "unsure" for those.
 - The question is written in English only. No cost estimate is shown before

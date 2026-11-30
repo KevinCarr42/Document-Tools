@@ -334,7 +334,7 @@
               {"key": "title_page_issuing_first", "type": "ai_check", "mode": "ai",
                "title": {"en": "The address of the issuing establishment appears first", "fr": "L'adresse de l'établissement auteur apparaît en premier"},
                "help": {"en": "This holds even when it is not the address of the first listed author.", "fr": "Cela vaut même si ce n'est pas l'adresse du premier auteur indiqué."},
-               "settings": {"prompt": "format_addresses", "question": "Where the title page lists more than one address, the address of the issuing establishment comes first.", "regions": ["title_page"], "show_formatting": true}},
+               "settings": {"prompt": "format_addresses", "question": "Where the title page lists more than one address, the address of the issuing establishment, which is the address on the cover page, comes first.", "regions": ["cover_page", "title_page"], "show_formatting": true}},
               {"key": "title_page_number", "type": "page_numbering", "mode": "check",
                "title": {"en": "If the title page shows a page number, it is the roman numeral \"i\"", "fr": "Si la page de titre affiche un numéro de page, c'est le chiffre romain « i »"},
                "help": {"en": "Showing the page number on the title page is optional.", "fr": "L'affichage du numéro de page sur la page de titre est facultatif."},
