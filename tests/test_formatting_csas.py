@@ -495,6 +495,27 @@ class TestOnTheTemplates:
         for region in ("cover_header", "cover_footer", "colophon", "references"):
             assert context.regions[region].found, region
 
+    @pytest.mark.parametrize("language,old,new,keywords", [
+        ("en", "Research Document ", "Proceedings Series ", "Fisheries and Oceans Canada; Canadian Science Advisory Secretariat; Proceedings"),
+        ("fr", "Document de recherche ", "Série des comptes rendus ", "Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; Compte rendu"),
+    ])
+    def test_proceedings_are_recognised(self, tmp_path, language, old, new, keywords):
+        document = Document(io.BytesIO((TEMPLATE_DIR / TEMPLATE_FILES[("res", language)]).read_bytes()))
+        for header in (document.sections[0].first_page_header, document.sections[0].header):
+            for node in header._element.iter(qn("w:t")):
+                if node.text == old:
+                    node.text = new
+        buffer = io.BytesIO()
+        document.save(buffer)
+        _, statuses, context = _statuses("csas_final", buffer.getvalue(), tmp_path)
+        assert context.facts["document_type"].value == "pro"
+        assert statuses["md_issn"] == "problem"
+        checked, _, _ = _statuses("csas_final", buffer.getvalue(), tmp_path, stage_keys=["accessibility_word"])
+        assert Document(io.BytesIO(checked)).core_properties.keywords == keywords
+        _, pre_translation, _ = _statuses("csas_pre_translation", buffer.getvalue(), tmp_path)
+        assert "pt_roman" in pre_translation
+        assert "pt_roman_abstract" not in pre_translation
+
     def test_a_template_matches_its_own_pictures_and_not_the_other_language(self, tmp_path):
         templates = _templates()
         english = (TEMPLATE_DIR / TEMPLATE_FILES[("sar", "en")]).read_bytes()

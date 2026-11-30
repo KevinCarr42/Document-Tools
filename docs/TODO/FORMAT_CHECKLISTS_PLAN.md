@@ -191,12 +191,12 @@ pass/fail items.
 into three parts.
 
 **A. Things we can do in Word, before conversion (no new tooling).**
-- [ ] Add a "Before converting to PDF" stage to `csas_final`, using the
+- [x] Add a "Before converting to PDF" stage to `csas_final`, using the
       guide's pre-finalizing list: track changes off and accepted, tables
       have header rows, figures on the same page as captions with no floating
       text, publication date, citations, and page numbers. These rules all
-      exist already; copy them into the stage.
-- [ ] **Document properties by document type.** The guide states exactly what
+      exist already; copy them into the stage. *Done: the `before_pdf` stage.*
+- [x] **Document properties by document type.** The guide states exactly what
       Title, Author, and Keywords must be. Author is the citation's authors for
       RES, and "Fisheries and Oceans Canada. Canadian Science Advisory
       Secretariat" (or the French) otherwise. Keywords are a fixed string per
@@ -204,10 +204,21 @@ into three parts.
       `csas_document_types`. Change the three "is set" checks to "matches",
       and add a **fix** that writes them into the Word properties, which
       Acrobat's PDFMaker carries into the PDF. This removes a copy-and-paste
-      step from every publication.
-- [ ] Add **Proceedings** (PRO / CR) to `csas_document_types`. It appears here
+      step from every publication. *Done in 9230f3a: `ac_title`, `ac_author`, and
+      `ac_keywords`, each with a fix, in the "Accessibility in Word" stage.*
+- [x] Add **Proceedings** (PRO / CR) to `csas_document_types`. It appears here
       but is not in the list, and it gets roman page labels like RES.
-- [ ] Replace the 11 existing PDF tick boxes in `csas_final` with the
+      *Done 2026-11-30 as key `pro`. The author and keywords come from the
+      guide, and the citation series from the code. Only `pt_roman` was
+      extended to Proceedings; every other RES-only rule still leaves them out.*
+- [ ] **To confirm with the team:** Proceedings may be deprecated, or only
+      no longer published or tracked by CSAS. The Proceedings series name in
+      the cover header ("Proceedings Series" / "Série des comptes rendus"),
+      the ISSNs (1701-1280 / 1701-1299), and the catalogue prefix (Fs70-4) are
+      unverified. Check them against a real Proceedings document, and decide
+      which other RES-only rules (foreword, "Published by", explanatory page)
+      should apply.
+- [x] Replace the 11 existing PDF tick boxes in `csas_final` with the
       guide's wording. Add the items they are missing: Accessibility Check
       settings and the known false alarms, Page Layout "Single Page
       Continuous", bookmarks expanded with any "Word Bookmarks" section
@@ -215,6 +226,7 @@ into three parts.
       `<Sect>` changed to `<Document>`, SAR first-page layout table retagged,
       footnote superscripts as `<Reference>`, link tags, and fillable forms.
       Put the long how-to text in help text, or link to the guide on SharePoint.
+      *Done: the `accessibility_pdf` stage, with the how-to in help text.*
 - [ ] **Conflict to resolve:** the seed says *Magnification 100%*, but this
       guide says *Fit Width*. Confirm with the team which is right.
 

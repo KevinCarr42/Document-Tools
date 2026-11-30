@@ -482,7 +482,7 @@
       "slug": "csas_document_types",
       "name_en": "CSAS document types",
       "name_fr": "Types de documents du SCAS",
-      "description": "The three CSAS series in each language, with the series name as it appears in the cover header, the ISSN, how the series is written in a citation, and the author and keywords for the document properties. \"{citation_authors}\" stands for the authors in the document's citation.",
+      "description": "The CSAS series in each language, with the series name as it appears in the cover header, the ISSN, how the series is written in a citation, and the author and keywords for the document properties. \"{citation_authors}\" stands for the authors in the document's citation. The Proceedings series name, ISSN, and catalogue prefix are still to be confirmed against a real Proceedings document.",
       "publication_type": "csas",
       "body": {
         "columns": [
@@ -615,6 +615,26 @@
             "catalogue_prefix": "Fs70-5",
             "pdf_author": "{citation_authors}",
             "keywords": "Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; Document de recherche"
+          },
+          {
+            "key": "pro",
+            "language": "en",
+            "series_line": "Proceedings Series",
+            "issn": "1701-1280",
+            "citation_series": "Proceed. Ser.",
+            "catalogue_prefix": "Fs70-4",
+            "pdf_author": "Fisheries and Oceans Canada. Canadian Science Advisory Secretariat",
+            "keywords": "Fisheries and Oceans Canada; Canadian Science Advisory Secretariat; Proceedings"
+          },
+          {
+            "key": "pro",
+            "language": "fr",
+            "series_line": "Série des comptes rendus",
+            "issn": "1701-1299",
+            "citation_series": "Compte rendu",
+            "catalogue_prefix": "Fs70-4",
+            "pdf_author": "Pêches et Océans Canada. Secrétariat canadien des avis scientifiques",
+            "keywords": "Pêches et Océans Canada; Secrétariat canadien des avis scientifiques; Compte rendu"
           }
         ]
       }
@@ -1589,7 +1609,10 @@
                   "format": "lower_roman"
                 },
                 "applies_when": {
-                  "document_type": "res"
+                  "document_type": [
+                    "res",
+                    "pro"
+                  ]
                 }
               },
               {
