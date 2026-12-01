@@ -809,7 +809,7 @@
   "workflows": [
     {
       "slug": "csas_regional_copyedit",
-      "audience": "staff",
+      "audience": "both",
       "publication_type": "csas",
       "sort_order": 10,
       "body": {
