@@ -28,7 +28,7 @@ _MONTHS = {
            "Novembre", "Décembre"),
 }
 
-# reason — "not_configured" | "bad_id" | "not_found" | "unavailable"
+# reason — "not_configured" | "bad_id" | "not_found" | "refused" | "unavailable"
 class DmAppsError(RuntimeError):
     def __init__(self, reason, detail=""):
         super().__init__(detail or reason)
@@ -63,7 +63,12 @@ def fetch_publication_metadata(document_id):
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
-        raise DmAppsError("not_found" if error.code == 404 else "unavailable", f"HTTP {error.code}")
+        reason = "unavailable"
+        if error.code == 404:
+            reason = "not_found"
+        if error.code in (401, 403):
+            reason = "refused"
+        raise DmAppsError(reason, f"HTTP {error.code}")
     except (OSError, ValueError) as error:
         raise DmAppsError("unavailable", f"{type(error).__name__}: {error}")
     if not isinstance(payload, dict):

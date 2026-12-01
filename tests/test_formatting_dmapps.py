@@ -101,6 +101,10 @@ class TestFetch:
     def test_failures(self, endpoint):
         endpoint.answer = urllib.error.HTTPError(URL, 404, "Not Found", None, None)
         assert _reason("9") == "not_found"
+        endpoint.answer = urllib.error.HTTPError(URL, 403, "Forbidden", None, None)
+        assert _reason("9") == "refused"
+        endpoint.answer = urllib.error.HTTPError(URL, 401, "Unauthorized", None, None)
+        assert _reason("9") == "refused"
         endpoint.answer = urllib.error.HTTPError(URL, 500, "Server Error", None, None)
         assert _reason("9") == "unavailable"
         endpoint.answer = urllib.error.URLError("no route")
@@ -178,7 +182,7 @@ class TestSeed:
             assert validate("workflow", definition, known_rule_types=set(RULE_TYPES), known_lists=set(lists)) == []
 
     def test_page_messages_exist(self):
-        for status in ("ok", "not_found", "bad_id", "unavailable", "not_configured"):
+        for status in ("ok", "not_found", "bad_id", "refused", "unavailable", "not_configured"):
             for language in ("en", "fr"):
                 assert "{document_id}" in TRANSLATIONS[language][f"format.metadata_{status}"]
 
