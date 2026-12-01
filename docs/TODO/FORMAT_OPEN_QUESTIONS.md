@@ -18,6 +18,8 @@ whether Proceedings are in scope (added, with values still to confirm).*
 | 8 | **Science Advisory Schedule:** is there a source the app could read for the mandatory paragraph's meeting details? | Tick box |
 | 9 | **Regional addresses:** each region's mailing address and generic email, in English and French. | Tick box |
 | 10 | **Proceedings:** are they still published? Please confirm the cover header series name, the ISSNs (1701-1280 / 1701-1299), and the catalogue prefix (Fs70-4), and say which RES-only checks should apply. | Checked with these unconfirmed values |
+| 11 | **Fixes for authors, please confirm:** the author app fixes what it can (template styles, alt text, document title, author, and keywords, and repeated table header rows) and offers a corrected copy. Every change is listed with its before and after text, the original upload is never changed, and authors can switch fixes off. *For:* fewer mechanical issues reach format review, and less tedious work for authors. *Against:* authors may not follow what changed, fixes are lost if they keep editing their old copy, and a faulty fix rule would reach authors directly. Is this right, or should authors get a report only? | Fixes on, with a corrected copy |
+| 12 | **Author app for regional offices:** should the regional copyedit checklist be offered there? | Offered |
 
 ## Documents needed for testing
 
@@ -32,10 +34,12 @@ whether Proceedings are in scope (added, with values still to confirm).*
 
 ## Internal decisions (Kevin)
 
-- **Size prompt:** must an author shrink an oversized document to continue? *Now: they may continue.*
-- **Fixes for authors:** on (corrected copy offered) or report only? *Now: on.*
-- **Regional checklist** inside pre-translation: on by default, or a separate run? *Now: on.*
-- **Author app for regional offices:** offer the regional copyedit checklist there?
-- **Author-run records:** keep short excerpts with findings, or results only? *Now: results only (a setting).*
-- **Hosting:** the author app as a second container on the same host?
-- **CSAS style spec:** move it into the stored templates? *Proposed only.*
+*Decided 1 December 2026.*
+
+- **Size prompt:** authors may continue with an oversized document. *Kept as is.*
+- **Fixes for authors:** on, with a corrected copy offered. *Kept as is, pending the team's confirmation (question 11).*
+- **Regional checklist** inside pre-translation: on by default. *Kept as is.*
+- **Author app for regional offices:** moved to the Science Publications team (question 12).
+- **Author-run records:** results only, with no excerpts (a setting). *Kept as is.*
+- **Hosting:** the author app runs as a second container on the same host.
+- **CSAS style spec:** deferred. Moving it into the stored templates is on the roadmap under Template support.

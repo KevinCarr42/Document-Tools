@@ -1490,8 +1490,8 @@ Three of the four items are built. The fourth is proposed, not built.
   only report: no fixes, no AI, no typed values, default stages. Each run
   is recorded like one from the Format page.
 
-Not built, and proposed for discussion first: **moving the curated CSAS
-style spec into `templates.derived`.** `data/format_specs/csas_publication.json`
+Not built, and deferred on 1 December 2026 to the roadmap's Template support
+item: **moving the curated CSAS style spec into `templates.derived`.** `data/format_specs/csas_publication.json`
 drives the working "Template styles" pass (`src/doc_styler.py`). It was
 derived from the templates and then curated by hand into two families, and
 `derive()` reads no style properties today. Moving it means: reading fonts,
@@ -1654,28 +1654,28 @@ of real submissions (§O.2).
 - Whether the app's **completed checklist can replace the signed Formatting
   Checklist** in a submission package. If so, the author report should be
   laid out to match it.
+- Confirmation that **fixes for authors** should stay on (see O.3).
+- Whether **`csas_regional_copyedit` should be offered on the author app** to
+  regional offices. It is offered for now (audience `both`).
 
 ### O.3 Decisions for Kevin
 
-- **Size prompt:** must an author shrink an oversized document to continue,
-  or may they continue anyway? This plan offers **Shrink images** and still
-  lets them proceed if the result is over the limit.
+*Decided 1 December 2026.*
+
+- **Size prompt:** authors may continue anyway. The app offers **Shrink
+  images** and still lets them proceed if the result is over the limit.
 - **Fixes for authors:** on by default (the author downloads a corrected
-  copy) or off (report only)? This plan has them on, with a visible list of
-  what changed.
-- **Regional checklist inside `csas_pre_translation`:** on by default, as
-  planned here, or a separate run?
-- **Should `csas_regional_copyedit` be offered on the author app** to
-  regional offices once it exists?
-- **Author-run records:** keep short excerpts with the findings, or counts
-  only? Built in step 6 as a setting that is off by default (results only),
-  so this is now a choice to make in Settings, not in code. The file name is
-  kept either way; say if that should also be dropped.
-- **Hosting for the author app:** a second container or service on the same
-  host is assumed. Note that the current `Dockerfile` copies `i18n.py`,
-  `styles.py`, and `utils.py` from the repository root, where they no longer
-  are, and doesn't copy `schema.sql`; it needs attention before either app
-  is deployed from it.
+  copy), with a visible list of what changed. The Science Publications team
+  is asked to confirm (O.2).
+- **Regional checklist inside `csas_pre_translation`:** on by default.
+- **`csas_regional_copyedit` on the author app:** moved to the Science
+  Publications team (O.2).
+- **Author-run records:** results only, with no excerpts. This is the
+  default of the setting built in step 6. The file name is still kept.
+- **Hosting for the author app:** a second container on the same host. The
+  `Dockerfile` was fixed on 30 November so one image runs either app.
+- **CSAS style spec in `templates.derived`:** deferred (§K.11). It is on the
+  roadmap under Template support.
 
 The DM Apps questions in Part II §11 and the hyperlink-testing question are
 still open and only matter from step 9 on.

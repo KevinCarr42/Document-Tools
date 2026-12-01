@@ -14,6 +14,7 @@ and tune them in Settings, and the database, not the code, defines workflows.
 | Progressive proofreading | ✅ Done |
 | Formatting pipeline | ✅ Built; testing on real documents and team decisions outstanding |
 | No-code extensibility | 🟡 Done for formatting; proofreading workflows only partly |
+| Template support | ⏸ Not started |
 | Permissions | 🟡 Stopgap only; Entra ID sign-in deferred |
 | Chatbot: workflow-builder assistant | ⏸ Not started; only if admins find Settings too hard |
 | Chatbot: document-editing agent | ❌ Abandoned |
@@ -98,6 +99,25 @@ A new kind of step still needs a developer.
 - Per-step model mode and options for proofreading steps.
 - Draft, test, and publish, and export and import, for proofreading workflows,
   prompts, and glossaries.
+
+---
+
+## Template support — ⏸ not started
+
+Help maintainers create, upload, and review the Word templates the format
+checker compares against. A few templates change every year, so each part
+should handle a new yearly version:
+
+- **Check the template itself** for formatting issues before it is used.
+- **Review what changed** from the previous version.
+- **Derive the styles from the template.** Today the "Template styles" pass
+  uses the hand-curated `data/format_specs/csas_publication.json`, so a new
+  template version needs a developer. Moving it into `templates.derived`
+  (`FORMAT_REVIEW_PLAN.md` §K.11) would remove that step. Keep the curated
+  spec as the fallback, and compare derived against curated for all ten
+  templates before switching.
+
+Deferred on 1 December 2026.
 
 ---
 

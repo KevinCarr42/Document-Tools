@@ -91,7 +91,7 @@ tests pass, but nothing has been tried on real submissions yet.
 - [x] The Document layout screen still edits method settings as JSON. *Done 2026-11-30: each method's settings are listed in `creating.LAYOUT_SETTINGS` and shown as boxes, like a rule's (parts and values to pick from, lists and their columns, texts one per line, page and section choices); patterns are under Advanced, with a structured-text box only for settings the form doesn't know. Every region and fact of the three seeded layouts draws in both languages and saves unchanged.*
 - [x] Rules about headers, footers, and the explanatory page need wiring to the stored templates (`templates.derived`). *Done 2026-11-30: `matches_reference` takes a `template` setting (§K.7). The secondary explanatory page uses an uploaded series template before its list. Headers and footers are left out: their text differs in every document, and their pictures are already compared. "Mandatory sections" stays a tick box, because the templates' headings can't say which sections are mandatory.*
 - [ ] Only the Technical Report templates are in hand for secondary, and the seed script does not load them. Upload each series' templates under Settings → Formatting → Templates once received; the explanatory page then compares against them.
-- [ ] The curated CSAS style spec could move into `templates.derived`. This is proposed only, and needs discussion first (§K.11).
+- [ ] The curated CSAS style spec could move into `templates.derived` (§K.11). *Deferred 2026-12-01 to the roadmap's Template support item.*
 - [x] The `Dockerfile` copies files that have moved and does not copy `schema.sql`. It needs fixing before either app is deployed. *Done 2026-11-30: one image runs either app (`APP=author_app.py` for the author app) and runs both seed scripts at start. The database is in `/app/db` (set by the new `DOCUMENT_TOOLS_DB`), so both apps can share one volume there.*
 - [x] A new database has no glossary: `scripts/import_lexical_constraints.py` and its source files are not in the image. *Done 2026-11-30: both are in the image, and the script runs at every start with a new `--if-empty` flag, so it loads a new database only and never replaces glossary edits.*
 - [x] The AI prompts still describe address markers as digits after a name, although the address items now send `<sup>` marks. Reword them when tuning on the real model. *Done 2026-11-30.*
@@ -99,7 +99,8 @@ tests pass, but nothing has been tried on real submissions yet.
 
 ### Waiting on others
 - [ ] DM Apps endpoint: the address, field names, and authentication (Part II §11).
-- [ ] Decisions in §O.3: the size prompt, fixes for authors, whether the regional checklist is on by default, a regional author app, author-run excerpts, and hosting.
+- [x] Decisions in §O.3: the size prompt, fixes for authors, whether the regional checklist is on by default, a regional author app, author-run excerpts, and hosting. *Done 2026-12-01: every current default stays, and the author app is hosted as a second container. Fixes for authors and the regional author app went to the Science Publications team.*
+- [ ] The Science Publications team to confirm fixes for authors, and say whether the regional copyedit checklist is offered on the author app.
 - [ ] Whether the app's completed checklist can replace the signed Formatting Checklist.
 
 ---

@@ -34,9 +34,8 @@
 These are not built, or are built with a default that may change:
 
 - **PDF checking (and possibly fixing)** of the finished PDF, instead of tick boxes.
-- **Moving the CSAS style spec** into the stored templates.
 - **Proceedings:** values to confirm, or remove if the series is deprecated.
-- **Defaults:** whether the regional checklist runs by default, whether authors get fixes, and whether the size limit blocks authors.
+- **Fixes for authors** (on now) and the **regional checklist on the author app** (offered now): waiting on the Science Publications team.
 - **Splitting the Format Review items** into their own workflows.
 
-Details and the open questions are in `FORMAT_OPEN_QUESTIONS.md`.
+Moving the CSAS style spec into the stored templates is deferred to Template support in `ROADMAP.md`. Details and the open questions are in `FORMAT_OPEN_QUESTIONS.md`.
