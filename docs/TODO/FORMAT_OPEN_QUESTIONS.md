@@ -28,9 +28,18 @@ whether Proceedings are in scope (added, with values still to confirm).*
 - Two or three finished RES and SAR pairs that went through format review.
 - Three to five finished PDFs of each type, if PDF support goes ahead.
 
-## For DM Apps
+## DM Apps endpoint (Kevin)
 
-- The metadata endpoint's address, field names, and sign-in method. The app is built against a proposed contract and does nothing until it is set.
+The format checker's side is built against the proposed contract (`FORMAT_REVIEW_PLAN.md` Part II §3.1) and does nothing until the address is set. The lookup is by **document**, not process, because a process can hold several publications and the format review checklist says the numbers are in "the dmApps document record" (decided 1 December 2026). To do in DM Apps:
+
+- Build `GET /api/documents/{document_id}/publication-metadata`, with a non-production address for testing. Return the document's own numbers, title, and posting date, and the lead region from its process.
+- Make sure staff can see the document ID in DM Apps, since that is what they type into the Format page.
+- Return the proposed fields, or update the `csas` layout's facts in Settings → Formatting → Document layout to match the names used.
+- Use a service token (`Authorization: Token <token>`), or change the header in `src/dmapps.py`.
+- If possible, add the lead region's mailing address and generic email in English and French. This would answer question 9.
+- If possible, add each series' `document_type` code and the ISSN for each language, so those can be checked too.
+
+Then set `DMAPPS_METADATA_URL` and `DMAPPS_API_TOKEN` in `.env`.
 
 ## Internal decisions (Kevin)
 

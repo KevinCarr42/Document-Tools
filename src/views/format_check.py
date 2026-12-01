@@ -95,19 +95,19 @@ def render_confirmed(layout, lists, confirmed, key_prefix, disabled):
 # "staff" or "author". Returns what the page keeps in session state. The
 # document itself is never stored, and an author's run keeps what was found
 # in it only when the setting allows.
-# A "Check again" with the same Process ID reuses the answer for a few
+# A "Check again" with the same document ID reuses the answer for a few
 # minutes. A failed lookup is not kept, so the run tries again and reports it.
 @st.cache_data(ttl=300, show_spinner=False)
-def _publication_metadata(process_id):
-    return fetch_publication_metadata(process_id)
+def _publication_metadata(document_id):
+    return fetch_publication_metadata(document_id)
 
 
 def _cached_metadata(workflow, inputs):
-    process_id = str((inputs or {}).get("process_id") or "").strip()
-    if (workflow.definition.get("options") or {}).get("metadata_source") != "dmapps" or not process_id:
+    document_id = str((inputs or {}).get("document_id") or "").strip()
+    if (workflow.definition.get("options") or {}).get("metadata_source") != "dmapps" or not document_id:
         return None
     try:
-        return _publication_metadata(process_id)
+        return _publication_metadata(document_id)
     except DmAppsError:
         return None
 

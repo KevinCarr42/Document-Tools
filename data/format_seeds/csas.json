@@ -1528,8 +1528,8 @@
                 },
                 "skip_without": "dm_lead_region",
                 "help": {
-                  "en": "Checked only when a Process ID is given.",
-                  "fr": "Vérifié seulement lorsqu'un numéro de processus est fourni."
+                  "en": "Checked only when a DM Apps document ID is given.",
+                  "fr": "Vérifié seulement lorsqu'un numéro de document DM Apps est fourni."
                 }
               },
               {
@@ -2457,12 +2457,12 @@
         ],
         "inputs": [
           {
-            "key": "process_id",
+            "key": "document_id",
             "widget": "text",
             "needs": "dmapps",
             "label": {
-              "en": "DM Apps Process ID (optional)",
-              "fr": "Numéro de processus dans DM Apps (facultatif)"
+              "en": "DM Apps document ID (optional)",
+              "fr": "Numéro de document dans DM Apps (facultatif)"
             },
             "help": {
               "en": "The lead region is read from DM Apps and compared with the cover header.",
@@ -2496,12 +2496,12 @@
         },
         "inputs": [
           {
-            "key": "process_id",
+            "key": "document_id",
             "widget": "text",
             "needs": "dmapps",
             "label": {
-              "en": "DM Apps Process ID (optional)",
-              "fr": "Numéro de processus dans DM Apps (facultatif)"
+              "en": "DM Apps document ID (optional)",
+              "fr": "Numéro de document dans DM Apps (facultatif)"
             },
             "help": {
               "en": "The publication's details are read from DM Apps and used wherever a box below is left empty. What you type in a box always wins.",

@@ -1417,12 +1417,12 @@ written against the contract proposed in Part II §3.1, and it does nothing
 until the endpoint's address is put in `.env`.
 
 - **`src/dmapps.py`** is the only module that knows the endpoint.
-  `DMAPPS_METADATA_URL` is the address with `{process_id}` where the number
-  goes; `DMAPPS_API_TOKEN`, when set, is sent as `Authorization: Token …`
+  `DMAPPS_METADATA_URL` is the address with `{document_id}` where the number
+  goes (changed from `{process_id}` on 1 December 2026; see §3.1); `DMAPPS_API_TOKEN`, when set, is sent as `Authorization: Token …`
   and is never stored in the database, a seed, or an export. Only digits are
-  accepted as a Process ID and only an http or https address is called. The
+  accepted as an ID and only an http or https address is called. The
   call uses the standard library and times out after 10 seconds.
-- **The Process ID box** is an input of `csas_pre_translation` and
+- **The document ID box** is an input of `csas_pre_translation` and
   `csas_final` marked `"needs": "dmapps"`. The Format page shows it only
   when the address is set, so nothing changes for users until then. A
   workflow looks details up when its option `metadata_source` is `dmapps`.
@@ -1436,7 +1436,7 @@ until the endpoint's address is put in `.env`.
   a value already in the document. New checks compare what the document
   holds with DM Apps: report number, ISBN, catalogue number, lead region in
   the cover header, and title (the last as "Check this"). They are left out
-  of the report when no Process ID was given. The lead-region check is also
+  of the report when no document ID was given. The lead-region check is also
   in the pre-translation Cover stage, beside the tick box it can replace.
 - **When the lookup fails** (no such process, DM Apps unreachable, not a
   number), the run carries on without the values and the page says what
@@ -1445,6 +1445,10 @@ until the endpoint's address is put in `.env`.
   trying the box before the real endpoint exists.
 
 To be settled with the endpoint (Part II §11):
+
+- *Done 2026-12-01:* the input box is keyed `document_id` and labelled "DM
+  Apps document ID", in the seeds, the Settings editor, the Format page
+  messages, and the command-line tool.
 
 - The address, the field names, and the authentication scheme. Field names
   appear only in the `csas` layout's facts, so a renamed field is a change
@@ -1456,7 +1460,7 @@ To be settled with the endpoint (Part II §11):
   each series are not known, and one ISSN field cannot hold both languages'
   numbers.
 - *Done 2026-11-30:* the Format page keeps a successful answer for five
-  minutes per Process ID and hands it to the run, so "Check again" makes no
+  minutes per document ID and hands it to the run, so "Check again" makes no
   new call. A failed lookup is not kept.
 - *Done 2026-11-30:* the pre-translation tick box "matches the lead region
   in the CSAS App" is left out when DM Apps gave a lead region (`skip_with`).
@@ -1880,9 +1884,9 @@ Legend: **A** auto-fix · **B** auto-check · **C** LLM check · **D** manual.
 
 Appendix 2 is *"everything in Appendix 1, plus"*. Crucially, the external
 publication metadata it needs is **available from a DM Apps endpoint keyed by
-Process ID** (see §3.1) — so these items become **A/B (auto-insert/verify)**
+document ID** (see §3.1) — so these items become **A/B (auto-insert/verify)**
 instead of manual:
-- Insert publication number in header / correct citation / catalog placeholder — **A** (fetched from DM Apps by Process ID, inserted into the placeholders)
+- Insert publication number in header / correct citation / catalog placeholder — **A** (fetched from DM Apps by document ID, inserted into the placeholders)
 - Release date in footer = anticipated posting date — **A/B** (DM Apps supplies the date; insert or verify against footer)
 - Confirm EN/FR correct citations match each other — **B** (needs both files; cross-doc compare)
 - Insert ISBN — **A** (from DM Apps)
@@ -1890,7 +1894,7 @@ instead of manual:
 - ISSN / copyright / open-license / catalog placeholder / citation order match template — **B**
 
 The post-translation pass is therefore a **two-file** operation (EN + FR) that,
-once the reviewer supplies a **Process ID**, can *fill in* the publication
+once the reviewer supplies a **document ID**, can *fill in* the publication
 metadata rather than ask the reviewer to transcribe it from dmApps. The only
 remaining bucket-**D** residue is the Word-only actions (Sensitivity dropdown,
 Accessibility Checker) and genuinely human judgments — not data entry.
@@ -1973,19 +1977,28 @@ These are **UI wiring changes plus calls into the shared engine** — they do no
 need new engine logic beyond what §4 builds. The post-translation review needs
 the EN+FR cross-file comparison, which is part of the engine's post stage.
 
-### 3.1 DM Apps integration — Process ID → publication metadata
+### 3.1 DM Apps integration — document ID → publication metadata
 
 The lead dev on **CSAS DM Apps** can stand up an endpoint that returns the
-relevant publication metadata given a **Process ID**. This is the single biggest
+relevant publication metadata given a **document ID**. This is the single biggest
 unlock for Appendix 2: it converts the "external metadata" items from manual
 transcription (bucket D) into auto-insert/verify (buckets A/B).
+
+*Changed 1 December 2026 from a Process ID.* One process can produce several
+publications (an advisory report, research documents, proceedings), each with
+its own number, ISBN, catalogue number, and title, so a Process ID can't say
+which publication's values to return. Appendix 2 says these values are in
+"the dmApps document record", so the endpoint is keyed on that record. The
+lead region belongs to the process and is returned from the document's
+process.
 
 **Proposed contract** (the app is the consumer; the exact field set is the DM Apps
 dev's call). A minimal, review-driven shape:
 
 ```
-GET /api/processes/{process_id}/publication-metadata   ->  200
+GET /api/documents/{document_id}/publication-metadata   ->  200
 {
+  "document_id": 6789,
   "process_id": 12345,
   "publication_number": "2024/045",
   "isbn_en": "978-0-660-XXXXX-X",
@@ -2005,7 +2018,7 @@ GET /api/processes/{process_id}/publication-metadata   ->  200
 ```
 
 **How the review engine uses it:**
-- The user enters a **Process ID** in the review UI (one field). The app calls
+- The user enters a **document ID** in the review UI (one field). The app calls
   the endpoint and stores the result in `ReviewContext.inputs` (§4).
 - **Verify (B):** wherever the document *already* contains a value (region in
   header, publication year, ISSN, report series, titles), compare it to the DM
@@ -2026,7 +2039,7 @@ GET /api/processes/{process_id}/publication-metadata   ->  200
 | **Coupling** | Wrap the call in one module, `src/dmapps.py`, returning a `namedtuple` (same boundary discipline as the repositories). The rest of the engine depends on the namedtuple, not on HTTP — so it's trivially fakeable in tests. |
 | **Availability** | The endpoint is an *enhancement*, not a hard dependency. If the Process ID is blank or the call fails, the metadata checks degrade gracefully to bucket **D** ("enter manually / verify in Word") rather than failing the review. The review must run fully offline. |
 | **Source of truth** | DM Apps is authoritative for *publication metadata*; the JSON spec / `regions` table stay authoritative for *template/style/org reference data*. Don't duplicate. |
-| **Caching** | Cache the response per Process ID for the session (it doesn't change mid-review). |
+| **Caching** | Cache the response per document ID for the session (it doesn't change mid-review). |
 
 This also subsumes part of §6: if DM Apps already knows the **lead Region**, the
 Region→mailing-address/email lookup can either come from DM Apps too (preferred,
@@ -2325,7 +2338,7 @@ The user asked about structural DB changes. **Minimal, and additive only.**
    `st.data_editor` style as the glossary editors.
 
    **No table is needed for the DM Apps publication metadata** — it's fetched
-   live per Process ID (§3.1) and held only in session state, not persisted
+   live per document ID (§3.1) and held only in session state, not persisted
    (it's authoritative upstream; caching a stale copy would be a liability).
 3. **`review_runs` audit table** (new, *optional but recommended*) — persist each
    review's outcome so the team has a record (and so a reviewer can reopen the
@@ -2404,8 +2417,8 @@ about these in the UI, not just here.
   mismatch.
 - **External metadata via DM Apps (§3.1).** Publication number, ISBN, catalog
   number, posting date, lead Region come from the DM Apps endpoint keyed by
-  Process ID — so they're insert/verify (A/B), not fabricated. Watch for: a
-  **wrong Process ID** silently inserting the wrong publication's numbers (mitigate
+  document ID — so they're insert/verify (A/B), not fabricated. Watch for: a
+  **wrong document ID** silently inserting the wrong publication's numbers (mitigate
   by echoing the fetched title/series back to the reviewer for confirmation before
   inserting); **endpoint downtime** (degrade to manual D, never block the review);
   and **field drift** between the document's placeholder format and the endpoint's
@@ -2476,7 +2489,7 @@ schema churn; everything after is incremental.
 Questions for management about the CSAS and Secondary processes are in §12.14.
 
 - **DM Apps endpoint shape (§3.1)** — confirm the exact field set the endpoint
-  will return for a Process ID, and whether it can include the lead region's
+  will return for a document ID, and whether it can include the lead region's
   **mailing address + generic email** (which would remove the need for a local
   `regions` table). Confirm auth mechanism and a non-prod URL for development.
 - **Insert vs. verify default** — when DM Apps supplies a value and the document

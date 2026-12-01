@@ -9,16 +9,18 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
-# Publication details from CSAS DM Apps, by Process ID. This is the only
-# module that knows the endpoint; the formatting engine sees a plain dict of
-# values (see as_values) and works the same with none.
+# Publication details from the CSAS DM Apps document record, by document ID.
+# A process can hold several publications, so the numbers are looked up per
+# document; the lead region comes from the document's process. This is the
+# only module that knows the endpoint; the formatting engine sees a plain
+# dict of values (see as_values) and works the same with none.
 #
-# DMAPPS_METADATA_URL is the address with {process_id} where the number goes,
-# for example https://dmapps/api/processes/{process_id}/publication-metadata.
+# DMAPPS_METADATA_URL is the address with {document_id} where the number goes,
+# for example https://dmapps/api/documents/{document_id}/publication-metadata.
 # DMAPPS_API_TOKEN, when set, is sent as "Authorization: Token <token>".
 
 TIMEOUT_SECONDS = 10
-_PROCESS_ID = re.compile(r"^\d{1,10}$")
+_DOCUMENT_ID = re.compile(r"^\d{1,10}$")
 _MONTHS = {
     "en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
            "November", "December"),
@@ -37,8 +39,8 @@ def is_configured():
     return bool(os.getenv("DMAPPS_METADATA_URL"))
 
 
-def _request(process_id):
-    url = os.getenv("DMAPPS_METADATA_URL").replace("{process_id}", process_id)
+def _request(document_id):
+    url = os.getenv("DMAPPS_METADATA_URL").replace("{document_id}", document_id)
     if not url.lower().startswith(("https://", "http://")):
         raise DmAppsError("not_configured", "DMAPPS_METADATA_URL is not a web address")
     headers = {"Accept": "application/json"}
@@ -50,13 +52,13 @@ def _request(process_id):
 
 # Returns the endpoint's JSON object. Raises DmAppsError, whose reason says
 # what to tell the user.
-def fetch_publication_metadata(process_id):
-    process_id = str(process_id or "").strip()
+def fetch_publication_metadata(document_id):
+    document_id = str(document_id or "").strip()
     if not is_configured():
         raise DmAppsError("not_configured")
-    if not _PROCESS_ID.match(process_id):
+    if not _DOCUMENT_ID.match(document_id):
         raise DmAppsError("bad_id")
-    request = _request(process_id)
+    request = _request(document_id)
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode("utf-8"))

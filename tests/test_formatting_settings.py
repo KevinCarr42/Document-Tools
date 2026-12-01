@@ -143,17 +143,17 @@ class TestWorkflowParts:
     def test_inputs(self):
         layout = next(item for item in SEED["publication_types"] if item["slug"] == "secondary")["body"]
         processing = copy.deepcopy(next(item for item in SEED["workflows"] if item["slug"] == "secondary_processing")["body"])
-        assert list(offered_inputs(processing, layout)) == ["process_id"]
+        assert list(offered_inputs(processing, layout)) == ["document_id"]
         body = copy.deepcopy(AUTHOR)
         offered = offered_inputs(body, layout)
-        assert list(offered) == ["doi", "process_id"]
+        assert list(offered) == ["doi", "document_id"]
         add_input(body, "doi", offered["doi"])
-        add_input(body, "process_id", offered["process_id"])
-        assert find_input(body, "process_id")["needs"] == "dmapps"
+        add_input(body, "document_id", offered["document_id"])
+        assert find_input(body, "document_id")["needs"] == "dmapps"
         assert find_input(body, "doi")["label"] == offered["doi"]
-        move_input(body, "process_id", -1)
-        assert [item["key"] for item in body["inputs"]] == ["process_id", "doi"]
-        delete_input(body, "process_id")
+        move_input(body, "document_id", -1)
+        assert [item["key"] for item in body["inputs"]] == ["document_id", "doi"]
+        delete_input(body, "document_id")
         assert [item["key"] for item in body["inputs"]] == ["doi"]
 
     def test_options(self):

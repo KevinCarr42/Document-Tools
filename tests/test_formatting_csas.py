@@ -449,7 +449,7 @@ class TestSeed:
         final = WORKFLOWS["csas_final"]
         assert final["second_document"] == "optional"
         assert [item["key"] for item in final["inputs"]] == [
-            "process_id", "report_number", "release_date", "isbn", "catalogue_number",
+            "document_id", "report_number", "release_date", "isbn", "catalogue_number",
         ]
 
     def test_no_sign_in_details(self):

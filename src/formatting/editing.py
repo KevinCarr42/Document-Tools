@@ -94,7 +94,7 @@ def delete_input(body, input_key):
 
 
 # What a workflow can ask the user to type: the values its layout reads from
-# a box (input key -> the fact's {"en", "fr"} name), and the DM Apps Process
+# a box (input key -> the fact's {"en", "fr"} name), and the DM Apps document
 # ID. Those it already asks for are left out.
 def offered_inputs(body, layout):
     offered = {}
@@ -102,14 +102,14 @@ def offered_inputs(body, layout):
         if fact.get("method") == "user_input":
             input_key = fact.get("input") or fact.get("key")
             offered[input_key] = fact.get("name") or {"en": input_key, "fr": input_key}
-    offered["process_id"] = {"en": "DM Apps Process ID (optional)", "fr": "Numéro de processus dans DM Apps (facultatif)"}
+    offered["document_id"] = {"en": "DM Apps document ID (optional)", "fr": "Numéro de document dans DM Apps (facultatif)"}
     asked = {item.get("key") for item in body.get("inputs") or []}
     return {input_key: name for input_key, name in offered.items() if input_key not in asked}
 
 
 def add_input(body, input_key, name):
     item = {"key": input_key, "widget": "text", "label": dict(name)}
-    if input_key == "process_id":
+    if input_key == "document_id":
         item["needs"] = "dmapps"
     body.setdefault("inputs", []).append(item)
 

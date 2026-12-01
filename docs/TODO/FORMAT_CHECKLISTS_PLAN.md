@@ -67,7 +67,7 @@ tests pass, but nothing has been tried on real submissions yet.
 - **AI checks** use the `format` model task and three seeded prompts, and
   their cost is recorded.
 - **DM Apps metadata** fills the report number, ISBN, catalogue number, and
-  release date from a Process ID. It is written against a *proposed*
+  release date from a DM Apps document ID. It is written against a *proposed*
   contract and does nothing until `DMAPPS_METADATA_URL` is set.
   `scripts/dmapps_stub.py` stands in for the endpoint until it exists.
 
@@ -97,8 +97,10 @@ tests pass, but nothing has been tried on real submissions yet.
 - [x] The AI prompts still describe address markers as digits after a name, although the address items now send `<sup>` marks. Reword them when tuning on the real model. *Done 2026-11-30.*
 - [ ] Remove the built-in Format page fallback once every deployment has run the seed script.
 
+### DM Apps endpoint (Kevin)
+- [ ] Build the endpoint in DM Apps and set its address and token in `.env`. The steps are in `FORMAT_OPEN_QUESTIONS.md`.
+
 ### Waiting on others
-- [ ] DM Apps endpoint: the address, field names, and authentication (Part II §11).
 - [x] Decisions in §O.3: the size prompt, fixes for authors, whether the regional checklist is on by default, a regional author app, author-run excerpts, and hosting. *Done 2026-12-01: every current default stays, and the author app is hosted as a second container. Fixes for authors and the regional author app went to the Science Publications team.*
 - [ ] The Science Publications team to confirm fixes for authors, and say whether the regional copyedit checklist is offered on the author app.
 - [ ] Whether the app's completed checklist can replace the signed Formatting Checklist.

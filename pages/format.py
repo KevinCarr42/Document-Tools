@@ -270,7 +270,7 @@ def _render_workflow(page_state, running, workflow):
     for item in definition.get("inputs") or []:
         if item.get("stages") and not set(item["stages"]) & set(stage_keys):
             continue
-        # The Process ID box appears once the DM Apps address is set up.
+        # The DM Apps document ID box appears once the DM Apps address is set up.
         if item.get("needs") == "dmapps" and not dmapps.is_configured():
             continue
         if item.get("widget") == "choice":
@@ -381,9 +381,9 @@ def _render_workflow(page_state, running, workflow):
         st.divider()
         looked_up = result.get("metadata")
         if looked_up is not None and looked_up["status"] == "ok":
-            st.caption(t("format.metadata_ok", process_id=looked_up["process_id"]))
+            st.caption(t("format.metadata_ok", document_id=looked_up["document_id"]))
         elif looked_up is not None:
-            st.warning(t(f"format.metadata_{looked_up['status']}", process_id=looked_up["process_id"]))
+            st.warning(t(f"format.metadata_{looked_up['status']}", document_id=looked_up["document_id"]))
         outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
 
         st.divider()

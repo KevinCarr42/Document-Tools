@@ -17,9 +17,10 @@ from src.i18n import TRANSLATIONS
 from tests.test_formatting_csas import LAYOUT, LISTS, SEED, TEMPLATE_DIR, WORKFLOWS, needs_templates
 from tests.test_formatting_rules import _rule, _workflow
 
-URL = "https://dmapps.example/api/processes/{process_id}/publication-metadata"
+URL = "https://dmapps.example/api/documents/{document_id}/publication-metadata"
 PAYLOAD = {
-    "process_id": 1407,
+    "document_id": 1407,
+    "process_id": 512,
     "publication_number": "2026/012",
     "isbn_en": "978-0-660-77394-0",
     "isbn_fr": "978-0-660-77395-7",
@@ -63,9 +64,9 @@ def endpoint(monkeypatch):
     return urlopen
 
 
-def _reason(process_id):
+def _reason(document_id):
     with pytest.raises(DmAppsError) as raised:
-        fetch_publication_metadata(process_id)
+        fetch_publication_metadata(document_id)
     return raised.value.reason
 
 
@@ -73,7 +74,7 @@ class TestFetch:
     def test_the_request(self, endpoint):
         assert fetch_publication_metadata(" 1407 ") == PAYLOAD
         request, timeout = endpoint.requests[0]
-        assert request.full_url == "https://dmapps.example/api/processes/1407/publication-metadata"
+        assert request.full_url == "https://dmapps.example/api/documents/1407/publication-metadata"
         assert request.get_header("Authorization") == "Token secret-token"
         assert timeout == dmapps.TIMEOUT_SECONDS
 
@@ -87,13 +88,13 @@ class TestFetch:
         assert not dmapps.is_configured()
         assert _reason("1407") == "not_configured"
 
-    @pytest.mark.parametrize("process_id", ["", "abc", "12/../3", "1407?x=1", "-5", None])
-    def test_only_a_number_is_sent(self, endpoint, process_id):
-        assert _reason(process_id) == "bad_id"
+    @pytest.mark.parametrize("document_id", ["", "abc", "12/../3", "1407?x=1", "-5", None])
+    def test_only_a_number_is_sent(self, endpoint, document_id):
+        assert _reason(document_id) == "bad_id"
         assert endpoint.requests == []
 
     def test_an_address_that_is_not_a_web_address_is_refused(self, endpoint, monkeypatch):
-        monkeypatch.setenv("DMAPPS_METADATA_URL", "file:///etc/{process_id}")
+        monkeypatch.setenv("DMAPPS_METADATA_URL", "file:///etc/{document_id}")
         assert _reason("1407") == "not_configured"
         assert endpoint.requests == []
 
@@ -160,11 +161,11 @@ class TestFacts:
 
 
 class TestSeed:
-    def test_the_process_id_is_asked_for_only_when_dm_apps_is_set_up(self):
+    def test_the_document_id_is_asked_for_only_when_dm_apps_is_set_up(self):
         for slug in ("csas_pre_translation", "csas_final"):
             body = WORKFLOWS[slug]
             assert body["options"]["metadata_source"] == "dmapps"
-            item = next(item for item in body["inputs"] if item["key"] == "process_id")
+            item = next(item for item in body["inputs"] if item["key"] == "document_id")
             assert item["needs"] == "dmapps"
         assert "inputs" not in WORKFLOWS["csas_regional_copyedit"]
 
@@ -179,7 +180,7 @@ class TestSeed:
     def test_page_messages_exist(self):
         for status in ("ok", "not_found", "bad_id", "unavailable", "not_configured"):
             for language in ("en", "fr"):
-                assert "{process_id}" in TRANSLATIONS[language][f"format.metadata_{status}"]
+                assert "{document_id}" in TRANSLATIONS[language][f"format.metadata_{status}"]
 
     def test_the_token_is_never_in_a_seed_or_the_template_file(self):
         root = Path(__file__).resolve().parent.parent
@@ -272,28 +273,28 @@ class TestCommandLine:
         results = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
         return results["records"][0]["status"], results["metadata"]
 
-    def test_a_process_id_fills_the_metadata(self, endpoint, monkeypatch, tmp_path):
-        status, looked_up = self._run(monkeypatch, tmp_path, {"process_id": "1407"}, {"metadata_source": "dmapps"})
+    def test_a_document_id_fills_the_metadata(self, endpoint, monkeypatch, tmp_path):
+        status, looked_up = self._run(monkeypatch, tmp_path, {"document_id": "1407"}, {"metadata_source": "dmapps"})
         assert status == "pass"
-        assert looked_up == {"status": "ok", "process_id": "1407"}
+        assert looked_up == {"status": "ok", "document_id": "1407"}
 
     def test_a_failed_lookup_does_not_stop_the_run(self, endpoint, monkeypatch, tmp_path):
         endpoint.answer = urllib.error.URLError("no route")
-        status, looked_up = self._run(monkeypatch, tmp_path, {"process_id": "1407"}, {"metadata_source": "dmapps"})
+        status, looked_up = self._run(monkeypatch, tmp_path, {"document_id": "1407"}, {"metadata_source": "dmapps"})
         assert status == "problem"
-        assert looked_up == {"status": "unavailable", "process_id": "1407"}
+        assert looked_up == {"status": "unavailable", "document_id": "1407"}
 
     def test_an_answer_from_the_page_is_used_without_a_call(self, endpoint, monkeypatch, tmp_path):
         status, looked_up = self._run(
-            monkeypatch, tmp_path, {"process_id": "1407"}, {"metadata_source": "dmapps"}, payload=PAYLOAD,
+            monkeypatch, tmp_path, {"document_id": "1407"}, {"metadata_source": "dmapps"}, payload=PAYLOAD,
         )
         assert status == "pass"
-        assert looked_up == {"status": "ok", "process_id": "1407"}
+        assert looked_up == {"status": "ok", "document_id": "1407"}
         assert endpoint.requests == []
 
     def test_nothing_is_looked_up_without_an_id_or_for_another_workflow(self, endpoint, monkeypatch, tmp_path):
         assert self._run(monkeypatch, tmp_path, {}, {"metadata_source": "dmapps"})[1] is None
-        assert self._run(monkeypatch, tmp_path, {"process_id": "1407"}, {})[1] is None
+        assert self._run(monkeypatch, tmp_path, {"document_id": "1407"}, {})[1] is None
         assert endpoint.requests == []
 
 
@@ -306,19 +307,19 @@ class TestPageCache:
         yield
         format_check._publication_metadata.clear()
 
-    def test_the_same_process_id_is_asked_once(self, endpoint):
-        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": "1407"}) == PAYLOAD
-        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": " 1407 "}) == PAYLOAD
+    def test_the_same_document_id_is_asked_once(self, endpoint):
+        assert format_check._cached_metadata(self.WORKFLOW, {"document_id": "1407"}) == PAYLOAD
+        assert format_check._cached_metadata(self.WORKFLOW, {"document_id": " 1407 "}) == PAYLOAD
         assert len(endpoint.requests) == 1
 
     def test_a_failure_is_not_kept(self, endpoint):
         endpoint.answer = urllib.error.URLError("no route")
-        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": "1407"}) is None
+        assert format_check._cached_metadata(self.WORKFLOW, {"document_id": "1407"}) is None
         endpoint.answer = json.dumps(PAYLOAD).encode("utf-8")
-        assert format_check._cached_metadata(self.WORKFLOW, {"process_id": "1407"}) == PAYLOAD
+        assert format_check._cached_metadata(self.WORKFLOW, {"document_id": "1407"}) == PAYLOAD
         assert len(endpoint.requests) == 2
 
     def test_nothing_is_asked_for_another_workflow(self, endpoint):
         other = self.WORKFLOW._replace(definition={})
-        assert format_check._cached_metadata(other, {"process_id": "1407"}) is None
+        assert format_check._cached_metadata(other, {"document_id": "1407"}) is None
         assert endpoint.requests == []
