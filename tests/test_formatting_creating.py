@@ -136,6 +136,15 @@ class TestNewWorkflows:
         definitions.publish("workflow", slug, "First version")
         assert slug in offered_workflows(db_path, ("staff", "both"))
 
+    def test_workflows_are_offered_in_the_order_set_not_by_publication_type(self, db_path):
+        first = create_workflow(db_path, blank_workflow("Any document check", "Vérification"), None, "user")
+        definitions = DefinitionRepository(db_path)
+        definitions.publish("workflow", first, "First version")
+        offered = list(offered_workflows(db_path, ("staff", "both")))
+        assert offered[-1] == first
+        WorkflowRepository(db_path).reorder([first, *[slug for slug in offered if slug != first]])
+        assert list(offered_workflows(db_path, ("staff", "both")))[0] == first
+
     def test_names_that_collide_get_their_own_slug(self, db_path):
         first = create_workflow(db_path, blank_workflow("Secondary author", "Auteur"))
         second = create_workflow(db_path, blank_workflow("Secondary author", "Auteur"))

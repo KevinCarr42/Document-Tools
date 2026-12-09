@@ -435,9 +435,12 @@ with col:
     language = get_lang()
     choice = CLEANUP
     if workflows:
+        # The built-in clean-up options come first; a published "cleanup"
+        # workflow takes its place in the order set in Settings.
+        options = list(workflows) if CLEANUP in workflows else [CLEANUP, *workflows]
         choice = st.selectbox(
             t("format.workflow_label"),
-            options=[CLEANUP, *[slug for slug in workflows if slug != CLEANUP]],
+            options=options,
             format_func=lambda option: (
                 pick(workflows[option].definition.get("name"), language) if option in workflows
                 else t("format.workflow_cleanup")

@@ -231,7 +231,7 @@
       "slug": "secondary_author",
       "audience": "both",
       "publication_type": "secondary",
-      "sort_order": 10,
+      "sort_order": 50,
       "body": {
         "name": {"en": "Secondary publications: author formatting checklist",
                  "fr": "Publications secondaires : liste de vérification de la mise en forme pour les auteurs"},
@@ -520,7 +520,7 @@
       "slug": "secondary_processing",
       "audience": "staff",
       "publication_type": "secondary",
-      "sort_order": 20,
+      "sort_order": 60,
       "body": {
         "name": {"en": "Secondary publications: processing",
                  "fr": "Publications secondaires : traitement"},

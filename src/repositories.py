@@ -352,6 +352,13 @@ class WorkflowRepository:
         self._conn.execute("UPDATE workflows SET audience = ? WHERE slug = ?", (audience, slug))
         self._conn.commit()
 
+    # Numbers the workflows 10, 20, 30… in the order given, leaving gaps so a
+    # new workflow can go in between.
+    def reorder(self, slugs):
+        for position, slug in enumerate(slugs, start=1):
+            self._conn.execute("UPDATE workflows SET sort_order = ? WHERE slug = ?", (position * 10, slug))
+        self._conn.commit()
+
     def soft_delete(self, workflow_id):
         wf = self.get_by_id(workflow_id)
         if wf is None:

@@ -503,6 +503,39 @@ def _render_restore(db_path):
             st.rerun()
 
 
+# Every formatting workflow in one list, in the order users see them.
+# headers is slug -> workflow header, already in that order.
+def _render_order(db_path, headers, labels):
+    if len(headers) < 2:
+        return
+    audience_labels = {
+        "staff": t("fmt.wf.audience_staff"),
+        "author": t("fmt.wf.audience_author"),
+        "both": f"{t('fmt.wf.audience_staff')} · {t('fmt.wf.audience_author')}",
+    }
+    slugs = list(headers)
+    with st.expander(t("fmt.wf.order")):
+        st.caption(t("fmt.wf.order_caption"))
+        for position, slug in enumerate(slugs):
+            name_column, up_column, down_column = st.columns([8, 1, 1], vertical_alignment="center")
+            name_column.markdown(f"{labels[slug]}  \n:gray[{audience_labels.get(headers[slug].audience, '')}]")
+            moved = None
+            if up_column.button(
+                    " ", icon=":material/arrow_upward:", help=t("fmt.wf.order_up"),
+                    key=f"fmt_order_up_{slug}", disabled=position == 0,
+            ):
+                moved = position - 1
+            if down_column.button(
+                    " ", icon=":material/arrow_downward:", help=t("fmt.wf.order_down"),
+                    key=f"fmt_order_down_{slug}", disabled=position == len(slugs) - 1,
+            ):
+                moved = position + 1
+            if moved is not None:
+                slugs[position], slugs[moved] = slugs[moved], slugs[position]
+                WorkflowRepository(db_path).reorder(slugs)
+                st.rerun()
+
+
 def _render_audience(db_path, header):
     st.caption(t("fmt.wf.shown_to"))
     staff_column, author_column, _ = st.columns([1, 1, 4])
@@ -835,6 +868,7 @@ def render_workflows(db_path):
             headers[header.slug] = header
             labels[header.slug] = pick(body.get("name"), language) or header.name
     _render_new_workflow(db_path, labels, language)
+    _render_order(db_path, headers, labels)
     _render_restore(db_path)
     if not headers:
         st.info(t("fmt.wf.none"))

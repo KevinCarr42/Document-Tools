@@ -22,15 +22,11 @@ OfferedWorkflow = namedtuple("OfferedWorkflow", ["slug", "definition", "layout",
 
 
 # slug -> OfferedWorkflow for every published formatting workflow shown to one
-# of the audiences, grouped by publication type and in sort order.
+# of the audiences, in the order set under "Order in lists".
 def offered_workflows(db_path, audiences):
     definitions = DefinitionRepository(db_path)
-    headers = sorted(
-        WorkflowRepository(db_path).list_active(task="format"),
-        key=lambda workflow: (workflow.publication_type or "", workflow.sort_order),
-    )
     offered = {}
-    for workflow in headers:
+    for workflow in WorkflowRepository(db_path).list_active(task="format"):
         live = definitions.live("workflow", workflow.slug)
         if workflow.audience in audiences and live is not None:
             offered[workflow.slug] = OfferedWorkflow(workflow.slug, *load_workflow(db_path, workflow.slug), live.version)

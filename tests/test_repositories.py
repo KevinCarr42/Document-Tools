@@ -136,6 +136,16 @@ class TestWorkflowRepository:
         assert [w.slug for w in repo.list_active()] == ["proof"]
         assert [w.slug for w in repo.list_active(task="format")] == ["a_format", "b_format"]
 
+    def test_reorder_numbers_workflows_in_the_order_given(self):
+        repo = WorkflowRepository(":memory:")
+        repo.create("first", "First", task="format", sort_order=10)
+        repo.create("second", "Second", task="format", sort_order=10)
+        repo.create("third", "Third", task="format", sort_order=30)
+        repo.reorder(["third", "first", "second"])
+        assert [(w.slug, w.sort_order) for w in repo.list_active(task="format")] == [
+            ("third", 10), ("first", 20), ("second", 30),
+        ]
+
     def test_locked_workflow_refuses_delete(self):
         repo = WorkflowRepository(":memory:")
         wf = repo.create("locked", "L", locked=True)

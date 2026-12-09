@@ -811,7 +811,7 @@
       "slug": "csas_regional_copyedit",
       "audience": "both",
       "publication_type": "csas",
-      "sort_order": 10,
+      "sort_order": 20,
       "body": {
         "name": {
           "en": "CSAS: regional proofreading and copyediting checklist",
@@ -1391,7 +1391,7 @@
       "slug": "csas_pre_translation",
       "audience": "staff",
       "publication_type": "csas",
-      "sort_order": 20,
+      "sort_order": 30,
       "body": {
         "name": {
           "en": "CSAS: pre-translation formatting",
@@ -2479,7 +2479,7 @@
       "slug": "csas_final",
       "audience": "staff",
       "publication_type": "csas",
-      "sort_order": 30,
+      "sort_order": 40,
       "body": {
         "name": {
           "en": "CSAS: post-translation, metadata, and accessibility",

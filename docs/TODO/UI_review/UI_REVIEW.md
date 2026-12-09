@@ -512,8 +512,11 @@ Each change below removes a section or a "but" from the guide:
    workflow's built-in templates. The task isn't well defined yet, so split it into two stages:
    **upload a new template**, then **check the new template**. Two needs drive it: giving authors
    the DOCX templates, and updating the app when Science Publications updates a template.
-2. **Workflow order (§3.2):** **set by admins**, not alphabetical. Add "order in lists" to the
-   workflow editor (§3.2 Option A).
+2. **Workflow order (§3.2):** **set by admins**, not alphabetical. **Done:** Settings › Formatting ›
+   Workflows has an "Order in lists" panel with ↑/↓ buttons. The order is one sequence across all
+   workflows (no longer grouped by publication type), applies to the Format page and the author app,
+   and takes effect immediately. A published Clean-up workflow follows the order too; the built-in
+   clean-up options stay first only when there is no Clean-up workflow.
 3. **Multi-select (§3.2 B):** **on hold for team discussion.** The current leaning is to allow any
    combination and to save combinations in the database so the whole team can use groups others
    defined. Added as question 13 in `docs/TODO/FORMAT_OPEN_QUESTIONS.md`.
