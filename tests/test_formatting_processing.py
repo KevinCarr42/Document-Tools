@@ -597,7 +597,7 @@ class TestCleanupOnTheFormatPage:
         ]
         assert page.selectbox[0].value == "cleanup"
         assert [box.label for box in _stage_boxes(page).values()] == [
-            "Clean up", "Template styles", "Numbers and punctuation", "Finalise",
+            "Clean up", "Template styles", "Numbers and punctuation", "Finalize",
         ]
         assert [radio.label for radio in page.radio] == [
             "Apply a CSAS formatting template", "Localize numbers and punctuation",

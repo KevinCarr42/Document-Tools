@@ -155,7 +155,7 @@ def render():
     workflows = workflow_repo.list_active()
     workflow_slugs = [wf.slug for wf in workflows]
     
-    pick_options = ["__new__"] + workflow_slugs
+    pick_options = workflow_slugs + ["__new__"]
     selected = st.selectbox(
         t("settings.workflows.select"),
         options=pick_options,

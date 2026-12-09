@@ -50,10 +50,10 @@ def _refine_model(mode, assignment):
     return assignment[f"{mode}_model"]
 
 
-def _refine_mode_label(mode, assignment):
+def _refine_mode_label(mode):
     if mode == "max":
-        return t("proofread.refine.mode_max", model=REFINE_ESCALATION_MODEL)
-    return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
+        return t("proofread.refine.mode_max")
+    return t(f"settings.models.mode.{mode}")
 
 
 def _refine_selection(result, instruction, paragraph_text):
@@ -146,7 +146,7 @@ with col:
         st.caption(selected_workflow.description)
     
     target = st.file_uploader(
-        t("proofread.uploader_target"),
+        t("proofread.uploader_target") if selected_workflow.requires_source else t("proofread.uploader_document"),
         type=["docx"],
         key="proofread_target_uploader",
         disabled=running,
@@ -165,21 +165,21 @@ with col:
     low_data = low_data_mode(DEFAULT_DB_PATH)
     
     
-    def _mode_label(mode):
-        return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
-    
-    
-    model_mode = st.radio(
-        t("proofread.model_mode_label"),
-        options=MODEL_MODES,
-        index=MODEL_MODES.index(assignment["default_mode"]),
-        format_func=_mode_label,
-        horizontal=True,
-        help=t("proofread.model_mode_help"),
-        key=f"proofread_model_mode__{prompt_task}",
-        disabled=running or low_data,
-    )
-    
+    # Low data mode runs every task on one model, so there is nothing to choose.
+    model_mode = assignment["default_mode"]
+    if not low_data:
+        models_in_use = t("settings.models.models_in_use", fast=assignment["fast_model"], high=assignment["high_model"])
+        model_mode = st.radio(
+            t("proofread.model_mode_label"),
+            options=MODEL_MODES,
+            index=MODEL_MODES.index(assignment["default_mode"]),
+            format_func=lambda mode: t(f"settings.models.mode.{mode}"),
+            horizontal=True,
+            help=f"{t('proofread.model_mode_help')}\n\n{models_in_use}",
+            key=f"proofread_model_mode__{prompt_task}",
+            disabled=running,
+        )
+
     if low_data:
         max_iterations = 1
         st.caption(t("low_data.one_pass"))
@@ -322,15 +322,21 @@ with col:
             key="proofread_refine_paragraphs",
             disabled=running,
         )
-        refine_mode = st.radio(
-            t("proofread.model_mode_label"),
-            options=refine_modes,
-            format_func=lambda mode: _refine_mode_label(mode, refine_assignment),
-            horizontal=True,
-            help=t("proofread.refine.mode_help"),
-            key="proofread_refine_mode",
-            disabled=running or low_data,
-        )
+        refine_mode = refine_modes[0]
+        if not low_data:
+            refine_models_in_use = t(
+                "proofread.refine.models_in_use",
+                fast=refine_assignment["fast_model"], high=refine_assignment["high_model"], max=REFINE_ESCALATION_MODEL,
+            )
+            refine_mode = st.radio(
+                t("proofread.model_mode_label"),
+                options=refine_modes,
+                format_func=_refine_mode_label,
+                horizontal=True,
+                help=f"{t('proofread.refine.mode_help')}\n\n{refine_models_in_use}",
+                key="proofread_refine_mode",
+                disabled=running,
+            )
 
         terms = instruction_terms(instruction)
         refine_indices, selection_error = _refine_selection(result, instruction, paragraph_text)
@@ -347,11 +353,11 @@ with col:
             ))
             refine_words = sum(len(result["paragraphs"][index].split()) for index in refine_indices)
             models_by_label = {
-                _refine_mode_label(mode, refine_assignment): _refine_model(mode, refine_assignment)
+                _refine_mode_label(mode): _refine_model(mode, refine_assignment)
                 for mode in refine_modes
             }
             show_words_cost_estimate(
-                "proofread", models_by_label, _refine_mode_label(refine_mode, refine_assignment),
+                "proofread", models_by_label, _refine_mode_label(refine_mode),
                 refine_words, refine_passes,
             )
             if st.button(t("proofread.refine.button"), type="primary", disabled=running):

@@ -28,14 +28,13 @@ with col:
     running = page_state.job_running()
     
     source_language = st.radio(
-        "Translation Language",
+        t("translate.direction_label"),
         options=["en", "fr"],
         format_func=lambda code: t(f"translate.direction_{code}"),
         horizontal=True,
-        label_visibility="collapsed",
         disabled=running,
     )
-    
+
     uploaded = st.file_uploader(
         t("translate.uploader"),
         type=["docx"],
@@ -43,7 +42,9 @@ with col:
         key="translate_uploader",
         disabled=running,
     )
-    
+    if uploaded is None:
+        st.caption(t("translate.large_files"))
+
     page_state.reset_if_new_upload(uploaded, "translated_file_id")
     
     if uploaded is not None:
@@ -140,20 +141,22 @@ with col:
             low_data = low_data_mode(DEFAULT_DB_PATH)
             
             
-            def _mode_label(mode):
-                return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
-            
-            
-            proofread_mode = st.radio(
-                t("proofread.model_mode_label"),
-                options=MODEL_MODES,
-                index=MODEL_MODES.index(assignment["default_mode"]),
-                format_func=_mode_label,
-                horizontal=True,
-                help=t("proofread.model_mode_help"),
-                key="translate_proofread_model_mode",
-                disabled=running or low_data,
-            )
+            # Low data mode runs every task on one model, so there is nothing to choose.
+            proofread_mode = assignment["default_mode"]
+            if not low_data:
+                models_in_use = t(
+                    "settings.models.models_in_use", fast=assignment["fast_model"], high=assignment["high_model"],
+                )
+                proofread_mode = st.radio(
+                    t("proofread.model_mode_label"),
+                    options=MODEL_MODES,
+                    index=MODEL_MODES.index(assignment["default_mode"]),
+                    format_func=lambda mode: t(f"settings.models.mode.{mode}"),
+                    horizontal=True,
+                    help=f"{t('proofread.model_mode_help')}\n\n{models_in_use}",
+                    key="translate_proofread_model_mode",
+                    disabled=running,
+                )
             if low_data:
                 proofread_iterations = 1
                 st.caption(t("low_data.one_pass"))

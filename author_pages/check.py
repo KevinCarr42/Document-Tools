@@ -57,6 +57,8 @@ with col:
         key="author_uploader",
         disabled=running,
     )
+    if uploaded is None:
+        st.caption(t("author.large_files"))
     if uploaded is None and st.session_state.author_file_id is not None:
         page_state.reset()
     if uploaded is not None and st.session_state.author_file_id != uploaded.file_id:

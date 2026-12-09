@@ -181,7 +181,7 @@
           {
             "key": "finalize",
             "name": {
-              "en": "Finalise",
+              "en": "Finalize",
               "fr": "Finaliser"
             },
             "on_by_default": true,

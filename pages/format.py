@@ -248,8 +248,10 @@ def _render_workflow(page_state, running, workflow):
     if description:
         st.caption(description)
 
-    st.markdown(f"**{t('format.stages_label')}**")
-    stage_keys = render_stage_choices(definition, f"format_stage_{workflow.slug}", running)
+    with st.container(border=True):
+        st.markdown(f"**{t('format.stages_label')}**")
+        stage_keys = render_stage_choices(definition, f"format_stage_{workflow.slug}", running)
+    st.markdown(f"**{t('format.options_label')}**")
     apply_fixes = st.checkbox(
         t("format.apply_fixes"),
         value=(definition.get("options") or {}).get("apply_fixes_default", True),

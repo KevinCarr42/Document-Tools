@@ -26,15 +26,12 @@ ADMIN_VIEWS = ("models", "workflows", "costs", "formatting")
 
 
 def _render_hub():
-    col1, col2 = st.columns([1, 4], vertical_alignment="bottom")
-    with col1:
-        st.markdown(f"### {t('settings.lang')}")
-        st.space("small")
-    with col2:
+    # One row that wraps as a whole, so the heading itself never breaks mid-word.
+    with st.container(horizontal=True, vertical_alignment="center", gap="large"):
+        st.markdown(f"### {t('settings.lang')}", width="content")
         if st.button(t("lang.toggle_label"), key="lang_toggle"):
             toggle_lang()
             st.rerun()
-        st.space("xsmall")
     
     if is_admin():
         st.write("")

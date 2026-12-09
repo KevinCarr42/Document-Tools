@@ -46,20 +46,20 @@ with col:
     assignment = active_task_assignment("summary", DEFAULT_DB_PATH)
     
     
-    def _mode_label(mode):
-        return f"{t(f'settings.models.mode.{mode}')} ({assignment[f'{mode}_model']})"
-    
-    
-    model_mode = st.radio(
-        t("summary.model_mode_label"),
-        options=MODEL_MODES,
-        index=MODEL_MODES.index(assignment["default_mode"]),
-        format_func=_mode_label,
-        horizontal=True,
-        help=t("summary.model_mode_help"),
-        key="summary_model_mode",
-        disabled=running or low_data_mode(DEFAULT_DB_PATH),
-    )
+    # Low data mode runs every task on one model, so there is nothing to choose.
+    model_mode = assignment["default_mode"]
+    if not low_data_mode(DEFAULT_DB_PATH):
+        models_in_use = t("settings.models.models_in_use", fast=assignment["fast_model"], high=assignment["high_model"])
+        model_mode = st.radio(
+            t("summary.model_mode_label"),
+            options=MODEL_MODES,
+            index=MODEL_MODES.index(assignment["default_mode"]),
+            format_func=lambda mode: t(f"settings.models.mode.{mode}"),
+            horizontal=True,
+            help=f"{t('summary.model_mode_help')}\n\n{models_in_use}",
+            key="summary_model_mode",
+            disabled=running,
+        )
     
     target = st.file_uploader(
         t("summary.uploader"),

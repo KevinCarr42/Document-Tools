@@ -66,11 +66,11 @@ def render():
     labels = {section: t(f"fmt.section.{section}") for section in SECTIONS}
     if st.session_state.get("fmt_section") not in SECTIONS:
         st.session_state["fmt_section"] = SECTIONS[0]
-    section = st.radio(
+    section = st.segmented_control(
         t("settings.formatting"),
         options=SECTIONS,
         format_func=lambda value: labels[value],
-        horizontal=True,
+        required=True,
         label_visibility="collapsed",
         key="fmt_section",
     )

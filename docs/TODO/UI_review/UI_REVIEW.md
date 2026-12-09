@@ -74,9 +74,11 @@ Also:
 
 - **Upload labels are inconsistent.** Some uploaders show a label ("Upload Document to Summarize",
   "Translated document (required)") and some hide it. Always show it.
-- **"2GB per file"** comes from Streamlit's `maxUploadSize = 2048` and contradicts the real limits
-  (≤10 MB for translation, and the max size setting for authors). Set `server.maxUploadSize` to a
-  realistic value, or add a caption under each uploader with the real limit.
+- **"2GB per file" stays.** Real submitted DOCX files are this large, and users can't be expected to
+  shrink images themselves, so the app must accept them and shrink them itself. The only issue is
+  that the uploader doesn't say what happens to a large file. Where a smaller size is needed, add a
+  caption under the uploader, for example "Large files are fine. Anything over 10 MB is shrunk
+  automatically before translating." Do **not** lower `server.maxUploadSize`.
 - **Results use `type="tertiary"` download buttons** (blue text links). On a long Format result,
   the download links sit below the full report (see `format_result.png`). Use a primary button for
   the main output and move the download block **above** the long report, or repeat it there.
@@ -136,7 +138,10 @@ The same idea goes by several names:
 Good: a short flow, an optional format check in an expander, and proofreading offered after the
 translation.
 
-- The caption says "≤10 MB", but nothing near the uploader says so.
+- The caption says the file "will be shrunk to ≤10 MB if needed". Good, but it sits above the
+  direction radio, away from the uploader. Move it under the uploader as the reassurance line from
+  §1.2. Once a file is chosen and it is over 10 MB, the existing `translate.shrink_info` message
+  already covers it.
 - **"Maximum image size reduction"** is ambiguous: is it a limit or the strongest setting? Rename it
   "Shrink images as much as possible (lower quality)".
 - After translating, the proofreading block repeats the Proofread page's controls (model, passes)
@@ -214,7 +219,9 @@ recompressed").
 This is the cleanest page in the project: a clear title, intro, checklist, and upload, with the
 language toggle beside the title. **Use it as the model for the staff pages.** Small items:
 
-- It shows "2GB per file" while the real limit is the "max document size" setting.
+- Large uploads are already handled well: over the "max document size" setting, the author is
+  offered a one-click shrink. Mention that up front under the uploader ("Large files are fine; we'll
+  offer to make them smaller") so authors don't shrink images themselves or give up.
 - Once the "language" button is pressed, its label should read "English" (it does), but put it in
   the top-right corner, where GC sites put it.
 
@@ -405,18 +412,21 @@ Specific pages:
 
 ## 5. Smaller fixes (quick wins)
 
-- [ ] `/translate` → "Page not found" dialog (§1.1)
-- [ ] `proofread.refine.glossary_exists` points to "Settings > Glossary", which doesn't exist (§1.6)
-- [ ] "Finalise" vs "Localize" spelling (§1.6)
-- [ ] Hide model IDs in the Fast / High quality radios; hide the radio in low data mode (§1.3)
-- [ ] "Translated document (required)" label on Target-only review (§2.3)
-- [ ] Settings › Workflows opens on "+ Add new workflow" instead of an existing workflow (§3.3)
-- [ ] Format: stage tick boxes visually separate from the option tick boxes (§2.4)
+- [x] `/translate` → "Page not found" dialog (§1.1)
+- [x] `proofread.refine.glossary_exists` points to "Settings > Glossary", which doesn't exist (§1.6)
+- [x] "Finalise" vs "Localize" spelling (§1.6)
+- [x] Hide model IDs in the Fast / High quality radios; hide the radio in low data mode (§1.3)
+- [x] "Translated document (required)" label on Target-only review (§2.3)
+- [x] Settings › Workflows opens on "+ Add new workflow" instead of an existing workflow (§3.3)
+- [x] Format: stage tick boxes visually separate from the option tick boxes (§2.4)
 - [ ] Format: "Found: *Name*" wording for tables (§2.4)
-- [ ] Unlabeled direction radio on Translate (§2.1)
-- [ ] Uploaders say "2GB per file" (§1.2)
-- [ ] Settings › Formatting sections: tabs instead of a radio group (§3.4)
-- [ ] Settings home: "Language" heading wraps to "Languag / e" at narrow widths
+  *(Not done: Word comments are placed by matching the excerpt text, so the table number can't be
+  added to the excerpt. It needs to go into the finding's message parameters instead, which is a
+  bigger change.)*
+- [x] Unlabeled direction radio on Translate (§2.1)
+- [x] Add a line under the uploaders saying large files are shrunk automatically (keep the 2 GB limit) (§1.2)
+- [x] Settings › Formatting sections: tabs instead of a radio group (§3.4)
+- [x] Settings home: "Language" heading wraps to "Languag / e" at narrow widths
   (column ratio `[1, 4]`; seen during the first screenshot pass)
 
 ---
