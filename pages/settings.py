@@ -2,7 +2,7 @@ import os
 
 import streamlit as st
 
-from src.access import is_admin, listen_for_admin_code
+from src.access import is_admin, remember_admin
 from src.i18n import t, toggle_lang
 from src.views.low_data import render_settings_toggle
 from src.views import open_view, settings_costs, settings_formatting, settings_glossary, settings_models, settings_prompts, settings_workflows
@@ -168,6 +168,15 @@ def _render_hub():
         st.space(size="small")
         st.markdown(t("settings.author_app.hub_description"))
 
+    st.write("")
+    st.markdown(f"### {t('settings.advanced_section')}")
+    st.caption(t("settings.advanced_caption"))
+    shown = st.toggle(t("settings.advanced_toggle"), value=is_admin(), key="advanced_settings_toggle")
+    remember_admin(shown)
+    if shown != is_admin():
+        st.session_state.is_admin = shown
+        st.rerun()
+
 
 _, col, _ = st.columns([1, 8, 1])
 view = st.query_params.get("view", "home")
@@ -179,4 +188,3 @@ if render_view is None:
         _render_hub()
 else:
     render_view()
-listen_for_admin_code()

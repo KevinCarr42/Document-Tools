@@ -9,31 +9,16 @@ ADMIN_COOKIE = "doc_tools_admin"
 # Admin mode is not security: anyone can set the cookie. It only hides the
 # settings that are easy to break by accident. The cookie has no expiry, so
 # the browser drops it when it closes.
-_KONAMI_JS = f"""
-const SEQUENCE = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft",
-                  "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
+# Writes or clears the admin cookie to match the "Show advanced settings"
+# switch, so the choice lasts until the browser closes.
+_ADMIN_COOKIE_JS = f"""
 export default function(component) {{
-    const setTriggerValue = component.setTriggerValue;
-    let recent = [];
-
-    function onKeyDown(event) {{
-        const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-        recent.push(key);
-        if (recent.length > SEQUENCE.length) {{
-            recent.shift();
-        }}
-        if (recent.join(",") === SEQUENCE.join(",")) {{
-            recent = [];
-            document.cookie = "{ADMIN_COOKIE}=1; path=/; SameSite=Strict";
-            setTriggerValue("unlocked", true);
-        }}
+    if (component.data.shown) {{
+        document.cookie = "{ADMIN_COOKIE}=1; path=/; SameSite=Strict";
+    }} else {{
+        document.cookie = "{ADMIN_COOKIE}=; path=/; max-age=0; SameSite=Strict";
     }}
-
-    document.addEventListener("keydown", onKeyDown);
-    return function() {{
-        document.removeEventListener("keydown", onKeyDown);
-    }};
 }}
 """
 
@@ -59,7 +44,7 @@ export default function(component) {{
 }}
 """
 
-_konami_listener = st.components.v2.component("konami_listener", js=_KONAMI_JS)
+_admin_cookie_writer = st.components.v2.component("admin_cookie_writer", js=_ADMIN_COOKIE_JS)
 _usage_id_creator = st.components.v2.component("usage_id_creator", js=_USAGE_ID_JS)
 
 
@@ -69,17 +54,8 @@ def is_admin():
     return st.session_state.is_admin
 
 
-def _unlock_admin():
-    st.session_state.is_admin = True
-    st.session_state["_admin_just_unlocked"] = True
-
-
-def listen_for_admin_code():
-    if is_admin():
-        if st.session_state.pop("_admin_just_unlocked", False):
-            st.balloons()
-        return
-    _konami_listener(key="konami_listener", on_unlocked_change=_unlock_admin)
+def remember_admin(shown):
+    _admin_cookie_writer(key="admin_cookie_writer", data={"shown": shown})
 
 
 def _record_usage(usage_id):

@@ -505,15 +505,22 @@ Each change below removes a section or a "but" from the guide:
 6. **Help page and guide** (§6), written *after* steps 2–5 so it describes the simpler app.
 7. **Discuss next:** combined workflows (§3.2 B2 vs B1) and the shared workflow model (§3.3 option 3).
 
-## 8. Open questions for you
+## 8. Decisions (answered 2026-12-09)
 
-1. Templates: is Settings › Formatting › Templates meant to replace the built-in `format_specs`
-   templates offered by the Clean-up workflow (§3.1 #4)?
-2. Workflow order on the Format page: process order set by admins, or strictly alphabetical (§3.2)?
-3. Multi-select: are there real combinations users need ad hoc, or would a few admin-built combined
-   workflows cover them (§3.2 B)?
-4. User guide hosting: in-app Help page (recommended), or a separate site (§6.1)?
-5. Admin mode: keep the hidden key sequence, or switch to a visible "Show advanced settings" toggle?
+1. **Templates (§3.1 #4):** Settings › Formatting › Templates is for **building and checking template
+   files** and for creating new specs (JSON) for current templates. It does not replace the Clean-up
+   workflow's built-in templates. The task isn't well defined yet, so split it into two stages:
+   **upload a new template**, then **check the new template**. Two needs drive it: giving authors
+   the DOCX templates, and updating the app when Science Publications updates a template.
+2. **Workflow order (§3.2):** **set by admins**, not alphabetical. Add "order in lists" to the
+   workflow editor (§3.2 Option A).
+3. **Multi-select (§3.2 B):** **on hold for team discussion.** The current leaning is to allow any
+   combination and to save combinations in the database so the whole team can use groups others
+   defined. Added as question 13 in `docs/TODO/FORMAT_OPEN_QUESTIONS.md`.
+4. **User guide (§6.1):** an **in-app Help page** in the staff app.
+5. **Admin mode (§1.1):** **done.** A visible "Show advanced settings" switch at the bottom of the
+   Settings home page replaces the hidden key sequence, and the balloons are gone. The switch writes
+   the same session cookie, so the choice lasts until the browser closes.
 
 ---
 
