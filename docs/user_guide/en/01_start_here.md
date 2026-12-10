@@ -8,11 +8,11 @@ need, in any order. Your documents are not kept after you leave the page.
 
 - **Translate**: translates a document between English and French, then offers
   to proofread the translation.
-- **Summarize**: writes a plain-language summary of a document.
-- **Format**: checks a document against a formatting checklist (a *workflow*),
-  fixes what can be fixed automatically, and gives you a report.
 - **Proofread**: an AI reads a document (and, for translations, the original
   beside it) and corrects it, using the team's preferred terms.
+- **Format**: checks a document against a formatting checklist (a *workflow*),
+  fixes what can be fixed automatically, and gives you a report.
+- **Summarize**: writes a plain-language summary of a document.
 - **Shrink**: makes a document smaller by compressing its images.
 - **Settings**: grouped by tool. Language, preferred terms, prompts, and (for the people who
   maintain the app) the advanced settings.
@@ -40,10 +40,12 @@ Most pages follow the same steps:
 
 1. **Choose** what to do (a workflow, a prompt, or a direction).
 2. **Upload** your Word document. Large files are fine.
-3. **Adjust options**, if you need to. The defaults suit most documents.
+3. **Adjust options**, if you need to. The defaults suit most documents, and
+   the options people rarely change are under **More options**.
 4. **Run** with the blue button. Pages that use AI show the estimated cost
    before you start.
-5. **Download** the results from the links that appear when the run is done.
+5. **Download** the results from the box that appears when the run is done.
+   The blue button downloads the main result.
 
 While a job runs, the other pages ask before you leave, because leaving stops
 the job. Results are cleared when you switch pages, so download what you need

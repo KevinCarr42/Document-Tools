@@ -8,12 +8,11 @@ from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
-from src.views import help_link
+from src.views import page_header
 
 _, col, _ = st.columns([1, 8, 1])
 with col:
-    st.caption(t("shrink.caption"))
-    help_link("shrink")
+    page_header("shrink", "shrink")
     
     page_state = PageState("shrink")
     page_state.init()
@@ -27,11 +26,11 @@ with col:
         step=1,
         disabled=running,
     )
+    maintain_quality = st.checkbox(t("shrink.maintain_quality"), value=True, disabled=running)
     
     uploaded = st.file_uploader(
         t("shrink.uploader"),
         type=["docx"],
-        label_visibility="collapsed",
         key="shrink_uploader",
         disabled=running,
     )
@@ -43,14 +42,8 @@ with col:
         st.write(f"**{uploaded.name}** — {mb(original_size)}")
         
         if st.session_state.shrunk_bytes is None:
-            col_btn, col_toggle = st.columns([1, 3], vertical_alignment="center")
-            with col_btn:
-                if st.button(t("shrink.button"), type="primary", disabled=running):
-                    page_state.start_job()
-            with col_toggle:
-                maintain_quality = st.checkbox(t("shrink.maintain_quality"), value=True, disabled=running)
-        else:
-            maintain_quality = True
+            if st.button(t("shrink.button"), type="primary", disabled=running):
+                page_state.start_job()
         
         if running:
             target_bytes = int(target_mb) * 1024 * 1024
@@ -81,16 +74,18 @@ with col:
     if st.session_state.shrunk_bytes is not None:
         new_size = len(st.session_state.shrunk_bytes)
         target = st.session_state.shrunk_target_bytes
-        if target is not None and new_size > target:
-            st.error(t("shrink.over_target", before=mb(st.session_state.shrunk_original_size), after=mb(new_size)))
-        else:
-            st.success(t("shrink.complete", before=mb(st.session_state.shrunk_original_size), after=mb(new_size)))
-        st.download_button(
-            label=t("common.download", filename=st.session_state.shrunk_name),
-            data=st.session_state.shrunk_bytes,
-            file_name=st.session_state.shrunk_name,
-            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            type="tertiary",
-        )
+        with st.container(border=True):
+            if target is not None and new_size > target:
+                st.error(t("shrink.over_target", before=mb(st.session_state.shrunk_original_size), after=mb(new_size)))
+            else:
+                st.success(t("shrink.complete", before=mb(st.session_state.shrunk_original_size), after=mb(new_size)))
+            st.download_button(
+                label=t("common.download", filename=st.session_state.shrunk_name),
+                data=st.session_state.shrunk_bytes,
+                file_name=st.session_state.shrunk_name,
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                type="primary",
+                icon=":material/download:",
+            )
 
 page_state.finish_job()

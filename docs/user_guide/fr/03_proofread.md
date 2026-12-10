@@ -16,19 +16,21 @@ exécute.
 - **Target-only review** (révision d'un document seul) révise un document sans
   original.
 
-Le texte sous la liste des flux de travail décrit le flux choisi.
+La page s'ouvre sur **Translation review**. Le texte sous la liste des flux de
+travail décrit le flux choisi.
 
 ## Lancer la révision
 
 1. Choisissez le flux de travail et téléversez le document (et le document
    source, s'il est demandé).
-2. Choisissez le **Modèle** :
+2. Sous **Plus d'options**, au besoin, choisissez le **Modèle** :
    - **Rapide** est plus rapide et moins coûteux, et convient à la plupart des
      documents.
    - **Haute qualité** est plus lent et fait des corrections plus soignées.
-3. **Nombre maximal de passes de révision** : le correcteur relit le document
-   jusqu'à ce qu'il ne trouve plus rien à changer, au plus ce nombre de fois.
-   La valeur par défaut convient à la plupart des documents.
+3. Toujours sous **Plus d'options**, **Nombre maximal de passes de révision** :
+   le correcteur relit le document jusqu'à ce qu'il ne trouve plus rien à
+   changer, au plus ce nombre de fois. La valeur par défaut convient à la
+   plupart des documents.
 4. Vérifiez le **coût estimé**, puis sélectionnez **Réviser**.
 
 La barre de progression montre l'avancement. Les longs documents prennent

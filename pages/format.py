@@ -17,7 +17,7 @@ from src import dmapps
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
-from src.views import help_link
+from src.views import page_header
 from src.views.format_check import (
     choice_stages, has_ai_items, offered_workflows, render_result, render_saved_runs, render_stage_choices,
     run_check,
@@ -187,7 +187,6 @@ def _render_cleanup(page_state, running):
     uploaded = st.file_uploader(
         t("format.uploader"),
         type=["docx"],
-        label_visibility="collapsed",
         key="format_uploader",
         disabled=running,
     )
@@ -225,23 +224,25 @@ def _render_cleanup(page_state, running):
     page_state.show_job_messages()
     
     if st.session_state.formatted_bytes is not None:
-        st.success(t("format.complete"))
-        st.download_button(
-            label=t("common.download", filename=st.session_state.formatted_name),
-            data=st.session_state.formatted_bytes,
-            file_name=st.session_state.formatted_name,
-            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            type="tertiary",
-        )
-        if st.session_state.formatted_pipeline_results is not None:
-            report_name = f"{Path(st.session_state.formatted_name).stem}_report.txt"
+        with st.container(border=True):
+            st.success(t("format.complete"))
             st.download_button(
-                label=t("format.download_summary", filename=report_name),
-                data=_render_report(st.session_state.formatted_pipeline_results).encode("utf-8"),
-                file_name=report_name,
-                mime="text/plain",
-                type="tertiary",
+                label=t("common.download", filename=st.session_state.formatted_name),
+                data=st.session_state.formatted_bytes,
+                file_name=st.session_state.formatted_name,
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                type="primary",
+                icon=":material/download:",
             )
+            if st.session_state.formatted_pipeline_results is not None:
+                report_name = f"{Path(st.session_state.formatted_name).stem}_report.txt"
+                st.download_button(
+                    label=t("format.download_summary", filename=report_name),
+                    data=_render_report(st.session_state.formatted_pipeline_results).encode("utf-8"),
+                    file_name=report_name,
+                    mime="text/plain",
+                    type="tertiary",
+                )
 
 
 def _choice_key(workflow, item):
@@ -343,7 +344,6 @@ def _render_workflow(page_state, running, workflow):
     uploaded = st.file_uploader(
         t("format.uploader"),
         type=["docx"],
-        label_visibility="collapsed",
         key="format_uploader",
         disabled=running,
     )
@@ -418,45 +418,47 @@ def _render_workflow(page_state, running, workflow):
         outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
 
         st.divider()
-        corrected = result.get("reduced") or any(outcome.status == "fixed" for outcome in outcomes)
-        if result.get("apply_fixes") and not corrected:
-            st.caption(t("format.no_fixes"))
-        if corrected:
+        with st.container(border=True):
+            corrected = result.get("reduced") or any(outcome.status == "fixed" for outcome in outcomes)
+            if result.get("apply_fixes") and not corrected:
+                st.caption(t("format.no_fixes"))
+            if corrected:
+                st.download_button(
+                    label=t("format.download_document", filename=f"{stem}_checked.docx"),
+                    data=result["docx"],
+                    file_name=f"{stem}_checked.docx",
+                    mime=DOCX_MIME,
+                    type="primary",
+                    icon=":material/download:",
+                    key="format_download_document",
+                    disabled=running,
+                )
+            if any(outcome.status in ("problem", "check_this") for outcome in outcomes):
+                # Built when the button is clicked, not on every redraw.
+                st.download_button(
+                    label=t("format.download_commented", filename=f"{stem}_comments.docx"),
+                    data=lambda: add_comments(result["docx"], outcomes, language)[0],
+                    file_name=f"{stem}_comments.docx",
+                    mime=DOCX_MIME,
+                    type="tertiary",
+                    help=t("format.download_commented_help"),
+                    key="format_download_commented",
+                    disabled=running,
+                )
             st.download_button(
-                label=t("format.download_document", filename=f"{stem}_checked.docx"),
-                data=result["docx"],
-                file_name=f"{stem}_checked.docx",
-                mime=DOCX_MIME,
+                label=t("format.download_report", filename=f"{stem}_report.txt"),
+                data=(uploaded.name + "\n" + render_text(definition, outcomes, language, ticked)).encode("utf-8"),
+                file_name=f"{stem}_report.txt",
+                mime="text/plain",
                 type="tertiary",
-                key="format_download_document",
+                key="format_download_report",
                 disabled=running,
             )
-        if any(outcome.status in ("problem", "check_this") for outcome in outcomes):
-            # Built when the button is clicked, not on every redraw.
-            st.download_button(
-                label=t("format.download_commented", filename=f"{stem}_comments.docx"),
-                data=lambda: add_comments(result["docx"], outcomes, language)[0],
-                file_name=f"{stem}_comments.docx",
-                mime=DOCX_MIME,
-                type="tertiary",
-                help=t("format.download_commented_help"),
-                key="format_download_commented",
-                disabled=running,
-            )
-        st.download_button(
-            label=t("format.download_report", filename=f"{stem}_report.txt"),
-            data=(uploaded.name + "\n" + render_text(definition, outcomes, language, ticked)).encode("utf-8"),
-            file_name=f"{stem}_report.txt",
-            mime="text/plain",
-            type="tertiary",
-            key="format_download_report",
-            disabled=running,
-        )
 
 
 _, col, _ = st.columns([1, 8, 1])
 with col:
-    help_link("format")
+    page_header("format", "format", caption=False)
     page_state = PageState("format")
     page_state.init()
     running = page_state.job_running()

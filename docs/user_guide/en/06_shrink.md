@@ -9,10 +9,10 @@ automatically, and **Format** can offer to reduce image sizes.
 ## Shrinking a document
 
 1. Set the **Target size (MB)**.
-2. Upload the document.
-3. Leave **Maintain image quality** ticked to keep images looking as good as
+2. Leave **Maintain image quality** ticked to keep images looking as good as
    possible. Untick it to allow stronger compression when the target is hard to
    reach.
+3. Upload the document.
 4. Select **Shrink**, then download the smaller file.
 
 The message shows the size before and after. If the file is still larger than

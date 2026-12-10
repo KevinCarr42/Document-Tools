@@ -10,10 +10,10 @@ la taille des images.
 ## Réduire un document
 
 1. Indiquez la **Taille cible (Mo)**.
-2. Téléversez le document.
-3. Laissez **Conserver la qualité des images** coché pour garder des images
+2. Laissez **Conserver la qualité des images** coché pour garder des images
    aussi nettes que possible. Décochez-le pour permettre une compression plus
    forte quand la cible est difficile à atteindre.
+3. Téléversez le document.
 4. Sélectionnez **Réduire**, puis téléchargez le fichier allégé.
 
 Le message indique la taille avant et après. Si le fichier dépasse toujours la

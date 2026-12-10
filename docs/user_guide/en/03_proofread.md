@@ -12,16 +12,17 @@ A proofreading *workflow* is the set of steps the proofreader runs.
   the translated document and the source document.
 - **Target-only review** proofreads a document on its own, with no original.
 
-The text under the workflow box says what the chosen workflow does.
+The page starts on **Translation review**. The text under the workflow box says
+what the chosen workflow does.
 
 ## Running it
 
 1. Choose the workflow and upload the document (and the source document, if
    asked).
-2. Choose the **Model**:
+2. Under **More options**, if you need to, choose the **Model**:
    - **Fast** is quicker and cheaper, and right for most documents.
    - **High quality** is slower and makes more careful edits.
-3. **Maximum proofreading passes**: the proofreader reads the document again
+3. Also under **More options**, **Maximum proofreading passes**: the proofreader reads the document again
    until it finds nothing more to change, up to this many times. The default
    suits most documents.
 4. Check the **Estimated cost**, then select **Proofread**.

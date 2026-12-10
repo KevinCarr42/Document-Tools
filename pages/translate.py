@@ -15,15 +15,14 @@ from src.page_state import PageState
 from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
-from src.views import help_link
+from src.views import page_header
 from src.views.translate_format import render_format_check
 
 MAX_BYTES = SYNC_DOCUMENT_TRANSLATION_MAX_BYTES
 
 _, col, _ = st.columns([1, 8, 1])
 with col:
-    st.caption(t("translate.caption"))
-    help_link("translate")
+    page_header("translate", "translate")
     
     page_state = PageState("translate")
     page_state.init()
@@ -40,7 +39,6 @@ with col:
     uploaded = st.file_uploader(
         t("translate.uploader"),
         type=["docx"],
-        label_visibility="collapsed",
         key="translate_uploader",
         disabled=running,
     )
@@ -125,16 +123,18 @@ with col:
             page_state.finish_job()
     
     if st.session_state.translated_bytes is not None:
-        st.success(t("translate.complete"))
-        st.download_button(
-            label=t("common.download", filename=st.session_state.translated_name),
-            data=st.session_state.translated_bytes,
-            file_name=st.session_state.translated_name,
-            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            type="tertiary",
-            # A rerun would stop a proofread started below, so downloading must not trigger one.
-            on_click="ignore",
-        )
+        with st.container(border=True):
+            st.success(t("translate.complete"))
+            st.download_button(
+                label=t("common.download", filename=st.session_state.translated_name),
+                data=st.session_state.translated_bytes,
+                file_name=st.session_state.translated_name,
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                type="primary",
+                icon=":material/download:",
+                # A rerun would stop a proofread started below, so downloading must not trigger one.
+                on_click="ignore",
+            )
         
         proofread_result = st.session_state.translate_proofread_result
         if proofread_result is None:
@@ -218,30 +218,31 @@ with col:
                     }
                 page_state.finish_job()
         else:
-            st.success(t("proofread.complete"))
-            if "Warnings" in proofread_result["changes_text"]:
-                st.warning(t("proofread.skipped_warnings"))
-            elif proofread_result["changes_text"].strip() == "No changes.":
-                st.info(t("proofread.no_changes"))
-            
-            st.download_button(
-                label=t("proofread.download_docx", filename=proofread_result["docx_name"]),
-                data=proofread_result["docx_bytes"],
-                file_name=proofread_result["docx_name"],
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                type="tertiary",
-                key="translate_proofread_download_docx",
-                on_click="ignore",
-            )
-            st.download_button(
-                label=t("proofread.download_changes", filename=proofread_result["changes_name"]),
-                data=proofread_result["changes_text"].encode("utf-8"),
-                file_name=proofread_result["changes_name"],
-                mime="text/plain",
-                type="tertiary",
-                key="translate_proofread_download_changes",
-                on_click="ignore",
-            )
+            with st.container(border=True):
+                st.success(t("proofread.complete"))
+                if "Warnings" in proofread_result["changes_text"]:
+                    st.warning(t("proofread.skipped_warnings"))
+                elif proofread_result["changes_text"].strip() == "No changes.":
+                    st.info(t("proofread.no_changes"))
+                st.download_button(
+                    label=t("proofread.download_docx", filename=proofread_result["docx_name"]),
+                    data=proofread_result["docx_bytes"],
+                    file_name=proofread_result["docx_name"],
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    type="primary",
+                    icon=":material/download:",
+                    key="translate_proofread_download_docx",
+                    on_click="ignore",
+                )
+                st.download_button(
+                    label=t("proofread.download_changes", filename=proofread_result["changes_name"]),
+                    data=proofread_result["changes_text"].encode("utf-8"),
+                    file_name=proofread_result["changes_name"],
+                    mime="text/plain",
+                    type="tertiary",
+                    key="translate_proofread_download_changes",
+                    on_click="ignore",
+                )
     
         # The newest version of the translation, with the original beside it.
         latest = st.session_state.translate_proofread_result

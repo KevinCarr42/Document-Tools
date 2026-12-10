@@ -13,6 +13,14 @@ def open_view(view):
     st.rerun()
 
 
+# The top of a tool page: its title, what it does, and its Help topic.
+def page_header(prefix, topic, caption=True):
+    st.title(t(f"{prefix}.title"), anchor=False)
+    if caption:
+        st.caption(t(f"{prefix}.caption"))
+    help_link(topic)
+
+
 # A link to one topic of the Help page (a chapter of docs/user_guide). It
 # opens in a new tab, so leaving a page doesn't clear its results. The address
 # is relative, so it still works when the app is served under a sub-path.

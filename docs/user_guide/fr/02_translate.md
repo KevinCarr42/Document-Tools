@@ -19,8 +19,8 @@ Le service de traduction accepte les fichiers d'au plus 10 Mo. Les fichiers plus
 gros sont acceptés : l'application réduit automatiquement leurs images avant la
 traduction et vous indique la taille avant et après.
 
-**Réduction maximale de la taille des images** réduit les images le plus
-possible, même quand le fichier est déjà assez petit. Utilisez cette option
+**Réduire les images le plus possible (qualité moindre)** réduit les images le
+plus possible, même quand le fichier est déjà assez petit. Utilisez cette option
 seulement si vous comptez remplacer les images après la traduction, car des
 images très compressées sont de moins bonne qualité.
 

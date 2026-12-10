@@ -17,8 +17,8 @@ The translation service accepts files up to 10 MB. Larger files are fine: the
 app shrinks their images automatically before translating, and tells you the
 size before and after.
 
-**Maximum image size reduction** shrinks images as much as possible, even when
-the file is already small enough. Use it only if you plan to replace the images
+**Shrink images as much as possible (lower quality)** shrinks images as much as
+possible, even when the file is already small enough. Use it only if you plan to replace the images
 after translation, since heavily compressed images look worse.
 
 ## Checking the formatting first (optional)

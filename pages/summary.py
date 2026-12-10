@@ -10,7 +10,7 @@ from src.repositories import PromptRepository
 from src.summarizer import DEFAULT_DB_PATH
 from src.subprocess_helpers import run_summarize
 from src.utils import mb
-from src.views import help_link
+from src.views import page_header
 
 
 def _dedupe_key(prompt_name, model_mode, target):
@@ -19,8 +19,7 @@ def _dedupe_key(prompt_name, model_mode, target):
 
 _, col, _ = st.columns([1, 8, 1])
 with col:
-    st.caption(t("summary.caption"))
-    help_link("summarize")
+    page_header("summary", "summarize")
     
     page_state = PageState("summary")
     page_state.init()
@@ -129,18 +128,20 @@ with col:
     
     if st.session_state.summary_result is not None:
         result = st.session_state.summary_result
-        st.success(t("summary.complete"))
-        st.text_area(
-            t("summary.result_label"),
-            value=result["summary_text"],
-            height=300,
-        )
-        st.download_button(
-            label=t("summary.download", filename=result["summary_name"]),
-            data=result["summary_text"].encode("utf-8"),
-            file_name=result["summary_name"],
-            mime="text/plain",
-            type="tertiary",
-        )
+        with st.container(border=True):
+            st.success(t("summary.complete"))
+            st.text_area(
+                t("summary.result_label"),
+                value=result["summary_text"],
+                height=300,
+            )
+            st.download_button(
+                label=t("summary.download", filename=result["summary_name"]),
+                data=result["summary_text"].encode("utf-8"),
+                file_name=result["summary_name"],
+                mime="text/plain",
+                type="primary",
+                icon=":material/download:",
+            )
 
 page_state.finish_job()

@@ -21,7 +21,7 @@ from src.proofreader import (
 from src.repositories import TERM_REPOS, WorkflowRepository
 from src.subprocess_helpers import run_proofread, run_refine
 from src.utils import mb
-from src.views import help_link
+from src.views import page_header
 
 # "max" is the explicit escalation to REFINE_ESCALATION_MODEL; high is the default.
 REFINE_MODES = ("high", "fast", "max")
@@ -115,8 +115,7 @@ def _show_glossary_shortcut(terms, result, running):
 
 _, col, _ = st.columns([1, 8, 1])
 with col:
-    st.caption(t("proofread.caption"))
-    help_link("proofread")
+    page_header("proofread", "proofread")
     
     page_state = PageState("proofread")
     page_state.init()
@@ -131,7 +130,9 @@ with col:
     
     workflow_slugs = [wf.slug for wf in workflows]
     workflow_labels = {wf.slug: wf.name for wf in workflows}
-    default_slug = st.session_state.get("proofread_workflow_slug", workflow_slugs[0])
+    # Most proofreads compare a translation with its original.
+    usual_slug = "translation" if "translation" in workflow_slugs else workflow_slugs[0]
+    default_slug = st.session_state.get("proofread_workflow_slug", usual_slug)
     if default_slug not in workflow_slugs:
         default_slug = workflow_slugs[0]
     
@@ -167,11 +168,13 @@ with col:
     low_data = low_data_mode(DEFAULT_DB_PATH)
     
     
+    # The model and the passes are rarely changed, so they wait under "More options".
+    more_options = st.expander(t("common.more_options"))
     # Low data mode runs every task on one model, so there is nothing to choose.
     model_mode = assignment["default_mode"]
     if not low_data:
         models_in_use = t("settings.models.models_in_use", fast=assignment["fast_model"], high=assignment["high_model"])
-        model_mode = st.radio(
+        model_mode = more_options.radio(
             t("proofread.model_mode_label"),
             options=MODEL_MODES,
             index=MODEL_MODES.index(assignment["default_mode"]),
@@ -186,7 +189,7 @@ with col:
         max_iterations = 1
         st.caption(t("low_data.one_pass"))
     else:
-        max_iterations = st.number_input(
+        max_iterations = more_options.number_input(
             t("proofread.max_iterations_label"),
             min_value=1,
             max_value=10,
@@ -277,26 +280,27 @@ with col:
     
     if st.session_state.proofread_result is not None:
         result = st.session_state.proofread_result
-        st.success(t("proofread.complete"))
-        if "Warnings" in result["changes_text"]:
-            st.warning(t("proofread.skipped_warnings"))
-        elif result["changes_text"].strip() == "No changes.":
-            st.info(t("proofread.no_changes"))
-        
-        st.download_button(
-            label=t("proofread.download_docx", filename=result["docx_name"]),
-            data=result["docx_bytes"],
-            file_name=result["docx_name"],
-            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            type="tertiary",
-        )
-        st.download_button(
-            label=t("proofread.download_changes", filename=result["changes_name"]),
-            data=result["changes_text"].encode("utf-8"),
-            file_name=result["changes_name"],
-            mime="text/plain",
-            type="tertiary",
-        )
+        with st.container(border=True):
+            st.success(t("proofread.complete"))
+            if "Warnings" in result["changes_text"]:
+                st.warning(t("proofread.skipped_warnings"))
+            elif result["changes_text"].strip() == "No changes.":
+                st.info(t("proofread.no_changes"))
+            st.download_button(
+                label=t("proofread.download_docx", filename=result["docx_name"]),
+                data=result["docx_bytes"],
+                file_name=result["docx_name"],
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                type="primary",
+                icon=":material/download:",
+            )
+            st.download_button(
+                label=t("proofread.download_changes", filename=result["changes_name"]),
+                data=result["changes_text"].encode("utf-8"),
+                file_name=result["changes_name"],
+                mime="text/plain",
+                type="tertiary",
+            )
 
         st.divider()
         st.markdown(f"#### {t('proofread.refine.heading')}")

@@ -34,9 +34,11 @@ def _old_translate_address():
 pages = [
     translate_page,
     st.Page(_old_translate_address, title=t("tab.translate"), url_path="translate", visibility="hidden"),
-    st.Page("pages/summary.py", title=t("tab.summary"), url_path="summary"),
-    st.Page("pages/format.py", title=t("tab.format"), url_path="format"),
+    # In the order a document usually goes through them; Shrink is last
+    # because Translate and Format already shrink when they need to.
     st.Page("pages/proofread.py", title=t("tab.proofread"), url_path="proofread"),
+    st.Page("pages/format.py", title=t("tab.format"), url_path="format"),
+    st.Page("pages/summary.py", title=t("tab.summary"), url_path="summary"),
     st.Page("pages/shrink.py", title=t("tab.shrink"), url_path="shrink"),
     st.Page("pages/settings.py", title=t("tab.settings"), url_path="settings"),
     st.Page("pages/help.py", title=t("tab.help"), url_path="help"),

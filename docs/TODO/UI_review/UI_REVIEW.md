@@ -536,7 +536,14 @@ Each change below removes a section or a "but" from the guide:
    French guide (`docs/user_guide/fr/`, same 12 chapters) uses the French app's labels. **Open:**
    the French app says "SCCS" in the Clean-up template strings (`format.template_*`,
    `format.report_spec_title`) but "SCAS" in the workflow names and link checks; pick one.
-7. **Discuss next:** combined workflows (§3.2 B2 vs B1) and the shared workflow model (§3.3 option 3).
+7. **Page anatomy pass** (§1.1, §1.2, §2.3, §2.5). **Done 2026-12-10:** tabs in journey order
+   (Translate · Proofread · Format · Summarize · Shrink); every tool page has a title, caption, and
+   Help link (`page_header`); every uploader shows its label; results sit in a bordered box with a
+   primary download button; Proofread defaults to *Translation review* and puts model and passes
+   under "More options"; Shrink's "Maintain image quality" is a normal option above the uploader.
+   **Open:** "Translated document (required)" label, numbered Refine steps, "Start over" button,
+   Summarize .docx download and Copy button, Shrink "N images recompressed" message.
+8. **Discuss next:** combined workflows (§3.2 B2 vs B1) and the shared workflow model (§3.3 option 3).
 
 ## 8. Decisions (answered 2026-12-09)
 

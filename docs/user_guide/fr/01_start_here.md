@@ -9,12 +9,12 @@ qui vous convient. Vos documents ne sont pas conservés une fois la page quitté
 
 - **Traduire** : traduit un document de l'anglais au français ou l'inverse,
   puis offre de réviser la traduction.
-- **Résumer** : rédige un résumé en langage clair d'un document.
+- **Réviser** : une IA lit un document (et, pour une traduction, l'original à
+  côté) et le corrige en appliquant les termes privilégiés de l'équipe.
 - **Mise en forme** : vérifie un document selon une liste de vérification de
   mise en forme (un *flux de travail*), corrige ce qui peut l'être
   automatiquement et vous remet un rapport.
-- **Réviser** : une IA lit un document (et, pour une traduction, l'original à
-  côté) et le corrige en appliquant les termes privilégiés de l'équipe.
+- **Résumer** : rédige un résumé en langage clair d'un document.
 - **Réduire** : rend un document plus léger en compressant ses images.
 - **Paramètres** : regroupés par outil. Langue, termes privilégiés, invites et
   (pour les personnes qui gèrent l'application) les paramètres avancés.
@@ -44,10 +44,12 @@ La plupart des pages suivent les mêmes étapes :
    traduction).
 2. **Téléversez** votre document Word. Les gros fichiers sont acceptés.
 3. **Ajustez les options** au besoin. Les valeurs par défaut conviennent à la
-   plupart des documents.
+   plupart des documents, et les options rarement modifiées se trouvent sous
+   **Plus d'options**.
 4. **Lancez** le traitement avec le bouton bleu. Les pages qui utilisent l'IA
    affichent le coût estimé avant de commencer.
-5. **Téléchargez** les résultats à l'aide des liens qui apparaissent à la fin.
+5. **Téléchargez** les résultats dans la boîte qui apparaît à la fin. Le bouton
+   bleu télécharge le résultat principal.
 
 Pendant un traitement, les autres pages vous demandent une confirmation avant
 de quitter, car quitter arrête le traitement. Les résultats sont effacés quand
