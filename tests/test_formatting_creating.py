@@ -307,7 +307,7 @@ class TestCreatingOnTheWorkflowScreen:
         view = _view(fmt_workflow=slug, **{f"fmt_stage_{slug}": "cover"})
         view.text_input(key=f"fmt_add_rule_{slug}_cover_0_title_en").set_value("Signed by the author")
         view.text_input(key=f"fmt_add_rule_{slug}_cover_0_title_fr").set_value("Signé par l'auteur")
-        _button(view, "Add rule").click().run()
+        _button(view, "Add item").click().run()
         assert not view.exception
         rules = definitions.draft("workflow", slug).body["stages"][1]["rules"]
         assert [(rule["key"], rule["type"]) for rule in rules] == [("signed_by_the_author", "manual")]

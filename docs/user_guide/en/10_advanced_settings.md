@@ -12,7 +12,7 @@ This is a guard against accidental changes, not a security control.
 ## Models
 
 **Settings › Models** sets which AI model runs each task (proofreading
-translations, proofreading single-language documents, the glossary checklist,
+translations, proofreading single-language documents, the preferred terms check,
 summaries, and the formatting AI checks). Each task has a **Fast model** and a
 **High-quality model**, and a **Default** that users start with. Select
 **Save** when done.
@@ -36,10 +36,10 @@ the preferred terms.
 review* and *Target-only review*). Each is a list of **steps** run in **Order**
 (lowest number first). A step's **Kind** is either:
 
-- **prompt**: an AI pass that follows the chosen prompt; or
-- **lexical**: the pass that applies the preferred terms.
+- **AI prompt**: an AI pass that follows the chosen prompt; or
+- **Preferred terms**: the pass that applies the preferred terms.
 
-The **lexical** step must come last. A prompt step after it could undo the
+The **Preferred terms** step must come last. A prompt step after it could undo the
 preferred terms, so the proofreader refuses to run such a workflow.
 
 Tick **Requires a source document** for workflows that compare with the

@@ -423,7 +423,7 @@ class TestWorkflowScreen:
 
     def test_saving_a_rule_unchanged_makes_no_draft(self, db_path):
         view = _view(fmt_workflow="secondary_author")
-        _button(view, "Save rule").click().run()
+        _button(view, "Save item").click().run()
         assert not view.exception
         assert DefinitionRepository(db_path).draft("workflow", "secondary_author") is None
 
@@ -432,7 +432,7 @@ class TestWorkflowScreen:
         first = AUTHOR["stages"][0]["rules"][0]
         view = _view(fmt_workflow="secondary_author")
         _input(view, "Title (English)").set_value("A clearer title")
-        _button(view, "Save rule").click().run()
+        _button(view, "Save item").click().run()
         assert not view.exception
         draft = definitions.draft("workflow", "secondary_author")
         assert draft.body["stages"][0]["rules"][0]["title"]["en"] == "A clearer title"
@@ -467,14 +467,14 @@ class TestWorkflowScreen:
         save_working(definitions, "workflow", "secondary_author", body)
         view = _view(fmt_workflow="secondary_author")
         next(button for button in view.button if button.key == "fmt_versions_workflow_secondary_author_compare_1").click().run()
-        assert "Rule switched off:" in _shown(view)
+        assert "Item switched off:" in _shown(view)
 
     def test_switch_off_and_move(self, db_path):
         definitions = DefinitionRepository(db_path)
         keys = [rule["key"] for rule in AUTHOR["stages"][0]["rules"]]
         view = _view(fmt_workflow="secondary_author")
         next(box for box in view.checkbox if box.label.startswith("Switched off")).check()
-        _button(view, "Save rule").click().run()
+        _button(view, "Save item").click().run()
         assert definitions.draft("workflow", "secondary_author").body["stages"][0]["rules"][0]["off"] is True
         stage_key = AUTHOR["stages"][0]["key"]
         view = _view(fmt_workflow="secondary_author")
@@ -490,7 +490,7 @@ class TestWorkflowScreen:
     def test_a_missing_french_title_blocks_publishing(self, db_path):
         view = _view(fmt_workflow="secondary_author")
         _input(view, "Title (French)").set_value("")
-        _button(view, "Save rule").click().run()
+        _button(view, "Save item").click().run()
         view = _view(fmt_workflow="secondary_author")
         assert "needs a title in English and in French" in _shown(view)
         assert _button(view, "Publish").disabled

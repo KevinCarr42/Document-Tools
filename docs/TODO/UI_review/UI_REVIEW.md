@@ -497,6 +497,10 @@ Each change below removes a section or a "but" from the guide:
 
 1. **Quick wins** (§5): about a day; no design decisions needed.
 2. **Terminology pass** (§1.6): decide the words once, then update `src/i18n.py` (EN + FR).
+   **Done 2026-12-10:** "Preferred terms" / « termes privilégiés » everywhere; formatting workflows
+   are workflow → stage → **item** (« élément »), never "rule"; prompts are « invites » in French
+   (« consigne » stays the word for a Refine instruction); proofreading step kinds show as
+   "AI prompt" and "Preferred terms"; "Localize". Merging the prompt pages is left to step 3.
 3. **Settings home by tool, and Settings › Proofreading** with workflows, prompts, and preferred
    terms (§3.3 option 1, §4).
 4. **Format page:** "What to check" vs "Options", the grouped picker with sort order, and type

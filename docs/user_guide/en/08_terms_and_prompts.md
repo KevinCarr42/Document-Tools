@@ -7,9 +7,8 @@ follows).
 
 ## Preferred terms
 
-**Settings › Preferential Translations** holds the team's preferred English and
-French terms. In other places the app also calls this list the *glossary*.
-Every proofread applies them, so terminology stays the same across documents.
+**Settings › Preferred Terms** holds the team's preferred English and French
+terms. Every proofread applies them, so terminology stays the same across documents.
 
 The terms are in five tabs: **Acronyms**, **Technical Terms**, **Place
 Names**, **Species Names**, and **Table Variables**.

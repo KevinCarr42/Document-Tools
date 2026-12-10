@@ -6,11 +6,10 @@
   formatting checklist; on the Proofread page, the proofreading steps. In the
   author app, a formatting workflow is called a **checklist**.
 - **Stage**: one section of a formatting workflow, such as *Tables*.
-- **Item** (also called a **rule**): one line of a formatting workflow: a
+- **Item**: one line of a formatting workflow: a
   check, a fix, an AI check, or something to tick by hand.
-- **Preferred terms**: the team's English–French term pairs. Also called the
-  **glossary**, **preferential translations**, or (in proofreading workflows)
-  the **lexical** step.
+- **Preferred terms**: the team's English–French term pairs. Earlier versions of
+  the app called them the **glossary** or **preferential translations**.
 - **Prompt**: the written instruction an AI step follows.
 - **Model**: the AI that does the work. **Fast** is cheaper; **High quality**
   is more careful.

@@ -33,7 +33,7 @@ workflow is not shown to anyone until it is published.
 
 ## Changing items
 
-Choose the workflow, then a stage on the left and an item under **Rules in
+Choose the workflow, then a stage on the left and an item under **Items in
 this stage**. The item's form opens on the right:
 
 - **Title** and **Help text**, in English and French: what users see.
@@ -43,7 +43,7 @@ this stage**. The item's form opens on the right:
   or languages.
 - **Switched off**: keeps the item in the workflow without running it.
 
-Select **Save rule**. Search patterns (regular expressions) are kept under
+Select **Save item**. Search patterns (regular expressions) are kept under
 **Advanced**; leave them alone unless you know them.
 
 Use the arrow buttons to move an item up or down, the bin to delete it, and
@@ -51,9 +51,9 @@ Use the arrow buttons to move an item up or down, the bin to delete it, and
 
 ## Adding items and stages
 
-**Add a rule** asks *What should this item do?* and offers starting points,
+**Add an item** asks *What should this item do?* and offers starting points,
 such as *Check some text is there, or isn't*, *Check against a list*, *Ask the
-AI*, or *Fix something automatically*. You can also **Copy a rule from another
+AI*, or *Fix something automatically*. You can also **Copy an item from another
 workflow**. If the app can't do something yet, it says so; add it as an item
 to tick by hand for now.
 
@@ -65,7 +65,7 @@ is empty.
 
 **Test on a document** runs the workflow as it stands, unpublished changes
 included, on a document you upload. Nothing is recorded and users are not
-affected. Under an item, **Try this rule on the test document** runs that one
+affected. Under an item, **Try this item on the test document** runs that one
 item by itself.
 
 ## Publishing

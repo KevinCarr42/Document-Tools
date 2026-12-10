@@ -59,6 +59,7 @@ def _render_steps(workflow_repo, workflow, prompt_names):
         kind_input = cols[1].selectbox(
             t("settings.workflows.kind"),
             options=list(VALID_STEP_KINDS),
+            format_func=lambda kind: t(f"settings.workflows.kind_{kind}"),
             index=list(VALID_STEP_KINDS).index(step.step_kind),
             key=f"step_kind__{step.id}",
         )
@@ -111,6 +112,7 @@ def _render_steps(workflow_repo, workflow, prompt_names):
         new_kind = cols[1].selectbox(
             t("settings.workflows.kind"),
             options=list(VALID_STEP_KINDS),
+            format_func=lambda kind: t(f"settings.workflows.kind_{kind}"),
         )
         new_prompt = cols[2].selectbox(
             t("settings.workflows.prompt"),

@@ -57,6 +57,6 @@ the whole document again:
 **Undo last refinement** puts back the previous version.
 
 When an instruction pairs an English and a French term, the page offers **Add
-this term pair to the glossary**. The term is then applied to every future
+this term pair to the preferred terms**. The term is then applied to every future
 document, so you won't need the same instruction again. See
 [Preferred terms and prompts](help?topic=terms_and_prompts).
