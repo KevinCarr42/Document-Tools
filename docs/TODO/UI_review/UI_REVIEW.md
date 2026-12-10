@@ -521,6 +521,16 @@ Each change below removes a section or a "but" from the guide:
    (`applies_when`), so the gain is only a correct default tick, and detecting means reading the
    document in a subprocess before the check (memory, for 2 GB files).
 5. **Workflow editor layout** (§3.4).
+   **Partly done 2026-12-10:** the picker has New workflow, Order in lists, and Restore beside it
+   (popovers); status, publishing, and "Shown to" share one box; the rest is in tabs (Stages and
+   items · Name and description · Boxes and options · Test on a document), with Delete at the
+   bottom of Name and description; the move and delete buttons have text labels; "Only for these
+   (empty means any)" is "Run only for: [Any]". From §3.5: General is renamed "Author app", Document
+   layout and Export and import come last, and a kind of document with no layout says that's
+   expected. Also: the "← Settings" back button no longer wraps. **Open:** one tree instead of two
+   radio lists; saving with one language and marking the missing translation (touches validation
+   and publish); whether "Essential for the DFO Library" should show only for CSAS and secondary
+   workflows (a content decision); AI prompts on the shared Prompts page.
 6. **Help page and guide** (§6), written *after* steps 2–5 so it describes the simpler app.
 7. **Discuss next:** combined workflows (§3.2 B2 vs B1) and the shared workflow model (§3.3 option 3).
 

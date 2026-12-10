@@ -14,7 +14,8 @@ from src.views.formatting_versions import show_flash
 from src.views.formatting_workflow_editor import render_workflows
 
 DB_PATH = str(DEFAULT_DB_PATH)
-SECTIONS = ("workflows", "lists", "templates", "layout", "prompts", "transfer", "general")
+# The advanced sections (document layout, export and import) come last.
+SECTIONS = ("workflows", "lists", "templates", "general", "prompts", "layout", "transfer")
 
 
 def _render_general():
@@ -49,7 +50,7 @@ def _render_general():
 def render():
     st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
 
-    col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
+    col1, col2 = st.columns([2, 9], vertical_alignment="bottom")
     with col1:
         if st.button(
                 t("settings.breadcrumb_home"),

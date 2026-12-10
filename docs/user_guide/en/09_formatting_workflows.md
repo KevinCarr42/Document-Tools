@@ -6,6 +6,15 @@ bottom of **Settings** first.*
 Formatting workflows are built and changed in **Settings › Formatting
 workflows**, with no programming.
 
+## Finding your way around
+
+- At the top: the **Workflow** box, with **New workflow**, **Order in lists**,
+  and (when there are any) **Restore a deleted workflow** beside it.
+- Below it, a box with the workflow's **status** (published version,
+  unpublished changes, **Publish**, **History**) and **Shown to**.
+- Then four tabs: **Stages and items** (where most of the work is), **Name and
+  description**, **Boxes and options**, and **Test on a document**.
+
 ## How a workflow is organized
 
 - A **workflow** is one checklist, such as *CSAS: pre-translation formatting*.
@@ -33,21 +42,23 @@ workflow is not shown to anyone until it is published.
 
 ## Changing items
 
-Choose the workflow, then a stage on the left and an item under **Items in
-this stage**. The item's form opens on the right:
+In the **Stages and items** tab, choose a stage on the left and an item under
+**Items in this stage**. The item's form opens on the right:
 
 - **Title** and **Help text**, in English and French: what users see.
 - **Settings**: what the item looks for. These depend on the kind of item.
 - **If it doesn't hold, report**: **Problem**, or the softer **Check this**.
-- **Only for these (empty means any)**: limits the item to some document types
-  or languages.
+- **Run only for**: limits the item to some document types or languages.
+  Leave it on *Any* to run it for every document.
 - **Switched off**: keeps the item in the workflow without running it.
 
 Select **Save item**. Search patterns (regular expressions) are kept under
 **Advanced**; leave them alone unless you know them.
 
-Use the arrow buttons to move an item up or down, the bin to delete it, and
-**Move to another stage** to move it elsewhere.
+Use **Up** and **Down** to move an item, **Delete** to remove it, and **Move
+to another stage** to move it elsewhere. Stages have the same buttons. A
+deleted item can be brought back with **Discard unpublished changes**, which
+undoes everything since the last publish.
 
 ## Adding items and stages
 
@@ -63,10 +74,10 @@ is empty.
 
 ## Testing before you publish
 
-**Test on a document** runs the workflow as it stands, unpublished changes
-included, on a document you upload. Nothing is recorded and users are not
-affected. Under an item, **Try this item on the test document** runs that one
-item by itself.
+The **Test on a document** tab runs the workflow as it stands, unpublished
+changes included, on a document you upload. Nothing is recorded and users are
+not affected. Once a test document is uploaded, **Try this item on the test
+document** under an item runs that one item by itself.
 
 ## Publishing
 
@@ -84,13 +95,13 @@ and **Restore** brings an old version back as unpublished changes.
 
 - **Shown to**: **Staff** (the Format page), **Authors** (the author app), or
   both. This takes effect immediately, without publishing.
-- **Order in lists** (above the workflow box) sets the order workflows are
+- **Order in lists** (beside the workflow box) sets the order workflows are
   listed in on the Format page and in the author app. Use the arrows. This also
   takes effect immediately.
 
 ## Boxes to fill in and run options
 
-Under **Boxes to fill in and run options**:
+In the **Boxes and options** tab:
 
 - **Second document**: not used, optional (for example, the translation), or
   required.
@@ -103,15 +114,16 @@ Under **Boxes to fill in and run options**:
 
 ## Deleting and restoring
 
-**Delete this workflow** sets it aside; it is not erased. **Restore a deleted
+**Delete this workflow**, at the bottom of the **Name and description** tab,
+sets it aside; it is not erased. **Restore a deleted
 workflow** brings it back, history included. A workflow can't be deleted while
 another workflow includes it.
 
 ## Lists, templates, layouts, and the rest
 
-The other tabs along the top of the Formatting settings. **Lists**,
-**Templates**, and **Author app settings** also have their own cards on the
-Settings page:
+The other sections along the top of the Formatting settings. **Lists**,
+**Templates**, and **Author app** also have their own cards on the Settings
+page:
 
 - **Lists**: reference tables that items check against, such as each CSAS
   series' name, ISSN, and catalogue prefix. Edit them like a spreadsheet, then
@@ -119,12 +131,13 @@ Settings page:
 - **Templates**: upload the Word template for a kind of document and a
   language.
 - **Document layout** *(advanced)*: where the parts of a kind of document are,
-  and how values are read from it. Every workflow for that kind of document
+  and how values are read from it. *Any Word document* has none, which is
+  expected. Every workflow for that kind of document
   depends on it, so test a change before publishing, and ask a developer when
   unsure.
 - **AI prompts**: the general instructions behind the AI items.
 - **Export and import**: save a workflow, with the lists and layout it needs,
   as one file, as a backup or to move it to another copy of the app. An import
   arrives as unpublished changes.
-- **General**: settings for the author app; see
+- **Author app**: settings for the author app; see
   [Advanced settings](help?topic=advanced_settings).

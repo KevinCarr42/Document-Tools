@@ -94,7 +94,7 @@ def _select(label, labels, current, key, required):
     )
 
 
-def _multiselect(label, labels, current, key):
+def _multiselect(label, labels, current, key, placeholder=None):
     current = current if isinstance(current, list) else ([current] if current else [])
     names = dict(labels)
     return st.multiselect(
@@ -103,6 +103,7 @@ def _multiselect(label, labels, current, key):
         default=current,
         format_func=lambda value: names.get(value, value),
         key=key,
+        placeholder=placeholder,
     )
 
 
@@ -259,7 +260,7 @@ def _only_for_inputs(rule, layout, lists, key, language):
         with column:
             selected[fact["key"]] = _multiselect(
                 t("fmt.wf.only_for", fact=pick(fact.get("name"), language) or fact["key"]),
-                labels, applies.get(fact["key"]), f"{key}_only_{fact['key']}",
+                labels, applies.get(fact["key"]), f"{key}_only_{fact['key']}", placeholder=t("fmt.wf.only_for_any"),
             )
     return selected
 
@@ -337,13 +338,12 @@ def _render_about(db_path, slug, body):
     name = body.get("name") or {}
     description = body.get("description") or {}
     key = f"fmt_about_{slug}_{_token([name, description])}"
-    with st.expander(t("fmt.wf.about")):
-        with st.form(f"{key}_form", border=False):
-            name_en = st.text_input(t("fmt.wf.name_en"), value=name.get("en") or "", key=f"{key}_name_en")
-            name_fr = st.text_input(t("fmt.wf.name_fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
-            description_en = st.text_area(t("fmt.wf.description_en"), value=description.get("en") or "", key=f"{key}_description_en")
-            description_fr = st.text_area(t("fmt.wf.description_fr"), value=description.get("fr") or "", key=f"{key}_description_fr")
-            submitted = st.form_submit_button(t("fmt.wf.save_about"))
+    with st.form(f"{key}_form", border=False):
+        name_en = st.text_input(t("fmt.wf.name_en"), value=name.get("en") or "", key=f"{key}_name_en")
+        name_fr = st.text_input(t("fmt.wf.name_fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
+        description_en = st.text_area(t("fmt.wf.description_en"), value=description.get("en") or "", key=f"{key}_description_en")
+        description_fr = st.text_area(t("fmt.wf.description_fr"), value=description.get("fr") or "", key=f"{key}_description_fr")
+        submitted = st.form_submit_button(t("fmt.wf.save_about"))
     if submitted:
         body["name"] = {"en": name_en.strip(), "fr": name_fr.strip()}
         if "description" in body or description_en.strip() or description_fr.strip():
@@ -464,10 +464,9 @@ def _render_inputs(db_path, slug, body, layout, language):
 
 
 def _render_inputs_and_options(db_path, slug, body, layout, language):
-    with st.expander(t("fmt.wf.inputs_and_options")):
-        _render_options(db_path, slug, body)
-        st.divider()
-        _render_inputs(db_path, slug, body, layout, language)
+    _render_options(db_path, slug, body)
+    st.divider()
+    _render_inputs(db_path, slug, body, layout, language)
 
 
 # A workflow is set aside, not erased: it can be restored from "Restore a
@@ -486,54 +485,47 @@ def _render_delete(db_path, header, language):
             st.rerun()
 
 
-def _render_restore(db_path):
-    deleted = WorkflowRepository(db_path).list_deleted(task="format")
-    if not deleted:
-        return
-    with st.expander(t("fmt.wf.restore_workflow")):
-        labels = {workflow.id: workflow.name for workflow in deleted}
-        chosen = st.selectbox(
-            t("fmt.wf.restore_pick"), options=list(labels), format_func=lambda value: labels[value],
-            key="fmt_restore_pick",
-        )
-        if st.button(t("fmt.wf.restore_button"), key="fmt_restore_button"):
-            WorkflowRepository(db_path).restore(chosen)
-            st.session_state["fmt_workflow_pending"] = next(workflow.slug for workflow in deleted if workflow.id == chosen)
-            flash("success", t("fmt.wf.restored"))
-            st.rerun()
+def _render_restore(db_path, deleted):
+    labels = {workflow.id: workflow.name for workflow in deleted}
+    chosen = st.selectbox(
+        t("fmt.wf.restore_pick"), options=list(labels), format_func=lambda value: labels[value],
+        key="fmt_restore_pick",
+    )
+    if st.button(t("fmt.wf.restore_button"), key="fmt_restore_button"):
+        WorkflowRepository(db_path).restore(chosen)
+        st.session_state["fmt_workflow_pending"] = next(workflow.slug for workflow in deleted if workflow.id == chosen)
+        flash("success", t("fmt.wf.restored"))
+        st.rerun()
 
 
 # Every formatting workflow in one list, in the order users see them.
 # headers is slug -> workflow header, already in that order.
 def _render_order(db_path, headers, labels):
-    if len(headers) < 2:
-        return
     audience_labels = {
         "staff": t("fmt.wf.audience_staff"),
         "author": t("fmt.wf.audience_author"),
         "both": f"{t('fmt.wf.audience_staff')} · {t('fmt.wf.audience_author')}",
     }
     slugs = list(headers)
-    with st.expander(t("fmt.wf.order")):
-        st.caption(t("fmt.wf.order_caption"))
-        for position, slug in enumerate(slugs):
-            name_column, up_column, down_column = st.columns([8, 1, 1], vertical_alignment="center")
-            name_column.markdown(f"{labels[slug]}  \n:gray[{audience_labels.get(headers[slug].audience, '')}]")
-            moved = None
-            if up_column.button(
-                    " ", icon=":material/arrow_upward:", help=t("fmt.wf.order_up"),
-                    key=f"fmt_order_up_{slug}", disabled=position == 0,
-            ):
-                moved = position - 1
-            if down_column.button(
-                    " ", icon=":material/arrow_downward:", help=t("fmt.wf.order_down"),
-                    key=f"fmt_order_down_{slug}", disabled=position == len(slugs) - 1,
-            ):
-                moved = position + 1
-            if moved is not None:
-                slugs[position], slugs[moved] = slugs[moved], slugs[position]
-                WorkflowRepository(db_path).reorder(slugs)
-                st.rerun()
+    st.caption(t("fmt.wf.order_caption"))
+    for position, slug in enumerate(slugs):
+        name_column, up_column, down_column = st.columns([8, 1, 1], vertical_alignment="center")
+        name_column.markdown(f"{labels[slug]}  \n:gray[{audience_labels.get(headers[slug].audience, '')}]")
+        moved = None
+        if up_column.button(
+                " ", icon=":material/arrow_upward:", help=t("fmt.wf.order_up"),
+                key=f"fmt_order_up_{slug}", disabled=position == 0,
+        ):
+            moved = position - 1
+        if down_column.button(
+                " ", icon=":material/arrow_downward:", help=t("fmt.wf.order_down"),
+                key=f"fmt_order_down_{slug}", disabled=position == len(slugs) - 1,
+        ):
+            moved = position + 1
+        if moved is not None:
+            slugs[position], slugs[moved] = slugs[moved], slugs[position]
+            WorkflowRepository(db_path).reorder(slugs)
+            st.rerun()
 
 
 def _render_audience(db_path, header):
@@ -565,16 +557,18 @@ def _pick(label, labels, key):
 
 # Returns -1 (up), 1 (down), "delete", or 0 when nothing was pressed.
 def _move_buttons(up_help, down_help, delete_help, delete_disabled, key):
-    up_column, down_column, delete_column, _ = st.columns([1, 1, 1, 3])
-    if up_column.button(" ", icon=":material/arrow_upward:", help=up_help, key=f"{key}_up"):
-        return -1
-    if down_column.button(" ", icon=":material/arrow_downward:", help=down_help, key=f"{key}_down"):
-        return 1
-    if delete_column.button(
-            " ", icon=":material/delete:", help=delete_help, key=f"{key}_delete", disabled=delete_disabled,
-    ):
-        return "delete"
-    return 0
+    action = 0
+    with st.container(horizontal=True, gap="small"):
+        if st.button(t("fmt.wf.up"), icon=":material/arrow_upward:", help=up_help, key=f"{key}_up"):
+            action = -1
+        if st.button(t("fmt.wf.down"), icon=":material/arrow_downward:", help=down_help, key=f"{key}_down"):
+            action = 1
+        if st.button(
+                t("fmt.wf.delete"), icon=":material/delete:", help=delete_help, key=f"{key}_delete",
+                disabled=delete_disabled,
+        ):
+            action = "delete"
+    return action
 
 
 # The rule stays selected in the stage it moved to.
@@ -727,67 +721,66 @@ def _read_checklist(uploaded, name_en, name_fr):
 # labels is slug -> name for the workflows that can be copied.
 def _render_new_workflow(db_path, labels, language):
     definitions = DefinitionRepository(db_path)
-    with st.expander(t("fmt.new.title")):
-        starts = ["duplicate", "checklist", "blank"] if labels else ["checklist", "blank"]
-        start_labels = {start: t(f"fmt.new.start_{start}") for start in starts}
-        start = st.radio(
-            t("fmt.new.start"), options=starts,
-            format_func=lambda value: start_labels[value], horizontal=True, key="fmt_new_start",
+    starts = ["duplicate", "checklist", "blank"] if labels else ["checklist", "blank"]
+    start_labels = {start: t(f"fmt.new.start_{start}") for start in starts}
+    start = st.radio(
+        t("fmt.new.start"), options=starts,
+        format_func=lambda value: start_labels[value], horizontal=True, key="fmt_new_start",
+    )
+    # The count changes after a workflow is made, which empties the boxes.
+    count = st.session_state.get("fmt_new_count", 0)
+    name_en = st.text_input(t("fmt.wf.name_en"), key=f"fmt_new_name_en_{count}").strip()
+    name_fr = st.text_input(t("fmt.wf.name_fr"), key=f"fmt_new_name_fr_{count}").strip()
+    source = None
+    publication_type = None
+    uploaded = None
+    if start == "duplicate":
+        source = st.selectbox(
+            t("fmt.new.source"), options=list(labels),
+            format_func=lambda value: labels[value], key="fmt_new_source",
         )
-        # The count changes after a workflow is made, which empties the boxes.
-        count = st.session_state.get("fmt_new_count", 0)
-        name_en = st.text_input(t("fmt.wf.name_en"), key=f"fmt_new_name_en_{count}").strip()
-        name_fr = st.text_input(t("fmt.wf.name_fr"), key=f"fmt_new_name_fr_{count}").strip()
-        source = None
-        publication_type = None
-        uploaded = None
-        if start == "duplicate":
-            source = st.selectbox(
-                t("fmt.new.source"), options=list(labels),
-                format_func=lambda value: labels[value], key="fmt_new_source",
-            )
-        else:
-            layouts = {None: t("fmt.new.layout_none")}
-            for header in definitions.list_publication_types():
-                layouts[header.slug] = header.name_fr if language == "fr" else header.name_en
-            publication_type = st.selectbox(
-                t("fmt.new.layout"), options=list(layouts),
-                format_func=lambda value: layouts[value], key="fmt_new_layout",
-            )
-        if start == "checklist":
-            st.caption(t("fmt.new.checklist_caption"))
-            uploaded = st.file_uploader(t("fmt.new.checklist_uploader"), type=["docx"], key=f"fmt_new_checklist_{count}")
+    else:
+        layouts = {None: t("fmt.new.layout_none")}
+        for header in definitions.list_publication_types():
+            layouts[header.slug] = header.name_fr if language == "fr" else header.name_en
+        publication_type = st.selectbox(
+            t("fmt.new.layout"), options=list(layouts),
+            format_func=lambda value: layouts[value], key="fmt_new_layout",
+        )
+    if start == "checklist":
+        st.caption(t("fmt.new.checklist_caption"))
+        uploaded = st.file_uploader(t("fmt.new.checklist_uploader"), type=["docx"], key=f"fmt_new_checklist_{count}")
 
-        if not st.button(t("fmt.new.create"), key="fmt_new_create"):
+    if not st.button(t("fmt.new.create"), key="fmt_new_create"):
+        return
+    if not (name_en and name_fr):
+        st.error(t("fmt.new.need_names"))
+        return
+    message = t("fmt.new.created")
+    if start == "duplicate":
+        slug = duplicate_workflow(db_path, source, name_en, name_fr, AUTHOR)
+    elif start == "blank":
+        slug = create_workflow(db_path, blank_workflow(name_en, name_fr), publication_type, AUTHOR)
+    else:
+        if uploaded is None:
+            st.error(t("fmt.new.need_file"))
             return
-        if not (name_en and name_fr):
-            st.error(t("fmt.new.need_names"))
+        imported = _read_checklist(uploaded, name_en, name_fr)
+        if imported is None:
+            st.error(t("fmt.new.unreadable"))
             return
-        message = t("fmt.new.created")
-        if start == "duplicate":
-            slug = duplicate_workflow(db_path, source, name_en, name_fr, AUTHOR)
-        elif start == "blank":
-            slug = create_workflow(db_path, blank_workflow(name_en, name_fr), publication_type, AUTHOR)
-        else:
-            if uploaded is None:
-                st.error(t("fmt.new.need_file"))
-                return
-            imported = _read_checklist(uploaded, name_en, name_fr)
-            if imported is None:
-                st.error(t("fmt.new.unreadable"))
-                return
-            checklist, left_out = imported
-            if not checklist["stages"]:
-                st.error(t("fmt.new.no_items"))
-                return
-            slug = create_workflow(db_path, checklist, publication_type, AUTHOR)
-            message = t("fmt.new.created_checklist", stages=len(checklist["stages"]), rules=len(rule_keys(checklist)))
-            if left_out:
-                message = f"{message} {t('fmt.new.left_out', count=left_out)}"
-        st.session_state["fmt_workflow_pending"] = slug
-        st.session_state["fmt_new_count"] = count + 1
-        flash("success", message)
-        st.rerun()
+        checklist, left_out = imported
+        if not checklist["stages"]:
+            st.error(t("fmt.new.no_items"))
+            return
+        slug = create_workflow(db_path, checklist, publication_type, AUTHOR)
+        message = t("fmt.new.created_checklist", stages=len(checklist["stages"]), rules=len(rule_keys(checklist)))
+        if left_out:
+            message = f"{message} {t('fmt.new.left_out', count=left_out)}"
+    st.session_state["fmt_workflow_pending"] = slug
+    st.session_state["fmt_new_count"] = count + 1
+    flash("success", message)
+    st.rerun()
 
 
 def _render_stage_form(db_path, slug, body, stage):
@@ -810,51 +803,50 @@ def _render_stage_form(db_path, slug, body, stage):
 
 def _render_test(db_path, slug, body, language):
     state_key = f"fmt_test_{slug}"
-    with st.expander(t("fmt.wf.test")):
-        st.caption(t("fmt.wf.test_caption"))
-        typed = {}
-        for item in body.get("inputs") or []:
-            typed[item["key"]] = st.text_input(
-                pick(item.get("label"), language), key=f"fmt_test_input_{slug}_{item['key']}",
-            ).strip()
-        uploaded = st.file_uploader(t("fmt.wf.test_uploader"), type=["docx"], key=f"fmt_test_upload_{slug}")
-        if uploaded is not None and st.button(t("fmt.wf.test_button"), key=f"fmt_test_run_{slug}"):
-            result = None
-            with st.spinner(t("fmt.wf.test_running")):
-                try:
-                    result = run_format(
-                        uploaded.getvalue(), uploaded.name, slug, db_path,
-                        inputs={key: value for key, value in typed.items() if value},
-                        bundle=trial_bundle(db_path, slug, body),
-                    )
-                except Exception as error:
-                    st.error(t("fmt.wf.test_failed", error=str(error)))
-            if result is not None:
-                st.session_state[state_key] = {
-                    "token": _token(body), "name": uploaded.name,
-                    "docx": result[0], "records": result[1]["records"],
-                }
+    st.caption(t("fmt.wf.test_caption"))
+    typed = {}
+    for item in body.get("inputs") or []:
+        typed[item["key"]] = st.text_input(
+            pick(item.get("label"), language), key=f"fmt_test_input_{slug}_{item['key']}",
+        ).strip()
+    uploaded = st.file_uploader(t("fmt.wf.test_uploader"), type=["docx"], key=f"fmt_test_upload_{slug}")
+    if uploaded is not None and st.button(t("fmt.wf.test_button"), key=f"fmt_test_run_{slug}"):
+        result = None
+        with st.spinner(t("fmt.wf.test_running")):
+            try:
+                result = run_format(
+                    uploaded.getvalue(), uploaded.name, slug, db_path,
+                    inputs={key: value for key, value in typed.items() if value},
+                    bundle=trial_bundle(db_path, slug, body),
+                )
+            except Exception as error:
+                st.error(t("fmt.wf.test_failed", error=str(error)))
+        if result is not None:
+            st.session_state[state_key] = {
+                "token": _token(body), "name": uploaded.name,
+                "docx": result[0], "records": result[1]["records"],
+            }
 
-        result = st.session_state.get(state_key)
-        if result is None:
-            return
-        if result["token"] != _token(body):
-            st.warning(t("fmt.wf.test_stale"))
-            return
-        st.markdown(f"**{t('fmt.wf.test_result', name=result['name'])}**")
-        definition = expanded(db_path, body)
-        outcomes = outcomes_from_records(definition, result["records"])
-        render_report(outcomes, f"fmt_test_report_{slug}_{result['token']}", definition)
-        if any(outcome.status == "fixed" for outcome in outcomes):
-            file_name = f"{Path(result['name']).stem}_checked.docx"
-            st.download_button(
-                label=t("fmt.wf.test_download", filename=file_name),
-                data=result["docx"],
-                file_name=file_name,
-                mime=DOCX_MIME,
-                type="tertiary",
-                key=f"fmt_test_download_{slug}",
-            )
+    result = st.session_state.get(state_key)
+    if result is None:
+        return
+    if result["token"] != _token(body):
+        st.warning(t("fmt.wf.test_stale"))
+        return
+    st.markdown(f"**{t('fmt.wf.test_result', name=result['name'])}**")
+    definition = expanded(db_path, body)
+    outcomes = outcomes_from_records(definition, result["records"])
+    render_report(outcomes, f"fmt_test_report_{slug}_{result['token']}", definition)
+    if any(outcome.status == "fixed" for outcome in outcomes):
+        file_name = f"{Path(result['name']).stem}_checked.docx"
+        st.download_button(
+            label=t("fmt.wf.test_download", filename=file_name),
+            data=result["docx"],
+            file_name=file_name,
+            mime=DOCX_MIME,
+            type="tertiary",
+            key=f"fmt_test_download_{slug}",
+        )
 
 
 def render_workflows(db_path):
@@ -867,31 +859,53 @@ def render_workflows(db_path):
         if body is not None:
             headers[header.slug] = header
             labels[header.slug] = pick(body.get("name"), language) or header.name
-    _render_new_workflow(db_path, labels, language)
-    _render_order(db_path, headers, labels)
-    _render_restore(db_path)
-    if not headers:
+    slug = None
+    if headers:
+        pending = st.session_state.pop("fmt_workflow_pending", None)
+        if pending in headers:
+            st.session_state["fmt_workflow"] = pending
+        slug = st.selectbox(
+            t("fmt.wf.pick"), options=list(headers), format_func=lambda value: labels[value], key="fmt_workflow",
+        )
+    deleted = WorkflowRepository(db_path).list_deleted(task="format")
+    with st.container(horizontal=True, gap="small"):
+        with st.popover(t("fmt.new.title"), icon=":material/add:"):
+            _render_new_workflow(db_path, labels, language)
+        if len(headers) > 1:
+            with st.popover(t("fmt.wf.order"), icon=":material/swap_vert:"):
+                _render_order(db_path, headers, labels)
+        if deleted:
+            with st.popover(t("fmt.wf.restore_workflow"), icon=":material/restore_from_trash:"):
+                _render_restore(db_path, deleted)
+    if slug is None:
         st.info(t("fmt.wf.none"))
         return
-
-    pending = st.session_state.pop("fmt_workflow_pending", None)
-    if pending in headers:
-        st.session_state["fmt_workflow"] = pending
-    slug = st.selectbox(
-        t("fmt.wf.pick"), options=list(headers), format_func=lambda value: labels[value], key="fmt_workflow",
-    )
     header = headers[slug]
     body, _ = working_body(definitions, "workflow", slug)
-
     layout, lists = layout_and_lists(db_path, header.publication_type)
-    _render_audience(db_path, header)
-    render_versions(db_path, "workflow", slug, f"fmt_versions_workflow_{slug}")
-    _render_about(db_path, slug, body)
-    _render_inputs_and_options(db_path, slug, body, layout, language)
-    _render_test(db_path, slug, body, language)
-    _render_delete(db_path, header, language)
-    st.divider()
 
+    # Publishing applies to everything below; who sees the workflow does not
+    # wait for it, so it sits here, apart from the rest.
+    with st.container(border=True):
+        render_versions(db_path, "workflow", slug, f"fmt_versions_workflow_{slug}")
+        _render_audience(db_path, header)
+
+    items_tab, details_tab, options_tab, test_tab = st.tabs([
+        t("fmt.wf.tab_items"), t("fmt.wf.tab_details"), t("fmt.wf.tab_options"), t("fmt.wf.test"),
+    ])
+    with details_tab:
+        _render_about(db_path, slug, body)
+        st.divider()
+        _render_delete(db_path, header, language)
+    with options_tab:
+        _render_inputs_and_options(db_path, slug, body, layout, language)
+    with test_tab:
+        _render_test(db_path, slug, body, language)
+    with items_tab:
+        _render_items(db_path, slug, body, header, layout, lists, language)
+
+
+def _render_items(db_path, slug, body, header, layout, lists, language):
     names = _Names(db_path, header, layout, lists, language)
     stages = body.get("stages") or []
     list_column, form_column = st.columns([2, 3], gap="large")

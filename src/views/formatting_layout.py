@@ -343,6 +343,8 @@ def render_layout(db_path):
     render_versions(db_path, KIND, slug, f"fmt_versions_layout_{slug}")
     layout, _ = working_body(definitions, KIND, slug)
     _, lists = layout_and_lists(db_path, slug)
+    if not layout.get("regions") and not layout.get("facts"):
+        st.info(t("fmt.lay.generic"))
     _render_try(slug, layout, lists, language)
     st.divider()
 

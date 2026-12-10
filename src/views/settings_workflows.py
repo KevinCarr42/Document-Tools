@@ -160,7 +160,7 @@ def render():
     prompt_repo = PromptRepository(DB_PATH)
     workflow_repo = WorkflowRepository(DB_PATH)
     
-    col1, col2 = st.columns([1, 9], vertical_alignment="bottom")
+    col1, col2 = st.columns([2, 9], vertical_alignment="bottom")
     with col1:
         if st.button(
                 t("settings.breadcrumb_home"),
