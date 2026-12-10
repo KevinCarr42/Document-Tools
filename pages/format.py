@@ -7,6 +7,7 @@ from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes, available_templates
 from src.formatting.comments import add_comments
+from src.formatting.definitions import top_level_stages
 from src.formatting.report import pick, render_text
 from src.i18n import get_lang, t
 from src.page_state import PageState
@@ -18,7 +19,8 @@ from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import help_link
 from src.views.format_check import (
-    has_ai_items, offered_workflows, render_result, render_saved_runs, render_stage_choices, run_check,
+    choice_stages, has_ai_items, offered_workflows, render_result, render_saved_runs, render_stage_choices,
+    run_check,
 )
 
 DB_PATH = str(DEFAULT_DB_PATH)
@@ -242,6 +244,24 @@ def _render_cleanup(page_state, running):
             )
 
 
+def _choice_key(workflow, item):
+    return f"format_input_{workflow.slug}_{item['key']}"
+
+
+def _render_choice(workflow, item, language, running):
+    choice_labels = {"": pick(item.get("empty_label"), language)}
+    for choice in item.get("choices") or []:
+        choice_labels[choice["value"]] = pick(choice.get("label"), language)
+    return st.radio(
+        pick(item.get("label"), language),
+        options=list(choice_labels),
+        format_func=lambda value: choice_labels[value],
+        help=pick(item.get("help"), language) or None,
+        key=_choice_key(workflow, item),
+        disabled=running,
+    )
+
+
 def _render_workflow(page_state, running, workflow):
     language = get_lang()
     definition = workflow.definition
@@ -249,9 +269,24 @@ def _render_workflow(page_state, running, workflow):
     if description:
         st.caption(description)
 
-    with st.container(border=True):
-        st.markdown(f"**{t('format.stages_label')}**")
-        stage_keys = render_stage_choices(definition, f"format_stage_{workflow.slug}", running)
+    stage_prefix = f"format_stage_{workflow.slug}"
+    folded = choice_stages(definition)
+    stages = top_level_stages(definition)
+    # The count in the heading is read from the boxes as they were last left.
+    chosen_count = sum(
+        1 for key, _, on_by_default in stages
+        if (st.session_state.get(_choice_key(workflow, folded[key]), "") != "" if key in folded
+            else st.session_state.get(f"{stage_prefix}_{key}", on_by_default))
+    )
+    stages_heading = t("format.stages_count", label=t("format.stages_label"), chosen=chosen_count, total=len(stages))
+    typed = {}
+    # Collapsed unless a stage needs a choice, which the user should see.
+    with st.expander(stages_heading, expanded=bool(folded)):
+        stage_keys = render_stage_choices(definition, stage_prefix, running, leave_out=folded)
+        for stage_key, item in folded.items():
+            typed[item["key"]] = _render_choice(workflow, item, language, running)
+            if typed[item["key"]]:
+                stage_keys.append(stage_key)
     st.markdown(f"**{t('format.options_label')}**")
     apply_fixes = st.checkbox(
         t("format.apply_fixes"),
@@ -269,25 +304,17 @@ def _render_workflow(page_state, running, workflow):
             disabled=running,
         )
     # Only what the ticked stages ask for is shown.
-    typed = {}
+    folded_keys = {item["key"] for item in folded.values()}
     for item in definition.get("inputs") or []:
+        if item["key"] in folded_keys:
+            continue
         if item.get("stages") and not set(item["stages"]) & set(stage_keys):
             continue
         # The DM Apps document ID box appears once the DM Apps address is set up.
         if item.get("needs") == "dmapps" and not dmapps.is_configured():
             continue
         if item.get("widget") == "choice":
-            choice_labels = {"": pick(item.get("empty_label"), language)}
-            for choice in item.get("choices") or []:
-                choice_labels[choice["value"]] = pick(choice.get("label"), language)
-            typed[item["key"]] = st.radio(
-                pick(item.get("label"), language),
-                options=list(choice_labels),
-                format_func=lambda value, choice_labels=choice_labels: choice_labels[value],
-                help=pick(item.get("help"), language) or None,
-                key=f"format_input_{workflow.slug}_{item['key']}",
-                disabled=running,
-            )
+            typed[item["key"]] = _render_choice(workflow, item, language, running)
         else:
             typed[item["key"]] = st.text_input(
                 pick(item.get("label"), language),
@@ -375,6 +402,7 @@ def _render_workflow(page_state, running, workflow):
             checked["file_id"] = uploaded.file_id
             checked["second_id"] = second_id
             checked["reduced"] = reduce_images
+            checked["apply_fixes"] = apply_fixes
             st.session_state.format_result = checked
         page_state.finish_job()
 
@@ -390,7 +418,10 @@ def _render_workflow(page_state, running, workflow):
         outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
 
         st.divider()
-        if result.get("reduced") or any(outcome.status == "fixed" for outcome in outcomes):
+        corrected = result.get("reduced") or any(outcome.status == "fixed" for outcome in outcomes)
+        if result.get("apply_fixes") and not corrected:
+            st.caption(t("format.no_fixes"))
+        if corrected:
             st.download_button(
                 label=t("format.download_document", filename=f"{stem}_checked.docx"),
                 data=result["docx"],

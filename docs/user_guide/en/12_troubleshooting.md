@@ -21,8 +21,8 @@ who maintain the app.
 ## There is no corrected document to download
 
 On the Format page, the corrected document appears only when something was
-fixed. If nothing was fixed, your original file is already as corrected as the
-app can make it.
+fixed. When nothing needed fixing, the page says *No automatic fixes were
+needed*: your original file is already as corrected as the app can make it.
 
 ## AI items show as boxes to tick by hand
 

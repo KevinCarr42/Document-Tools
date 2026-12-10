@@ -497,6 +497,7 @@ class TestStaffFormatPage:
         assert _lines(result["docx"], "colophon_page")[3] == DOI
         assert {record["stage"] for record in result["records"]} == {"doi"}
         assert "Corrected" in _shown(page)
+        assert "No automatic fixes were needed" not in _shown(page)
 
     def test_ready_document_gets_the_green_banner(self, staff_db, good_bytes):
         page = _processing_page()
@@ -504,6 +505,8 @@ class TestStaffFormatPage:
         _button(page, "Check document").click().run()
         assert not page.error
         assert "Ready for final review" in page.success[0].value
+        assert "Problems must be corrected." in _shown(page)
+        assert "No automatic fixes were needed" in _shown(page)
 
     def test_checklist_alone_has_no_banner(self, staff_db, good_bytes):
         page = _page()
@@ -596,19 +599,20 @@ class TestCleanupOnTheFormatPage:
             "Secondary publications: processing",
         ]
         assert page.selectbox[0].value == "cleanup"
-        assert [box.label for box in _stage_boxes(page).values()] == [
-            "Clean up", "Template styles", "Numbers and punctuation", "Finalize",
-        ]
+        # A stage that does nothing until a choice is made is shown as the choice.
+        assert [box.label for box in _stage_boxes(page).values()] == ["Clean up", "Finalize"]
         assert [radio.label for radio in page.radio] == [
             "Apply a CSAS formatting template", "Localize numbers and punctuation",
         ]
         assert page.radio[0].value == ""
         assert page.toggle[0].label == "Reduce size of images?"
 
-    def test_a_choice_is_hidden_with_its_stage(self, cleanup_db):
+    def test_making_a_choice_turns_its_stage_on(self, cleanup_db):
         page = _page()
-        _stage_boxes(page)["Template styles"].uncheck().run()
-        assert [radio.label for radio in page.radio] == ["Localize numbers and punctuation"]
+        assert page.expander[0].label == "What to check: 2 of 4 sections"
+        page.radio[0].set_value("research_document").run()
+        assert not page.exception
+        assert page.expander[0].label == "What to check: 3 of 4 sections"
 
     def test_french(self, cleanup_db):
         page = _page("fr")

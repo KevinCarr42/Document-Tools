@@ -17,8 +17,14 @@ CSAS template and English or French number formatting.
 
 ## What to check
 
-The **What to check** box lists the workflow's sections (stages). All are
-ticked by default; untick any you don't need this time.
+**What to check** lists the workflow's sections (stages). It is closed to
+save space, and its title says how many are chosen, for example *9 of 9
+sections*. Open it to untick any you don't need this time.
+
+Some sections only do something once you make a choice, such as which template
+to apply or which language's number format to use. These show the choice
+instead of a tick box, and run only when you choose something other than *Do
+not change* or *Leave as-is*.
 
 ## Options
 
@@ -42,7 +48,8 @@ the document type and language. If either is wrong, correct it and select
 ## Reading the report
 
 The summary line counts each kind of result, for example *15 passed · 2 to
-check · 0 problems · 6 to confirm by hand*.
+check · 0 problems · 6 to confirm by hand*. A short legend under it explains
+the kinds:
 
 - **Problem**: the document doesn't meet the item. Fix it.
 - **Check this**: something may be wrong; look and decide.

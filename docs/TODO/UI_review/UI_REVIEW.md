@@ -512,6 +512,14 @@ Each change below removes a section or a "but" from the guide:
    the header (§4).
 4. **Format page:** "What to check" vs "Options", the grouped picker with sort order, and type
    detection on upload (§2.4, §3.2 A).
+   **Partly done 2026-12-10:** "What to check" is a collapsed box titled with the count ("9 of 9
+   sections"); a stage driven by one choice (Clean-up's template and number format) shows the
+   choice instead of a tick box and runs only when something is chosen; a legend sits under the
+   report's summary line (staff and author apps); "No automatic fixes were needed" replaces the
+   missing download. The grouped picker was dropped: admins set one order (decision 2). **Open:**
+   type detection on upload. The "(RES only)" stages already skip themselves on other types
+   (`applies_when`), so the gain is only a correct default tick, and detecting means reading the
+   document in a subprocess before the check (memory, for 2 GB files).
 5. **Workflow editor layout** (§3.4).
 6. **Help page and guide** (§6), written *after* steps 2–5 so it describes the simpler app.
 7. **Discuss next:** combined workflows (§3.2 B2 vs B1) and the shared workflow model (§3.3 option 3).

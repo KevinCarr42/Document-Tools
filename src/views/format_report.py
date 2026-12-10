@@ -64,6 +64,7 @@ def render_report(outcomes, key_prefix, definition=None):
         passed=totals["pass"] + totals["fixed"], check=totals["check_this"],
         problems=totals["problem"], manual=totals["manual"],
     ) + "**")
+    st.caption(translate("formatting.legend"))
     essential = essential_problems(outcomes)
     if essential and decision != "essential":
         st.error(translate("formatting.essential_problems", count=len(essential)))

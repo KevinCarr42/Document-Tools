@@ -43,13 +43,28 @@ def has_ai_items(definition, stage_keys):
     )
 
 
-# One tick box per stage. Returns the keys of the ticked stages.
-def render_stage_choices(definition, key_prefix, disabled):
+# One tick box per stage, except the stages in leave_out. Returns the keys of
+# the ticked stages.
+def render_stage_choices(definition, key_prefix, disabled, leave_out=()):
     language = get_lang()
     return [
         key for key, name, on_by_default in top_level_stages(definition)
-        if st.checkbox(pick(name, language), value=on_by_default, key=f"{key_prefix}_{key}", disabled=disabled)
+        if key not in leave_out
+        and st.checkbox(pick(name, language), value=on_by_default, key=f"{key_prefix}_{key}", disabled=disabled)
     ]
+
+
+# The stages that do nothing until a choice is made (which template, which
+# language's number format): stage key -> the choice box. Such a stage is
+# shown as its choice instead of a tick box, and runs when something is chosen.
+def choice_stages(definition):
+    top_level = {key for key, _, _ in top_level_stages(definition)}
+    found = {}
+    for item in definition.get("inputs") or []:
+        stages = item.get("stages") or []
+        if item.get("widget") == "choice" and len(stages) == 1 and stages[0] in top_level:
+            found.setdefault(stages[0], []).append(item)
+    return {stage: items[0] for stage, items in found.items() if len(items) == 1}
 
 
 def _choice_label(labels, value):
