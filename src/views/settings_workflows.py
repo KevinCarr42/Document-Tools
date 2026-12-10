@@ -1,3 +1,6 @@
+import re
+import unicodedata
+
 import streamlit as st
 
 from src.i18n import t
@@ -36,26 +39,24 @@ def _confirm_delete_workflow(workflow_id, name):
         st.rerun()
 
 
+# A new step goes after the last step that can move, so before the locked
+# preferred terms step that must stay last.
+def _next_order(steps):
+    movable = [step.order_index for step in steps if not step.locked_order]
+    return (max(movable) if movable else 0) + 10
+
+
 def _render_steps(workflow_repo, workflow, prompt_names):
     steps = workflow_repo.steps(workflow.id)
-    used_orders = {s.order_index for s in steps}
-    
+
     st.markdown(f"##### {t('settings.workflows.steps')}")
-    if used_orders:
-        in_use_display = ", ".join(
-            f"{s.order_index}{' (locked)' if s.locked_order else ''}"
-            for s in sorted(steps, key=lambda s: s.order_index)
-        )
-        st.caption(t("settings.workflows.orders_in_use", orders=in_use_display))
-    
-    for step in steps:
-        cols = st.columns([1, 2, 3, 1, 1], vertical_alignment="bottom")
-        order_input = cols[0].number_input(
-            t("settings.workflows.order"),
-            min_value=1, max_value=9999, value=step.order_index, step=1,
-            disabled=bool(step.locked_order),
-            key=f"step_order__{step.id}",
-        )
+    st.caption(t("settings.workflows.steps_caption"))
+
+    for position, step in enumerate(steps):
+        above = steps[position - 1] if position > 0 else None
+        below = steps[position + 1] if position + 1 < len(steps) else None
+        cols = st.columns([0.4, 2, 3, 1, 0.5, 0.5, 1], vertical_alignment="bottom")
+        cols[0].markdown(f"**{position + 1}.**")
         kind_input = cols[1].selectbox(
             t("settings.workflows.kind"),
             options=list(VALID_STEP_KINDS),
@@ -83,14 +84,27 @@ def _render_steps(workflow_repo, workflow, prompt_names):
             try:
                 workflow_repo.update_step(
                     step.id,
-                    order_index=int(order_input),
                     step_kind=kind_input,
                     prompt_name=prompt_input or None,
                 )
                 st.rerun()
-            except (OrderCollisionError, ValueError) as e:
+            except ValueError as e:
                 st.error(str(e))
+        can_move_up = above is not None and not step.locked_order and not above.locked_order
         if cols[4].button(
+                "", icon=":material/arrow_upward:", key=f"step_up__{step.id}",
+                help=t("settings.workflows.step_up"), disabled=not can_move_up,
+        ):
+            workflow_repo.swap_steps(step.id, above.id)
+            st.rerun()
+        can_move_down = below is not None and not step.locked_order and not below.locked_order
+        if cols[5].button(
+                "", icon=":material/arrow_downward:", key=f"step_down__{step.id}",
+                help=t("settings.workflows.step_down"), disabled=not can_move_down,
+        ):
+            workflow_repo.swap_steps(step.id, below.id)
+            st.rerun()
+        if cols[6].button(
                 t("settings.workflows.delete"),
                 key=f"step_delete__{step.id}",
                 disabled=bool(step.locked_order),
@@ -98,40 +112,46 @@ def _render_steps(workflow_repo, workflow, prompt_names):
         ):
             workflow_repo.delete_step(step.id)
             st.rerun()
-    
+
     st.markdown(f"##### {t('settings.workflows.add_step')}")
-    next_order = 1
-    while next_order in used_orders:
-        next_order += 1
     with st.form(f"add_step_form__{workflow.id}", clear_on_submit=True):
-        cols = st.columns([1, 2, 3, 1], vertical_alignment="bottom")
-        new_order = cols[0].number_input(
-            t("settings.workflows.order"),
-            min_value=1, max_value=9999, value=next_order, step=1,
-        )
-        new_kind = cols[1].selectbox(
+        cols = st.columns([2, 3, 1], vertical_alignment="bottom")
+        new_kind = cols[0].selectbox(
             t("settings.workflows.kind"),
             options=list(VALID_STEP_KINDS),
             format_func=lambda kind: t(f"settings.workflows.kind_{kind}"),
         )
-        new_prompt = cols[2].selectbox(
+        new_prompt = cols[1].selectbox(
             t("settings.workflows.prompt"),
             options=[""] + prompt_names,
         )
-        submitted = cols[3].form_submit_button(
+        submitted = cols[2].form_submit_button(
             t("settings.workflows.add"), width='stretch',
         )
         if submitted:
             try:
                 workflow_repo.add_step(
                     workflow.id,
-                    order_index=int(new_order),
+                    order_index=_next_order(steps),
                     step_kind=new_kind,
                     prompt_name=new_prompt or None,
                 )
                 st.rerun()
             except (OrderCollisionError, ValueError) as e:
                 st.error(str(e))
+
+
+# The workflow's identifier, made from its name: "Plain review (FR)" gives
+# "plain_review_fr", with _2, _3… added when it is taken.
+def _slug_for(workflow_repo, name):
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    base = re.sub(r"[^a-z0-9]+", "_", ascii_name.lower()).strip("_") or "workflow"
+    slug = base
+    suffix = 2
+    while workflow_repo.get(slug) is not None:
+        slug = f"{base}_{suffix}"
+        suffix += 1
+    return slug
 
 
 def render():
@@ -170,7 +190,6 @@ def render():
     
     if selected == "__new__":
         with st.form("new_workflow_form", clear_on_submit=True):
-            new_slug = st.text_input(t("settings.workflows.slug"))
             new_name = st.text_input(t("settings.workflows.name"))
             new_desc = st.text_area(t("settings.workflows.description"))
             new_requires = st.checkbox(t("settings.workflows.requires_source"))
@@ -178,13 +197,11 @@ def render():
                 t("settings.workflows.create"), type="primary",
             )
             if submitted:
-                if not new_slug.strip() or not new_name.strip():
-                    st.warning(t("settings.workflows.slug_name_required"))
-                elif workflow_repo.get(new_slug.strip()) is not None:
-                    st.warning(t("settings.workflows.slug_exists"))
+                if not new_name.strip():
+                    st.warning(t("settings.workflows.name_required"))
                 else:
                     workflow_repo.create(
-                        new_slug.strip(), new_name.strip(),
+                        _slug_for(workflow_repo, new_name.strip()), new_name.strip(),
                         description=new_desc or None,
                         requires_source=new_requires,
                     )

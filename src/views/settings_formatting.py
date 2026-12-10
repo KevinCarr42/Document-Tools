@@ -65,6 +65,9 @@ def render():
     help_link("formatting_workflows")
 
     labels = {section: t(f"fmt.section.{section}") for section in SECTIONS}
+    opened_section = st.session_state.pop("fmt_open_section", None)
+    if opened_section in SECTIONS:
+        st.session_state["fmt_section"] = opened_section
     if st.session_state.get("fmt_section") not in SECTIONS:
         st.session_state["fmt_section"] = SECTIONS[0]
     section = st.segmented_control(

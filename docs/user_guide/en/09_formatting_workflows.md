@@ -3,8 +3,8 @@
 *For the people who maintain the app. Turn on **Show advanced settings** at the
 bottom of **Settings** first.*
 
-Formatting workflows are built and changed in **Settings › Formatting ›
-Workflows**, with no programming.
+Formatting workflows are built and changed in **Settings › Formatting
+workflows**, with no programming.
 
 ## How a workflow is organized
 
@@ -109,7 +109,9 @@ another workflow includes it.
 
 ## Lists, templates, layouts, and the rest
 
-The other parts of Settings › Formatting:
+The other tabs along the top of the Formatting settings. **Lists**,
+**Templates**, and **Author app settings** also have their own cards on the
+Settings page:
 
 - **Lists**: reference tables that items check against, such as each CSAS
   series' name, ISSN, and catalogue prefix. Edit them like a spreadsheet, then

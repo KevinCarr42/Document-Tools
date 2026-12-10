@@ -7,7 +7,7 @@ follows).
 
 ## Preferred terms
 
-**Settings › Preferred Terms** holds the team's preferred English and French
+**Settings › Preferred terms** holds the team's preferred English and French
 terms. Every proofread applies them, so terminology stays the same across documents.
 
 The terms are in five tabs: **Acronyms**, **Technical Terms**, **Place
@@ -35,9 +35,9 @@ in [Proofread a document](help?topic=proofread).
 A prompt is the written instruction an AI step follows. Changing a prompt
 changes how the proofreader or the summarizer behaves for everyone.
 
-- **Settings › Proofreader Prompts**: the instructions for the proofreading
+- **Settings › Proofreader prompts**: the instructions for the proofreading
   steps.
-- **Settings › Summary Prompts**: each prompt is one style of summary, offered
+- **Settings › Summary prompts**: each prompt is one style of summary, offered
   as a choice on the Summarize page.
 
 ## Editing a prompt

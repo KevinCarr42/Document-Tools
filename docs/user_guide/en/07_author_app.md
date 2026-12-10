@@ -2,7 +2,7 @@
 
 The author app is a separate, simpler website where authors check their own
 document against a formatting checklist before they submit it. It has one page
-and none of the staff tools or settings. Open it from **Settings › Author App**
+and none of the staff tools or settings. Open it from **Settings › Author app**
 and share that link with authors.
 
 ## What authors see

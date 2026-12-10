@@ -447,6 +447,23 @@ class WorkflowRepository:
         )
         self._conn.commit()
     
+    # Swaps the places of two steps of one workflow, for the ↑/↓ buttons. A
+    # step's place is unique, so one of them waits at a free place meanwhile.
+    def swap_steps(self, first_id, second_id):
+        first = self.get_step(first_id)
+        second = self.get_step(second_id)
+        if first is None or second is None or first.workflow_id != second.workflow_id:
+            raise ValueError("both steps must exist and belong to the same workflow")
+        if first.locked_order or second.locked_order:
+            raise ValueError("a step with a locked order can't be moved")
+        used = {order for order, _ in self.used_orders(first.workflow_id)}
+        spare = next(order for order in range(ORDER_MIN, ORDER_MAX + 1) if order not in used)
+        update = "UPDATE workflow_steps SET order_index = ? WHERE id = ?"
+        self._conn.execute(update, (spare, first.id))
+        self._conn.execute(update, (first.order_index, second.id))
+        self._conn.execute(update, (second.order_index, first.id))
+        self._conn.commit()
+
     def delete_step(self, step_id):
         self._conn.execute("DELETE FROM workflow_steps WHERE id = ?", (step_id,))
         self._conn.commit()

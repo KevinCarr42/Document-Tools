@@ -503,6 +503,13 @@ Each change below removes a section or a "but" from the guide:
    "AI prompt" and "Preferred terms"; "Localize". Merging the prompt pages is left to step 3.
 3. **Settings home by tool, and Settings › Proofreading** with workflows, prompts, and preferred
    terms (§3.3 option 1, §4).
+   **Done 2026-12-10:** the home page is cards grouped by tool (Preferences · Proofreading ·
+   Formatting · Summarizing · The app · Advanced) instead of a separate Proofreading page with tabs.
+   Each card opens its page directly, and the Formatting cards open the matching tab. "Workflows" is
+   now "Proofreading workflows": steps move with ↑/↓ (the preferred terms step stays last), new
+   steps go above it, and a new workflow's identifier comes from its name. Not done: the per-prompt
+   "Used by" line and the warning before editing a prompt in use (§4), and the language toggle in
+   the header (§4).
 4. **Format page:** "What to check" vs "Options", the grouped picker with sort order, and type
    detection on upload (§2.4, §3.2 A).
 5. **Workflow editor layout** (§3.4).

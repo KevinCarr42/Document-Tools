@@ -25,150 +25,95 @@ VIEWS = {
 ADMIN_VIEWS = ("models", "workflows", "costs", "formatting")
 
 
+# The home page, by tool. Each card is (key, label key, icon, description key,
+# what it opens). What it opens is a view, or ("formatting", section) for one
+# section of the Formatting settings, or "author_app" for the link.
+EVERYONE_CARDS = {
+    "proofreading": [
+        ("glossary", "settings.lexical_constraints", ":material/book:", "settings.card.glossary", "glossary"),
+        ("prompts", "settings.proofreader_prompts", ":material/article:", "settings.card.prompts", "prompts"),
+    ],
+    "summarizing": [
+        ("summary_prompts", "settings.summary_prompts", ":material/summarize:", "settings.card.summary_prompts", "summary_prompts"),
+    ],
+    "app": [
+        ("author_app", "settings.author_app", ":material/open_in_new:", "settings.card.author_app", "author_app"),
+    ],
+}
+ADVANCED_CARDS = {
+    "proofreading": [
+        ("workflows", "settings.workflows", ":material/playlist_add_check:", "settings.card.workflows", "workflows"),
+    ],
+    "formatting": [
+        ("fmt_workflows", "settings.card.fmt_workflows_label", ":material/fact_check:", "settings.card.fmt_workflows", ("formatting", "workflows")),
+        ("fmt_lists", "fmt.section.lists", ":material/table:", "settings.card.fmt_lists", ("formatting", "lists")),
+        ("fmt_templates", "fmt.section.templates", ":material/description:", "settings.card.fmt_templates", ("formatting", "templates")),
+        ("fmt_general", "settings.card.fmt_general_label", ":material/tune:", "settings.card.fmt_general", ("formatting", "general")),
+    ],
+    "app": [
+        ("models", "settings.models", ":material/smart_toy:", "settings.card.models", "models"),
+        ("costs", "settings.costs", ":material/payments:", "settings.card.costs", "costs"),
+    ],
+}
+SECTION_ORDER = ("proofreading", "formatting", "summarizing", "app")
+CARDS_PER_ROW = 2
+
+
+def _open(target):
+    if isinstance(target, tuple):
+        view, section = target
+        # Picked up by the Formatting view before it draws its section tabs.
+        st.session_state["fmt_open_section"] = section
+        open_view(view)
+    else:
+        open_view(target)
+
+
+def _render_card(card):
+    key, label_key, icon, description_key, target = card
+    with st.container(border=True, height="stretch"):
+        if target == "author_app":
+            st.link_button(
+                t(label_key), os.getenv("AUTHOR_APP_URL") or "http://localhost:8502",
+                icon=icon, type="tertiary",
+            )
+        elif st.button(t(label_key), icon=icon, key=f"open_{key}", type="tertiary"):
+            _open(target)
+        st.caption(t(description_key))
+
+
+def _render_section(section):
+    cards = list(EVERYONE_CARDS.get(section, []))
+    if is_admin():
+        cards += ADVANCED_CARDS.get(section, [])
+    if not cards:
+        return
+    st.markdown(f"### {t(f'settings.section.{section}')}")
+    for row_start in range(0, len(cards), CARDS_PER_ROW):
+        columns = st.columns(CARDS_PER_ROW)
+        for column, card in zip(columns, cards[row_start:row_start + CARDS_PER_ROW]):
+            with column:
+                _render_card(card)
+    st.write("")
+
+
 def _render_hub():
-    # One row that wraps as a whole, so the heading itself never breaks mid-word.
+    st.markdown(f"### {t('settings.section.preferences')}")
+    # One row that wraps as a whole, so the label itself never breaks mid-word.
     with st.container(horizontal=True, vertical_alignment="center", gap="large"):
-        st.markdown(f"### {t('settings.lang')}", width="content")
+        st.markdown(f"**{t('settings.lang')}**", width="content")
         if st.button(t("lang.toggle_label"), key="lang_toggle"):
             toggle_lang()
             st.rerun()
-    
     if is_admin():
-        st.write("")
-        st.markdown(f"### {t('low_data.toggle_label')}")
+        st.markdown(f"**{t('low_data.toggle_label')}**")
         st.caption(t("low_data.settings_caption"))
         render_settings_toggle()
-    
     st.write("")
-    st.markdown(f"### {t('settings.database_section')}")
-    if is_admin():
-        st.caption(t("settings.database_caption"))
-    else:
-        st.caption(t("settings.database_caption_user"))
-    
-    col_width = [1, 1]
-    
-    if is_admin():
-        col3, col4 = st.columns(col_width, vertical_alignment="center")
-        with col3:
-            if st.button(
-                    t("settings.models"),
-                    icon=":material/smart_toy:",
-                    key="open_models",
-                    width="stretch",
-            ):
-                open_view("models")
-        with col4:
-            st.space(size="small")
-            st.markdown(t("settings.models.hub_description"))
-    
-        st.space(size="small")
-    
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.lexical_constraints"),
-                icon=":material/book:",
-                key="open_glossary",
-                width="stretch",
-        ):
-            open_view("glossary")
-    with col4:
-        st.space(size="small")
-        st.markdown(t("settings.glossary.hub_description"))
-    
-    st.space(size="small")
-    
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.proofreader_prompts"),
-                icon=":material/article:",
-                key="open_prompts",
-                width="stretch",
-        ):
-            open_view("prompts")
-    with col4:
-        st.space(size="small")
-        st.markdown(t("settings.prompts.hub_description"))
-    
-    st.space(size="small")
-    
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        if st.button(
-                t("settings.summary_prompts"),
-                icon=":material/summarize:",
-                key="open_summary_prompts",
-                width="stretch",
-        ):
-            open_view("summary_prompts")
-    with col4:
-        st.space(size="small")
-        st.markdown(t("settings.summary_prompts.hub_description"))
-    
-    if is_admin():
-        st.space(size="small")
-        
-        col3, col4 = st.columns(col_width, vertical_alignment="center")
-        with col3:
-            if st.button(
-                    t("settings.workflows"),
-                    icon=":material/playlist_add_check:",
-                    key="open_workflows",
-                    width="stretch",
-            ):
-                open_view("workflows")
-        with col4:
-            st.space(size="small")
-            st.markdown(t("settings.workflows.hub_description"))
 
-        st.space(size="small")
+    for section in SECTION_ORDER:
+        _render_section(section)
 
-        col3, col4 = st.columns(col_width, vertical_alignment="center")
-        with col3:
-            if st.button(
-                    t("settings.formatting"),
-                    icon=":material/fact_check:",
-                    key="open_formatting",
-                    width="stretch",
-            ):
-                open_view("formatting")
-        with col4:
-            st.space(size="small")
-            st.markdown(t("settings.formatting.hub_description"))
-
-        st.space(size="small")
-
-        col3, col4 = st.columns(col_width, vertical_alignment="center")
-        with col3:
-            if st.button(
-                    t("settings.costs"),
-                    icon=":material/payments:",
-                    key="open_costs",
-                    width="stretch",
-            ):
-                open_view("costs")
-        with col4:
-            st.space(size="small")
-            st.markdown(t("settings.costs.hub_description"))
-
-    st.write("")
-    st.markdown(f"### {t('settings.references_section')}")
-
-    col3, col4 = st.columns(col_width, vertical_alignment="center")
-    with col3:
-        st.link_button(
-            t("settings.author_app"),
-            os.getenv("AUTHOR_APP_URL") or "http://localhost:8502",
-            icon=":material/open_in_new:",
-            width="stretch",
-        )
-    with col4:
-        st.space(size="small")
-        st.markdown(t("settings.author_app.hub_description"))
-
-    st.write("")
     st.markdown(f"### {t('settings.advanced_section')}")
     st.caption(t("settings.advanced_caption"))
     shown = st.toggle(t("settings.advanced_toggle"), value=is_admin(), key="advanced_settings_toggle")

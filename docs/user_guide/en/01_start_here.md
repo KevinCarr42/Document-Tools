@@ -14,7 +14,7 @@ need, in any order. Your documents are not kept after you leave the page.
 - **Proofread**: an AI reads a document (and, for translations, the original
   beside it) and corrects it, using the team's preferred terms.
 - **Shrink**: makes a document smaller by compressing its images.
-- **Settings**: language, preferred terms, prompts, and (for the people who
+- **Settings**: grouped by tool. Language, preferred terms, prompts, and (for the people who
   maintain the app) the advanced settings.
 - **Help**: this guide.
 

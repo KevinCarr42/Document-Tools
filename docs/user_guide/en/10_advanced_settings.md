@@ -3,8 +3,8 @@
 *For the people who maintain the app.*
 
 At the bottom of **Settings**, turn on **Show advanced settings**. This adds
-**Models**, **Workflows**, **Formatting**, and **Spending** to the Settings
-page, and the **Low data mode** switch. Changes there affect everyone who uses
+the **Low data mode** switch, **Proofreading workflows**, the **Formatting**
+cards, **Models**, and **Spending**. Changes there affect everyone who uses
 the app. The switch stays on until you close the browser.
 
 This is a guard against accidental changes, not a security control.
@@ -32,15 +32,16 @@ the preferred terms.
 
 ## Proofreading workflows
 
-**Settings › Workflows** holds the proofreading workflows (*Translation
-review* and *Target-only review*). Each is a list of **steps** run in **Order**
-(lowest number first). A step's **Kind** is either:
+**Settings › Proofreading workflows** holds the proofreading workflows (*Translation
+review* and *Target-only review*). Each is a list of **steps**, run from top
+to bottom; move a step with its arrows. A step's **Kind** is either:
 
 - **AI prompt**: an AI pass that follows the chosen prompt; or
 - **Preferred terms**: the pass that applies the preferred terms.
 
-The **Preferred terms** step must come last. A prompt step after it could undo the
-preferred terms, so the proofreader refuses to run such a workflow.
+The **Preferred terms** step always stays last, because a prompt step after it
+could undo the preferred terms. Its arrows are greyed out, and new steps are
+added above it.
 
 Tick **Requires a source document** for workflows that compare with the
 original. Built-in workflows can't be deleted, and some of their fields are
@@ -48,7 +49,7 @@ read-only.
 
 ## Author app settings
 
-**Settings › Formatting › General**:
+**Settings › Author app settings**:
 
 - **Maximum document size (MB)**: authors with a larger document are offered a
   button that reduces its images.

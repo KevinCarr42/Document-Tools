@@ -257,6 +257,24 @@ class TestWorkflowRepository:
         with pytest.raises(ValueError):
             repo.update_step(step.id, order_index=500)
     
+    def test_swap_steps_trades_their_places(self):
+        repo = WorkflowRepository(":memory:")
+        wf = repo.create("foo", "Foo")
+        repo.add_step(wf.id, 1, "prompt", prompt_name="a")
+        repo.add_step(wf.id, 100, "prompt", prompt_name="b")
+        first, second = repo.steps(wf.id)
+        repo.swap_steps(first.id, second.id)
+        assert [(s.prompt_name, s.order_index) for s in repo.steps(wf.id)] == [("b", 1), ("a", 100)]
+
+    def test_swap_steps_refuses_a_locked_step(self):
+        repo = WorkflowRepository(":memory:")
+        wf = repo.create("foo", "Foo")
+        repo.add_step(wf.id, 100, "prompt", prompt_name="a")
+        repo.add_step(wf.id, 9999, "lexical", locked_order=True)
+        first, last = repo.steps(wf.id)
+        with pytest.raises(ValueError):
+            repo.swap_steps(first.id, last.id)
+
     def test_delete_step(self):
         repo = WorkflowRepository(":memory:")
         wf = repo.create("foo", "Foo")
