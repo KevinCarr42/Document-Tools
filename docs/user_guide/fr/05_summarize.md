@@ -18,4 +18,5 @@ Le document entier est lu; les longs documents prennent donc plus de temps.
 ## Le résultat
 
 Le résumé s'affiche dans une boîte de la page, où vous pouvez le copier.
-**Télécharger le résumé** l'enregistre en fichier texte.
+**Télécharger le résumé** l'enregistre en document Word, et **Télécharger en
+texte brut** l'enregistre en fichier texte.

@@ -1,6 +1,8 @@
+from io import BytesIO
 from pathlib import Path
 
 import streamlit as st
+from docx import Document
 
 from src.cost_display import show_cost_estimate
 from src.helpers import MODEL_MODES, active_task_assignment, low_data_mode
@@ -15,6 +17,17 @@ from src.views import page_header
 
 def _dedupe_key(prompt_name, model_mode, target):
     return f"{prompt_name}|{model_mode}|{target.file_id}"
+
+
+# A Word copy of the summary, since that is where it usually gets pasted.
+def _summary_docx(summary_text):
+    document = Document()
+    for paragraph in summary_text.split("\n"):
+        if paragraph.strip():
+            document.add_paragraph(paragraph.strip())
+    buffer = BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
 
 
 _, col, _ = st.columns([1, 8, 1])
@@ -135,13 +148,21 @@ with col:
                 value=result["summary_text"],
                 height=300,
             )
+            docx_name = f"{Path(result['summary_name']).stem}.docx"
             st.download_button(
-                label=t("summary.download", filename=result["summary_name"]),
+                label=t("summary.download", filename=docx_name),
+                data=_summary_docx(result["summary_text"]),
+                file_name=docx_name,
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                type="primary",
+                icon=":material/download:",
+            )
+            st.download_button(
+                label=t("summary.download_text", filename=result["summary_name"]),
                 data=result["summary_text"].encode("utf-8"),
                 file_name=result["summary_name"],
                 mime="text/plain",
-                type="primary",
-                icon=":material/download:",
+                type="tertiary",
             )
 
 page_state.finish_job()

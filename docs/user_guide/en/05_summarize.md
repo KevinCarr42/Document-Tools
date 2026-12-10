@@ -16,5 +16,6 @@ The whole document is read, so long documents take longer.
 
 ## The result
 
-The summary appears in a box on the page, where you can copy it. **Download summary**
-saves it as a text file.
+The summary appears in a box on the page, where you can copy it. **Download
+summary** saves it as a Word document, and **Download as plain text** saves it
+as a text file.
