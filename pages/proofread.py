@@ -21,6 +21,7 @@ from src.proofreader import (
 from src.repositories import TERM_REPOS, WorkflowRepository
 from src.subprocess_helpers import run_proofread, run_refine
 from src.utils import mb
+from src.views import help_link
 
 # "max" is the explicit escalation to REFINE_ESCALATION_MODEL; high is the default.
 REFINE_MODES = ("high", "fast", "max")
@@ -115,6 +116,7 @@ def _show_glossary_shortcut(terms, result, running):
 _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("proofread.caption"))
+    help_link("proofread")
     
     page_state = PageState("proofread")
     page_state.init()

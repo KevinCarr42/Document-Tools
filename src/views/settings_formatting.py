@@ -5,7 +5,7 @@ from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.views import settings_prompts
 from src.styles import _SETTINGS_VIEWS_CSS
-from src.views import back_to_settings
+from src.views import back_to_settings, help_link
 from src.views.formatting_layout import render_layout
 from src.views.formatting_lists import render_lists
 from src.views.formatting_templates import render_templates
@@ -62,6 +62,7 @@ def render():
         st.markdown(f"## {t('settings.formatting')}")
 
     st.caption(t("settings.formatting.hub_description"))
+    help_link("formatting_workflows")
 
     labels = {section: t(f"fmt.section.{section}") for section in SECTIONS}
     if st.session_state.get("fmt_section") not in SECTIONS:

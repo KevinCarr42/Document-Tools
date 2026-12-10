@@ -16,6 +16,7 @@ data/*
 !data/lexical_constraints
 data/lexical_constraints/older_versions
 docs
+!docs/user_guide
 scripts/*
 !scripts/seed_prompts.py
 !scripts/seed_formatting.py

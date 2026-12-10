@@ -10,6 +10,7 @@ from src.repositories import PromptRepository
 from src.summarizer import DEFAULT_DB_PATH
 from src.subprocess_helpers import run_summarize
 from src.utils import mb
+from src.views import help_link
 
 
 def _dedupe_key(prompt_name, model_mode, target):
@@ -19,6 +20,7 @@ def _dedupe_key(prompt_name, model_mode, target):
 _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("summary.caption"))
+    help_link("summarize")
     
     page_state = PageState("summary")
     page_state.init()

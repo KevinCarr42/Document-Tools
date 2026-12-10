@@ -39,6 +39,7 @@ pages = [
     st.Page("pages/proofread.py", title=t("tab.proofread"), url_path="proofread"),
     st.Page("pages/shrink.py", title=t("tab.shrink"), url_path="shrink"),
     st.Page("pages/settings.py", title=t("tab.settings"), url_path="settings"),
+    st.Page("pages/help.py", title=t("tab.help"), url_path="help"),
 ]
 active = st.navigation(pages, position="top")
 current_path = active.url_path or "translate"

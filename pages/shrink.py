@@ -8,10 +8,12 @@ from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
+from src.views import help_link
 
 _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("shrink.caption"))
+    help_link("shrink")
     
     page_state = PageState("shrink")
     page_state.init()

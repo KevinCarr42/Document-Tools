@@ -1,0 +1,39 @@
+# The author app
+
+The author app is a separate, simpler website where authors check their own
+document against a formatting checklist before they submit it. It has one page
+and none of the staff tools or settings. Open it from **Settings › Author App**
+and share that link with authors.
+
+## What authors see
+
+1. They choose a **Checklist**. These are the formatting workflows marked as
+   shown to authors (see
+   [Building formatting workflows](help?topic=formatting_workflows)).
+2. They upload their Word document.
+3. **Choose sections** lets them skip parts of the checklist.
+4. **Correct what can be corrected automatically** makes fixes in a copy they
+   can download. Their own file is never changed.
+5. **Check my document** runs the check and shows the same kind of report as
+   the Format page.
+6. They download the corrected document (if anything was fixed) and the
+   **completed checklist**.
+
+The app opens in French when the author's browser is set to French, and has its
+own **Français** / **English** button.
+
+## Large documents
+
+If a document is larger than the size set in the advanced settings (10 MB by
+default), the author is offered **Shrink images**, which makes a smaller copy
+for them. Authors with smaller documents never see the limit.
+
+## What is kept
+
+The author's document is never kept. Each check is recorded with the checklist,
+the file name, and the result of each item, so the team can see which items
+authors get wrong most often. Whether the record also keeps the words found in
+the document is a setting; see [Advanced settings](help?topic=advanced_settings).
+
+By default the author app doesn't use AI: AI items become boxes the author
+ticks by hand. This is also a setting.

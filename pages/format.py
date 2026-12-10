@@ -16,6 +16,7 @@ from src import dmapps
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
+from src.views import help_link
 from src.views.format_check import (
     has_ai_items, offered_workflows, render_result, render_saved_runs, render_stage_choices, run_check,
 )
@@ -424,6 +425,7 @@ def _render_workflow(page_state, running, workflow):
 
 _, col, _ = st.columns([1, 8, 1])
 with col:
+    help_link("format")
     page_state = PageState("format")
     page_state.init()
     running = page_state.job_running()

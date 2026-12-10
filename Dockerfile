@@ -17,6 +17,7 @@ COPY pages ./pages
 COPY author_pages ./author_pages
 COPY .streamlit ./.streamlit
 COPY streamlit_app.py author_app.py schema.sql ./
+COPY docs/user_guide ./docs/user_guide
 COPY data/format_seeds ./data/format_seeds
 COPY data/format_specs ./data/format_specs
 COPY data/translation_issues.json ./data/

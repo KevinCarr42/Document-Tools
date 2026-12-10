@@ -15,6 +15,7 @@ from src.page_state import PageState
 from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
+from src.views import help_link
 from src.views.translate_format import render_format_check
 
 MAX_BYTES = SYNC_DOCUMENT_TRANSLATION_MAX_BYTES
@@ -22,6 +23,7 @@ MAX_BYTES = SYNC_DOCUMENT_TRANSLATION_MAX_BYTES
 _, col, _ = st.columns([1, 8, 1])
 with col:
     st.caption(t("translate.caption"))
+    help_link("translate")
     
     page_state = PageState("translate")
     page_state.init()
