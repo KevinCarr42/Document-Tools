@@ -15,6 +15,6 @@ automatically, and **Format** can offer to reduce image sizes.
 3. Upload the document.
 4. Select **Shrink**, then download the smaller file.
 
-The message shows the size before and after. If the file is still larger than
-the target, the message says so; try again with **Maintain image quality**
-unticked.
+The message shows the size before and after, and how many images were
+recompressed. If the file is still larger than the target, the message says so;
+try again with **Maintain image quality** unticked.

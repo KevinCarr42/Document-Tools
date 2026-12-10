@@ -545,7 +545,8 @@ Each change below removes a section or a "but" from the guide:
    offers a Word download (the .txt stays as a second link). "Translated document (required)" is
    kept, since that label only shows for *Translation review*; *Target-only review* already says
    "Document to proofread". **Open:** a "Start over" button, a Copy button for the summary, and
-   Shrink's "N images recompressed" message (needs `run_shrink` to return a count).
+   Shrink's "N images recompressed" message (done: the page compares image fingerprints before and after,
+   so `run_shrink` is unchanged).
 8. **Discuss next:** combined workflows (§3.2 B2 vs B1) and the shared workflow model (§3.3 option 3).
 
 ## 8. Decisions (answered 2026-12-09)

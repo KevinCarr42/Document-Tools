@@ -16,6 +16,6 @@ la taille des images.
 3. Téléversez le document.
 4. Sélectionnez **Réduire**, puis téléchargez le fichier allégé.
 
-Le message indique la taille avant et après. Si le fichier dépasse toujours la
-cible, le message le précise; réessayez avec **Conserver la qualité des
-images** décoché.
+Le message indique la taille avant et après, et le nombre d'images
+recompressées. Si le fichier dépasse toujours la cible, le message le précise;
+réessayez avec **Conserver la qualité des images** décoché.
