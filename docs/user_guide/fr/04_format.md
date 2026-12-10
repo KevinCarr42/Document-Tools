@@ -1,0 +1,87 @@
+# Vérifier et corriger la mise en forme
+
+La page **Mise en forme** vérifie un document Word selon une liste de
+vérification de mise en forme, appelée *flux de travail*. Elle corrige ce qui
+peut l'être automatiquement et vous remet un rapport de ce qui est réussi, de
+ce qu'il faut regarder et de ce qu'il faut confirmer à la main.
+
+## Choisir un flux de travail
+
+Choisissez le flux de travail qui correspond au document et à son étape, par
+exemple *SCAS : mise en forme avant la traduction*. Le texte sous la liste décrit
+le flux choisi. Les personnes qui gèrent l'application décident des flux offerts
+et de leur ordre.
+
+**Nettoyer et appliquer un modèle** est un nettoyage général pour tout document
+Word. Il rétablit les couleurs appliquées à la main, fusionne le texte
+fragmenté et peut appliquer un modèle du SCAS et le format des nombres anglais
+ou français.
+
+## Éléments à vérifier
+
+**Éléments à vérifier** énumère les sections (étapes) du flux de travail. La
+boîte est fermée pour gagner de la place, et son titre indique combien de
+sections sont choisies, par exemple *9 sections sur 9*. Ouvrez-la pour décocher
+celles dont vous n'avez pas besoin cette fois-ci.
+
+Certaines sections ne font quelque chose qu'une fois un choix fait, comme le
+modèle à appliquer ou le format des nombres. Elles affichent ce choix au lieu
+d'une case à cocher, et ne s'exécutent que si vous choisissez autre chose que
+*Ne pas modifier*.
+
+## Options
+
+- **Appliquer les corrections automatiques** : les corrections sont faites dans
+  une copie que vous pouvez télécharger. Le fichier téléversé n'est jamais
+  modifié.
+- **Utiliser l'IA pour les éléments qui en ont besoin** : certains éléments (un
+  titre, les auteurs, une page couverture) sont vérifiés en interrogeant une IA
+  sur de courts passages du document. Ce qu'elle relève est toujours présenté
+  comme un point à vérifier. Sans cette option, ces éléments deviennent des
+  cases à cocher à la main.
+- Certains flux de travail demandent plus, comme un **numéro de document DM
+  Apps** ou un deuxième document (l'autre version linguistique).
+
+## Lancer la vérification
+
+Téléversez le document et sélectionnez **Vérifier le document**.
+
+Au-dessus du rapport, la page indique selon quoi le document a été vérifié, par
+exemple le type de document et la langue. Si l'un ou l'autre est incorrect,
+corrigez-le et sélectionnez **Vérifier de nouveau**.
+
+## Lire le rapport
+
+La ligne de sommaire compte chaque type de résultat, par exemple *15 réussis ·
+2 à vérifier · 0 problèmes · 6 à confirmer à la main*. Une courte légende
+dessous explique chaque type :
+
+- **Problème** : le document ne respecte pas l'élément. Corrigez-le.
+- **À vérifier** : quelque chose est peut-être fautif; regardez et décidez.
+- **Corrigé** : corrigé automatiquement dans la copie à télécharger.
+- **À confirmer à la main** : l'application ne peut pas vérifier cet élément.
+  Vérifiez vous-même, puis cochez la case une fois fait.
+- Les éléments **réussis** sont regroupés et fermés sous chaque section.
+
+*Trouvé :* montre les mots du document visés par l'élément, pour vous aider à
+trouver l'endroit.
+
+Le rapport couvre ce que l'application peut voir dans le fichier Word. Elle ne
+voit pas la mise en page ni l'apparence du PDF final.
+
+## Téléchargements
+
+- **Télécharger le document corrigé** : apparaît quand quelque chose a été
+  corrigé.
+- **Télécharger … (ce qui a été relevé, en commentaires Word)** : une copie du
+  document où chaque problème est inscrit en commentaire sur son paragraphe.
+  Supprimez les commentaires avant que le document aille plus loin.
+- **Télécharger le rapport** : le rapport complet en fichier texte, y compris
+  vos cases cochées.
+
+## Vérifications antérieures
+
+**Vérifications antérieures**, au bas de la page, énumère les vérifications
+faites dans ce navigateur. Les documents ne sont jamais conservés; une
+vérification antérieure, c'est donc son rapport et ses cases à cocher, que vous
+pouvez continuer de cocher.

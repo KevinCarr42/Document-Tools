@@ -1,0 +1,44 @@
+# L'application pour les auteurs
+
+L'application pour les auteurs est un site distinct et plus simple où les
+auteurs vérifient eux-mêmes leur document selon une liste de vérification de
+mise en forme avant de le soumettre. Elle n'a qu'une page et aucun des outils ni
+des paramètres du personnel. Ouvrez-la à partir de **Paramètres › Application
+pour les auteurs** et communiquez ce lien aux auteurs.
+
+## Ce que voient les auteurs
+
+1. Ils choisissent une **Liste de vérification**. Ce sont les flux de travail de
+   mise en forme offerts aux auteurs (voir
+   [Créer des flux de mise en forme](help?topic=formatting_workflows)).
+2. Ils téléversent leur document Word.
+3. **Choisir les sections** leur permet de sauter des parties de la liste.
+4. **Corriger ce qui peut l'être automatiquement** fait les corrections dans
+   une copie qu'ils peuvent télécharger. Leur propre fichier n'est jamais
+   modifié.
+5. **Vérifier mon document** lance la vérification et affiche le même genre de
+   rapport que la page Mise en forme.
+6. Ils téléchargent le document corrigé (si quelque chose a été corrigé) et la
+   **liste de vérification remplie**.
+
+L'application s'ouvre en français quand le navigateur de l'auteur est réglé en
+français, et elle a son propre bouton **English** / **Français**.
+
+## Les gros documents
+
+Si un document dépasse la taille fixée dans les paramètres avancés (10 Mo par
+défaut), l'auteur se voit offrir **Réduire les images**, qui crée une copie
+plus légère pour lui. Les auteurs dont le document est plus petit ne voient
+jamais cette limite.
+
+## Ce qui est conservé
+
+Le document de l'auteur n'est jamais conservé. Chaque vérification est
+enregistrée avec la liste de vérification, le nom du fichier et le résultat de
+chaque élément, pour que l'équipe voie les éléments que les auteurs manquent le
+plus souvent. L'enregistrement des mots relevés dans le document est un
+paramètre; voir [Paramètres avancés](help?topic=advanced_settings).
+
+Par défaut, l'application pour les auteurs n'utilise pas l'IA : les éléments
+d'IA deviennent des cases que l'auteur coche à la main. C'est aussi un
+paramètre.

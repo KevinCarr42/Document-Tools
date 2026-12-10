@@ -1488,7 +1488,7 @@ TRANSLATIONS = {
         "fmt.wf.down": "Descendre",
         "fmt.wf.delete": "Supprimer",
         "fmt.wf.only_for_any": "Tous",
-        "fmt.lay.generic": "Aucune partie ni valeur n'est configurée pour ce type de document. C'est normal pour un document Word quelconque : ses flux de travail vérifient le document entier. Les parties et valeurs ne servent qu'aux types de documents à structure fixe, comme un rapport du SCCS.",
+        "fmt.lay.generic": "Aucune partie ni valeur n'est configurée pour ce type de document. C'est normal pour un document Word quelconque : ses flux de travail vérifient le document entier. Les parties et valeurs ne servent qu'aux types de documents à structure fixe, comme un rapport du SCAS.",
         "fmt.wf.pick": "Flux de travail",
         "fmt.wf.none": "Aucun flux de travail de mise en forme n'a encore été configuré. Importez-en un sous Exporter et importer, ou demandez à un développeur d'exécuter le script d'initialisation.",
         "fmt.wf.shown_to": "Offert à (prend effet immédiatement)",

@@ -532,6 +532,10 @@ Each change below removes a section or a "but" from the guide:
    and publish); whether "Essential for the DFO Library" should show only for CSAS and secondary
    workflows (a content decision); AI prompts on the shared Prompts page.
 6. **Help page and guide** (§6), written *after* steps 2–5 so it describes the simpler app.
+   **Done 2026-12-10:** the English guide was checked against the app after steps 2–5, and the
+   French guide (`docs/user_guide/fr/`, same 12 chapters) uses the French app's labels. **Open:**
+   the French app says "SCCS" in the Clean-up template strings (`format.template_*`,
+   `format.report_spec_title`) but "SCAS" in the workflow names and link checks; pick one.
 7. **Discuss next:** combined workflows (§3.2 B2 vs B1) and the shared workflow model (§3.3 option 3).
 
 ## 8. Decisions (answered 2026-12-09)

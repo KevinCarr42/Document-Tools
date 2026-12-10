@@ -66,16 +66,22 @@ class TestSearch:
 
 class TestTheRealGuide:
     def test_every_chapter_has_a_title_and_sections(self):
-        chapters, _ = load_chapters("en")
-        assert chapters
-        for chapter in chapters:
-            assert chapter.title != chapter.slug
-            assert chapter.sections
+        for language in ("en", "fr"):
+            chapters, shown = load_chapters(language)
+            assert shown == language
+            for chapter in chapters:
+                assert chapter.title != chapter.slug
+                assert chapter.sections
+
+    def test_both_languages_have_the_same_chapters(self):
+        english = sorted(path.name for path in (GUIDE_DIR / "en").glob("*.md"))
+        french = sorted(path.name for path in (GUIDE_DIR / "fr").glob("*.md"))
+        assert english == french
 
     def test_links_between_chapters_name_a_real_topic(self):
         chapters, _ = load_chapters("en")
         slugs = {chapter.slug for chapter in chapters}
-        for path in (GUIDE_DIR / "en").glob("*.md"):
+        for path in GUIDE_DIR.glob("*/*.md"):
             for topic in re.findall(r"help\?topic=([a-z_]+)", path.read_text(encoding="utf-8")):
                 assert topic in slugs, f"{path.name} links to unknown topic {topic}"
 
@@ -88,7 +94,7 @@ class TestTheRealGuide:
                 assert topic in slugs, f"{path.name} links to unknown topic {topic}"
 
     def test_no_unescaped_dollar_signs(self):
-        for path in (GUIDE_DIR / "en").glob("*.md"):
+        for path in GUIDE_DIR.glob("*/*.md"):
             assert not re.search(r"(?<!\\)\$", path.read_text(encoding="utf-8")), path.name
 
 
@@ -130,9 +136,10 @@ class TestHelpPage:
         page.text_input(key="help_search").input("zzzqqq").run()
         assert "zzzqqq" in page.info[0].value
 
-    def test_french_shows_the_english_guide_with_a_note(self):
+    def test_french_shows_the_french_guide(self):
         page = AppTest.from_file(PAGE, default_timeout=30)
         page.session_state["lang"] = "fr"
         page.run()
         assert page.title[0].value == "Aide"
-        assert "anglais" in page.caption[0].value
+        assert page.header[0].value == "Pour commencer"
+        assert not page.caption
