@@ -6,6 +6,7 @@ from src.i18n import t, widget_text_map
 from src.styles import inject_global_styles, inject_text_replacements
 from src.tab_guard import any_job_running, clear_stale_results, has_finished_downloads, inject_nav_guard
 from src.utils import configure_logging
+from src.views import language_button
 from src.views.low_data import render_banner as render_low_data_banner
 from src.views.settings_glossary import any_unsaved_changes as any_unsaved_glossary_changes
 
@@ -54,5 +55,7 @@ else:
         has_finished_downloads() or any_unsaved_glossary_changes(),
         t("nav.confirm_lose_progress"),
     )
+# Changing language reruns the page, which would stop a job.
+language_button(disabled=any_job_running())
 render_low_data_banner()
 active.run()

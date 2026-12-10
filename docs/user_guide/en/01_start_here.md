@@ -14,7 +14,7 @@ need, in any order. Your documents are not kept after you leave the page.
   fixes what can be fixed automatically, and gives you a report.
 - **Summarize**: writes a plain-language summary of a document.
 - **Shrink**: makes a document smaller by compressing its images.
-- **Settings**: grouped by tool. Language, preferred terms, prompts, and (for the people who
+- **Settings**: grouped by tool. Preferred terms, prompts, and (for the people who
   maintain the app) the advanced settings.
 - **Help**: this guide.
 
@@ -54,8 +54,8 @@ first.
 ## Language
 
 The app works in English and French. Switch with the **Français** /
-**English** button in **Settings**. This changes the app's own text, not your
-documents.
+**English** button in the top-right corner of every page. This changes the app's
+own text, not your documents.
 
 ## Low data mode
 

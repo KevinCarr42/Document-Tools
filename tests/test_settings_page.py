@@ -41,7 +41,7 @@ class TestHome:
         page = _settings(admin=False)
         assert not page.exception
         assert [heading.value for heading in page.markdown if heading.value.startswith("### ")] == [
-            "### Preferences", "### Proofreading", "### Summarizing", "### The app", "### Advanced",
+            "### Proofreading", "### Summarizing", "### The app", "### Advanced",
         ]
         labels = _labels(page)
         assert {"Preferred terms", "Proofreader prompts", "Summary prompts"} <= set(labels)

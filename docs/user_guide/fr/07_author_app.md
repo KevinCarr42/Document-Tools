@@ -22,7 +22,8 @@ pour les auteurs** et communiquez ce lien aux auteurs.
    **liste de vérification remplie**.
 
 L'application s'ouvre en français quand le navigateur de l'auteur est réglé en
-français, et elle a son propre bouton **English** / **Français**.
+français, et elle a le même bouton **English** / **Français** en haut à
+droite.
 
 ## Les gros documents
 

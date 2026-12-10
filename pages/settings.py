@@ -3,7 +3,7 @@ import os
 import streamlit as st
 
 from src.access import is_admin, remember_admin
-from src.i18n import t, toggle_lang
+from src.i18n import t
 from src.views.low_data import render_settings_toggle
 from src.views import open_view, settings_costs, settings_formatting, settings_glossary, settings_models, settings_prompts, settings_workflows
 
@@ -98,18 +98,13 @@ def _render_section(section):
 
 
 def _render_hub():
-    st.markdown(f"### {t('settings.section.preferences')}")
-    # One row that wraps as a whole, so the label itself never breaks mid-word.
-    with st.container(horizontal=True, vertical_alignment="center", gap="large"):
-        st.markdown(f"**{t('settings.lang')}**", width="content")
-        if st.button(t("lang.toggle_label"), key="lang_toggle"):
-            toggle_lang()
-            st.rerun()
+    # The language button is in the top-right corner of every page.
     if is_admin():
+        st.markdown(f"### {t('settings.section.preferences')}")
         st.markdown(f"**{t('low_data.toggle_label')}**")
         st.caption(t("low_data.settings_caption"))
         render_settings_toggle()
-    st.write("")
+        st.write("")
 
     for section in SECTION_ORDER:
         _render_section(section)

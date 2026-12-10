@@ -16,8 +16,8 @@ qui vous convient. Vos documents ne sont pas conservés une fois la page quitté
   automatiquement et vous remet un rapport.
 - **Résumer** : rédige un résumé en langage clair d'un document.
 - **Réduire** : rend un document plus léger en compressant ses images.
-- **Paramètres** : regroupés par outil. Langue, termes privilégiés, invites et
-  (pour les personnes qui gèrent l'application) les paramètres avancés.
+- **Paramètres** : regroupés par outil. Termes privilégiés, invites et (pour
+  les personnes qui gèrent l'application) les paramètres avancés.
 - **Aide** : ce guide.
 
 ## Un parcours type
@@ -58,8 +58,8 @@ vous changez de page : téléchargez d'abord ce dont vous avez besoin.
 ## Langue
 
 L'application fonctionne en anglais et en français. Changez de langue avec le
-bouton **English** / **Français** dans **Paramètres**. Cela change le texte de
-l'application, pas vos documents.
+bouton **English** / **Français** en haut à droite de chaque page. Cela change
+le texte de l'application, pas vos documents.
 
 ## Mode économie de données
 

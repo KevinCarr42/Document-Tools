@@ -4,12 +4,13 @@ from pathlib import Path
 import streamlit as st
 
 from src.formatting.report import pick, render_text
-from src.i18n import get_lang, t, toggle_lang
+from src.i18n import get_lang, t
 from src.page_state import PageState
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
+from src.views import language_button
 from src.views.format_check import offered_workflows, render_result, render_stage_choices, run_check
 
 logger = logging.getLogger("doc_tools.author")
@@ -24,13 +25,8 @@ with col:
     page_state.init()
     running = page_state.job_running()
 
-    title_column, language_column = st.columns([5, 1], vertical_alignment="bottom")
-    with title_column:
-        st.title(t("author.title"))
-    with language_column:
-        if st.button(t("lang.toggle_label"), key="author_lang_toggle", disabled=running):
-            toggle_lang()
-            st.rerun()
+    language_button(disabled=running)
+    st.title(t("author.title"))
     st.write(t("author.intro"))
 
     workflows = offered_workflows(DB_PATH, ("author", "both"))

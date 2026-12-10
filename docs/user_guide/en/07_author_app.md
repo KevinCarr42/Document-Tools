@@ -19,8 +19,8 @@ and share that link with authors.
 6. They download the corrected document (if anything was fixed) and the
    **completed checklist**.
 
-The app opens in French when the author's browser is set to French, and has its
-own **Français** / **English** button.
+The app opens in French when the author's browser is set to French, and has the
+same **Français** / **English** button in the top-right corner.
 
 ## Large documents
 

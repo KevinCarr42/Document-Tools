@@ -509,8 +509,8 @@ Each change below removes a section or a "but" from the guide:
    now "Proofreading workflows": steps move with ↑/↓ (the preferred terms step stays last), new
    steps go above it, and a new workflow's identifier comes from its name. Later: each proofreader
    prompt says which workflows use it (summary prompts say they're offered on Summarize), with a
-   warning when several share it, and the delete confirmation names them. Not done: the language
-   toggle in the header (§4).
+   warning when several share it, and the delete confirmation names them. The language button is now
+   pinned top-right in the header on both apps, and Settings no longer has one.
 4. **Format page:** "What to check" vs "Options", the grouped picker with sort order, and type
    detection on upload (§2.4, §3.2 A).
    **Partly done 2026-12-10:** "What to check" is a collapsed box titled with the count ("9 of 9

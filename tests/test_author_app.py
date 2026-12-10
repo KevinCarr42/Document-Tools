@@ -143,6 +143,14 @@ class TestMaxDocumentSetting:
 
 
 class TestAuthorPage:
+    def test_the_corner_button_switches_language(self, author_db):
+        page = _page("en")
+        assert page.button(key="lang_toggle").label == "Français"
+        page.button(key="lang_toggle").click().run()
+        assert not page.exception
+        assert page.session_state["lang"] == "fr"
+        assert page.button(key="lang_toggle").label == "English"
+
     def test_no_published_checklist(self, tmp_path, monkeypatch):
         monkeypatch.setattr("src.proofreader.DEFAULT_DB_PATH", tmp_path / "empty.db")
         page = _page()

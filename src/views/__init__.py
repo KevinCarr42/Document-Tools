@@ -1,6 +1,6 @@
 import streamlit as st
 
-from src.i18n import t
+from src.i18n import t, toggle_lang
 
 
 def back_to_settings():
@@ -11,6 +11,29 @@ def back_to_settings():
 def open_view(view):
     st.query_params["view"] = view
     st.rerun()
+
+
+# The English/Français button, pinned to the top-right corner where GC sites
+# put it. The top bar itself can't hold widgets, so CSS moves it there.
+LANGUAGE_CORNER_CSS = """
+<style>
+.st-key-language_corner {
+    position: fixed;
+    top: 0.6rem;
+    right: 3.5rem;
+    width: auto;
+    z-index: 999991;
+}
+</style>
+"""
+
+
+def language_button(disabled=False):
+    st.markdown(LANGUAGE_CORNER_CSS, unsafe_allow_html=True)
+    with st.container(key="language_corner"):
+        if st.button(t("lang.toggle_label"), key="lang_toggle", icon=":material/language:", disabled=disabled):
+            toggle_lang()
+            st.rerun()
 
 
 # The top of a tool page: its title, what it does, and its Help topic.
