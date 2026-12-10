@@ -123,3 +123,26 @@ class TestProofreadingWorkflows:
         next(button for button in view.button if button.label == "Create workflow").click().run()
         assert not view.exception
         assert WorkflowRepository(workflows_db).get("plain_review_fr_2").name == "Plain review (FR)"
+
+
+def _render_proofreader_prompts():
+    from src.views import settings_prompts
+    settings_prompts.render()
+
+
+class TestPromptUsage:
+    def test_each_prompt_says_which_workflows_use_it(self, workflows_db, monkeypatch):
+        repo = WorkflowRepository(workflows_db)
+        other = repo.create("other", "Other review")
+        repo.add_step(other.id, 100, "prompt", prompt_name="first_pass")
+        PromptRepository(workflows_db).save_version("spare", "body", author="test")
+        monkeypatch.setattr("src.views.settings_prompts.DB_PATH", workflows_db)
+        view = AppTest.from_function(_render_proofreader_prompts, default_timeout=60)
+        view.session_state["lang"] = "en"
+        view.run()
+        assert not view.exception
+        captions = [caption.value for caption in view.caption]
+        assert "Used by: Other review, Review" in captions
+        assert "Used by: Review" in captions
+        assert "Not used by any proofreading workflow." in captions
+        assert len(view.warning) == 1

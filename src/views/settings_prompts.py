@@ -2,7 +2,7 @@ import streamlit as st
 
 from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
-from src.repositories import PromptRepository
+from src.repositories import PromptRepository, WorkflowRepository
 from src.styles import _SETTINGS_VIEWS_CSS
 from src.views import back_to_settings
 
@@ -17,6 +17,9 @@ DB_PATH = str(DEFAULT_DB_PATH)
 def _confirm_delete_prompt(name):
     prompt_repo = PromptRepository(DB_PATH)
     st.warning(t("settings.prompts.delete_confirm_body", name=name))
+    workflow_names = WorkflowRepository(DB_PATH).names_using_prompt(name)
+    if workflow_names:
+        st.error(t("settings.prompts.delete_in_use", workflows=", ".join(workflow_names)))
     cols = st.columns(2)
     if cols[0].button(
             t("settings.prompts.confirm_delete"),
@@ -34,10 +37,23 @@ def _confirm_delete_prompt(name):
         st.rerun()
 
 
+# Where a prompt is used, so an edit doesn't surprise the people using it.
+def _show_used_by(category, workflow_names):
+    if category == "summary":
+        st.caption(t("settings.prompts.used_by_summary"))
+    elif not workflow_names:
+        st.caption(t("settings.prompts.unused"))
+    else:
+        st.caption(t("settings.prompts.used_by", workflows=", ".join(workflow_names)))
+        if len(workflow_names) > 1:
+            st.warning(t("settings.prompts.shared_warning"))
+
+
 def render(category="proofread", title_key="settings.proofreader_prompts"):
     st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
     
     prompt_repo = PromptRepository(DB_PATH)
+    workflow_repo = WorkflowRepository(DB_PATH)
     
     col1, col2 = st.columns([2, 9], vertical_alignment="bottom")
     with col1:
@@ -60,6 +76,7 @@ def render(category="proofread", title_key="settings.proofreader_prompts"):
     for name, latest_version in active_names:
         with st.expander(f"{name}  (v{latest_version})"):
             active = prompt_repo.active(name)
+            _show_used_by(category, workflow_repo.names_using_prompt(name))
             body = st.text_area(
                 t("settings.prompts.body"),
                 value=active.body,

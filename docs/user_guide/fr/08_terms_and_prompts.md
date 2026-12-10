@@ -48,7 +48,8 @@ tout le monde.
 
 ## Modifier une invite
 
-1. Ouvrez l'invite.
+1. Ouvrez l'invite. La ligne du haut indique les flux de travail qui
+   l'utilisent; quand il y en a plusieurs, une modification les touche tous.
 2. Modifiez le texte.
 3. Sélectionnez **Enregistrer comme nouvelle version**. L'application utilise
    toujours la version la plus récente, et l'**Historique des versions**
@@ -59,7 +60,7 @@ la page : un nom et le texte. Les flux de travail désignent l'invite par son
 nom; gardez-le court et ne le changez pas par la suite.
 
 Supprimer une invite utilisée par un flux de travail fait échouer ce flux
-jusqu'à ce qu'il soit mis à jour.
+jusqu'à ce qu'il soit mis à jour. La confirmation nomme ces flux.
 
 ## Conseils pour rédiger des invites
 

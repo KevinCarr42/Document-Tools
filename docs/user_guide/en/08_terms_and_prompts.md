@@ -42,7 +42,8 @@ changes how the proofreader or the summarizer behaves for everyone.
 
 ## Editing a prompt
 
-1. Open the prompt.
+1. Open the prompt. The line at the top says which workflows use it; when
+   several do, a change affects all of them.
 2. Change the text.
 3. Select **Save as new version**. The app always uses the newest version, and
    the **Version history** keeps the earlier ones.
@@ -52,7 +53,7 @@ text. The name is how workflows refer to the prompt, so keep it short and
 don't rename it later.
 
 Deleting a prompt that a workflow uses makes that workflow fail until it's
-updated.
+updated. The confirmation names those workflows.
 
 ## Tips for writing prompts
 

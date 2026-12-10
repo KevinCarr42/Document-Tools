@@ -447,6 +447,17 @@ class WorkflowRepository:
         )
         self._conn.commit()
     
+    # The names of the workflows (not deleted) with a step that uses this prompt.
+    def names_using_prompt(self, prompt_name):
+        rows = self._conn.execute(
+            "SELECT DISTINCT w.name, w.sort_order FROM workflows w "
+            "JOIN workflow_steps s ON s.workflow_id = w.id "
+            "WHERE s.prompt_name = ? AND w.deleted_at IS NULL "
+            "ORDER BY w.sort_order, w.name",
+            (prompt_name,),
+        ).fetchall()
+        return [row[0] for row in rows]
+    
     # Swaps the places of two steps of one workflow, for the ↑/↓ buttons. A
     # step's place is unique, so one of them waits at a free place meanwhile.
     def swap_steps(self, first_id, second_id):

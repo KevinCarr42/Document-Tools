@@ -266,6 +266,18 @@ class TestWorkflowRepository:
         repo.swap_steps(first.id, second.id)
         assert [(s.prompt_name, s.order_index) for s in repo.steps(wf.id)] == [("b", 1), ("a", 100)]
 
+    def test_names_using_prompt_skips_deleted_workflows(self):
+        repo = WorkflowRepository(":memory:")
+        first = repo.create("first", "First")
+        second = repo.create("second", "Second")
+        gone = repo.create("gone", "Gone")
+        for workflow in (first, second, gone):
+            repo.add_step(workflow.id, 1, "prompt", prompt_name="shared")
+        repo.add_step(first.id, 2, "prompt", prompt_name="shared")
+        repo.soft_delete(gone.id)
+        assert repo.names_using_prompt("shared") == ["First", "Second"]
+        assert repo.names_using_prompt("unused") == []
+
     def test_swap_steps_refuses_a_locked_step(self):
         repo = WorkflowRepository(":memory:")
         wf = repo.create("foo", "Foo")
