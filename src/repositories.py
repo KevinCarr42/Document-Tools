@@ -206,6 +206,13 @@ def _migrate(conn):
         """)
         conn.commit()
 
+    # v8 -> v9: several formatting workflows can run together, and the run
+    # record names each one.
+    format_runs_cols = _table_columns(conn, "format_runs")
+    if format_runs_cols and "parts" not in format_runs_cols:
+        cursor.execute("ALTER TABLE format_runs ADD COLUMN parts TEXT")
+        conn.commit()
+
     # v6 -> v7: workflows serve formatting as well as proofreading. The new
     # formatting tables are plain CREATE IF NOT EXISTS in schema.sql.
     workflows_cols = _table_columns(conn, "workflows")
@@ -584,11 +591,15 @@ class AppSettingRepository:
 
 # One row per formatting run. results is JSON: {"records": [...], "ticked":
 # [...]} — what each rule reported and which manual items were ticked. The
-# document itself is never stored.
+# document itself is never stored. parts is [[slug, version], ...] for
+# workflows run together, else None.
 FormatRun = namedtuple("FormatRun", [
     "id", "workflow_slug", "workflow_version", "app", "stages",
-    "document_name", "results", "usage_id", "created_at",
+    "document_name", "results", "usage_id", "created_at", "parts",
 ])
+
+# name is {"en", "fr"}; workflows is a list of slugs in the order they run.
+Combination = namedtuple("Combination", ["id", "name", "workflows", "created_at"])
 
 
 # derived is the parsed JSON. docx is only loaded by get_docx.
@@ -666,18 +677,20 @@ class TemplateRepository:
 
 
 class FormatRunRepository:
-    _COLS = "id, workflow_slug, workflow_version, app, stages, document_name, results, usage_id, created_at"
+    _COLS = "id, workflow_slug, workflow_version, app, stages, document_name, results, usage_id, created_at, parts"
 
     def __init__(self, db_path):
         self._conn = _connect(db_path)
 
-    def record(self, workflow_slug, workflow_version, app, stages, document_name, records, usage_id=None):
+    def record(self, workflow_slug, workflow_version, app, stages, document_name, records, usage_id=None, parts=None):
         cursor = self._conn.execute(
-            "INSERT INTO format_runs (workflow_slug, workflow_version, app, stages, document_name, results, usage_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO format_runs "
+            "(workflow_slug, workflow_version, app, stages, document_name, results, usage_id, parts) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 workflow_slug, workflow_version, app, json.dumps(stages), document_name,
                 json.dumps({"records": records, "ticked": []}, ensure_ascii=False), usage_id,
+                json.dumps(parts) if parts else None,
             ),
         )
         self._conn.commit()
@@ -717,7 +730,46 @@ class FormatRunRepository:
         return [self._run(row) for row in rows]
 
     def _run(self, row):
-        return FormatRun(*row[:4], json.loads(row[4]), row[5], json.loads(row[6]), *row[7:])
+        return FormatRun(*row[:4], json.loads(row[4]), row[5], json.loads(row[6]), *row[7:9], json.loads(row[9] or "null"))
+
+
+class CombinationRepository:
+    def __init__(self, db_path):
+        self._conn = _connect(db_path)
+
+    def list(self):
+        rows = self._conn.execute(
+            "SELECT id, name, workflows, created_at FROM format_combinations ORDER BY id"
+        ).fetchall()
+        return [self._combination(row) for row in rows]
+
+    def get(self, combination_id):
+        row = self._conn.execute(
+            "SELECT id, name, workflows, created_at FROM format_combinations WHERE id = ?", (combination_id,),
+        ).fetchone()
+        return self._combination(row) if row else None
+
+    def add(self, name, workflows):
+        cursor = self._conn.execute(
+            "INSERT INTO format_combinations (name, workflows) VALUES (?, ?)",
+            (json.dumps(name, ensure_ascii=False), json.dumps(workflows)),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def rename(self, combination_id, name):
+        self._conn.execute(
+            "UPDATE format_combinations SET name = ? WHERE id = ?",
+            (json.dumps(name, ensure_ascii=False), combination_id),
+        )
+        self._conn.commit()
+
+    def delete(self, combination_id):
+        self._conn.execute("DELETE FROM format_combinations WHERE id = ?", (combination_id,))
+        self._conn.commit()
+
+    def _combination(self, row):
+        return Combination(row[0], json.loads(row[1]), json.loads(row[2]), row[3])
 
 
 class UsageRepository:

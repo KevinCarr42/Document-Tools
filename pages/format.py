@@ -14,13 +14,13 @@ from src.page_state import PageState
 from src.pipeline import Step, run_pipeline
 from src.proofreader import DEFAULT_DB_PATH
 from src import dmapps
-from src.repositories import AppSettingRepository
+from src.repositories import AppSettingRepository, CombinationRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import page_header
 from src.views.format_check import (
-    choice_stages, has_ai_items, offered_workflows, render_fact_choices, render_result, render_saved_runs,
-    render_stage_choices, run_check,
+    choice_stages, combination_parts, combined_workflow, has_ai_items, offered_workflows, render_fact_choices,
+    render_result, render_saved_runs, render_stage_choices, run_check,
 )
 
 DB_PATH = str(DEFAULT_DB_PATH)
@@ -263,6 +263,67 @@ def _render_choice(workflow, item, language, running):
     )
 
 
+def _workflow_name(workflow, language):
+    return pick(workflow.definition.get("name"), language)
+
+
+# Other workflows for the same kind of document can run in the same pass.
+# Returns what to run: the chosen workflow, or it and the others combined, in
+# the order of the list.
+def _render_also_run(workflows, choice, running, language):
+    workflow = workflows[choice]
+    others = [
+        slug for slug, other in workflows.items()
+        if slug != choice and other.publication_type == workflow.publication_type
+    ]
+    if not others:
+        return workflow
+    extra = st.multiselect(
+        t("format.also_run"),
+        options=others,
+        format_func=lambda slug: _workflow_name(workflows[slug], language),
+        help=t("format.also_run_help"),
+        placeholder=t("format.also_run_placeholder"),
+        key=f"format_also_{choice}",
+        disabled=running,
+    )
+    if not extra:
+        return workflow
+    slugs = [slug for slug in workflows if slug == choice or slug in extra]
+    _render_save_combination(slugs, running)
+    return combined_workflow([workflows[slug] for slug in slugs])
+
+
+# Saved combinations are shared: everyone sees them in the workflow list.
+def _render_save_combination(slugs, running):
+    with st.popover(t("format.save_combination"), icon=":material/bookmark_add:", disabled=running):
+        st.caption(t("format.save_combination_caption"))
+        with st.form("format_save_combination", border=False):
+            name_en = st.text_input(t("fmt.wf.name_en"), key="format_combination_name_en")
+            name_fr = st.text_input(t("fmt.wf.name_fr"), key="format_combination_name_fr")
+            submitted = st.form_submit_button(t("format.save_combination_button"), type="primary")
+    if not submitted:
+        return
+    if not (name_en.strip() or name_fr.strip()):
+        st.error(t("fmt.new.need_a_name"))
+        return
+    combination_id = CombinationRepository(DB_PATH).add({"en": name_en.strip(), "fr": name_fr.strip()}, slugs)
+    st.session_state["format_workflow_pending"] = f"combination:{combination_id}"
+    st.session_state["format_combination_saved"] = True
+    st.rerun()
+
+
+def _render_combination(page_state, running, workflows, combination, language):
+    if st.session_state.pop("format_combination_saved", False):
+        st.success(t("format.combination_saved"))
+    parts = combination_parts(combination, workflows)
+    if parts is None:
+        st.warning(t("format.combination_unavailable"))
+        return
+    st.caption(t("format.combination_runs", names=", ".join(_workflow_name(part, language) for part in parts)))
+    _render_workflow(page_state, running, combined_workflow(parts, combination.name))
+
+
 def _render_workflow(page_state, running, workflow):
     language = get_lang()
     definition = workflow.definition
@@ -470,24 +531,40 @@ with col:
     workflows = offered_workflows(DB_PATH, ("staff", "both"))
     language = get_lang()
     choice = CLEANUP
+    combinations = {}
     if workflows:
+        combinations = {
+            f"combination:{combination.id}": combination for combination in CombinationRepository(DB_PATH).list()
+        }
         # The built-in clean-up options come first; a published "cleanup"
-        # workflow takes its place in the order set in Settings.
+        # workflow takes its place in the order set in Settings. Saved
+        # combinations come last.
         options = list(workflows) if CLEANUP in workflows else [CLEANUP, *workflows]
+        options.extend(combinations)
+        # A combination just saved is chosen once the list has its name.
+        pending = st.session_state.pop("format_workflow_pending", None)
+        if pending is not None:
+            st.session_state["format_workflow"] = pending
+        if st.session_state.get("format_workflow") not in options:
+            st.session_state.pop("format_workflow", None)
         choice = st.selectbox(
             t("format.workflow_label"),
             options=options,
             format_func=lambda option: (
-                pick(workflows[option].definition.get("name"), language) if option in workflows
+                _workflow_name(workflows[option], language) if option in workflows
+                else f"{pick(combinations[option].name, language)} {t('format.combination_mark')}"
+                if option in combinations
                 else t("format.workflow_cleanup")
             ),
             key="format_workflow",
             disabled=running,
         )
-    if choice not in workflows:
+    if choice in combinations:
+        _render_combination(page_state, running, workflows, combinations[choice], language)
+    elif choice not in workflows:
         _render_cleanup(page_state, running)
     else:
-        _render_workflow(page_state, running, workflows[choice])
+        _render_workflow(page_state, running, _render_also_run(workflows, choice, running, language))
     if workflows:
         render_saved_runs(DB_PATH, "staff", running)
 

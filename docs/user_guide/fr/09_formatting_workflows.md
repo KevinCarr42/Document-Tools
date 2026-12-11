@@ -165,6 +165,11 @@ se trouvent sous la carte **Invites pour l'IA en mise en forme** (voir
 - **Modèles** : le modèle Word de chaque collection et de chaque langue, avec
   lequel certains éléments comparent les documents. Voir *Mettre à jour un
   modèle* ci-dessous.
+- **Combinaisons** : les flux de travail que le personnel a enregistrés dans la
+  page Mise en forme pour les exécuter ensemble. Renommez-en une ou
+  supprimez-la. Celle dont les flux ne sont plus offerts dans la page Mise en
+  forme, ou ne vérifient plus le même type de document, est signalée comme ne
+  pouvant pas être exécutée.
 - **Application pour les auteurs** : les paramètres de l'application pour les
   auteurs; voir [Paramètres avancés](help?topic=advanced_settings).
 - **Disposition de document** *(avancé)* : où se trouvent les parties d'un type

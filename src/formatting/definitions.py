@@ -2,6 +2,7 @@ import json
 from collections import namedtuple
 
 from src.formatting.methods import FACT_METHODS, REGION_METHODS, compile_pattern
+from src.formatting.report import pick
 from src.formatting.rule_types import RULE_TYPES
 from src.repositories import WorkflowRepository, _connect
 
@@ -527,6 +528,61 @@ def top_level_stages(body):
             name = stage.get("parent_name") if stage.get("parent") else stage.get("name")
             stages[key] = (key, name, stage.get("on_by_default", True) if not stage.get("parent") else True)
     return list(stages.values())
+
+
+SECOND_DOCUMENT_RANK = ("none", "optional", "required")
+
+
+# Several workflows run as one: their stages one after the other. Each stage
+# and item key starts with its workflow's slug, so none collide, and each stage
+# keeps its workflow's name for the headings. parts is [(slug, body)] with the
+# includes already expanded. A box the user fills in that two workflows ask
+# for is asked once.
+def combine_workflows(parts):
+    stages = []
+    inputs = {}
+    second_document = "none"
+    for slug, body in parts:
+        for stage in body.get("stages") or []:
+            combined = dict(
+                stage,
+                key=f"{slug}/{stage.get('key')}",
+                workflow_name=body.get("name"),
+                rules=[dict(rule, key=f"{slug}/{rule.get('key')}") for rule in stage.get("rules") or []],
+            )
+            if stage.get("parent"):
+                combined["parent"] = f"{slug}/{stage['parent']}"
+            stages.append(combined)
+        for item in body.get("inputs") or []:
+            item_stages = [f"{slug}/{key}" for key in item.get("stages") or []]
+            earlier = inputs.get(item["key"])
+            if earlier is None:
+                inputs[item["key"]] = dict(item, stages=item_stages)
+            elif earlier["stages"] and item_stages:
+                earlier["stages"] = earlier["stages"] + item_stages
+            else:
+                earlier["stages"] = []
+        wanted = body.get("second_document", "none")
+        if SECOND_DOCUMENT_RANK.index(wanted) > SECOND_DOCUMENT_RANK.index(second_document):
+            second_document = wanted
+    options_list = [body.get("options") or {} for _, body in parts]
+    options = {
+        "apply_fixes_default": any(options.get("apply_fixes_default", True) for options in options_list),
+        "offer_reduce_images": any(options.get("offer_reduce_images") for options in options_list),
+    }
+    for key in ("metadata_source", "return_threshold"):
+        value = next((options[key] for options in options_list if options.get(key)), None)
+        if value:
+            options[key] = value
+    names = [body.get("name") or {} for _, body in parts]
+    return {
+        "name": {language: " + ".join(pick(name, language) for name in names) for language in ("en", "fr")},
+        "stages": stages,
+        "inputs": [dict(item) if item["stages"] else {key: value for key, value in item.items() if key != "stages"}
+                   for item in inputs.values()],
+        "options": options,
+        "second_document": second_document,
+    }
 
 
 # Everything a run needs: the live workflow (with its includes expanded), its

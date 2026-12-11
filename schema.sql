@@ -214,10 +214,23 @@ CREATE TABLE IF NOT EXISTS format_runs (
     document_name TEXT,
     results TEXT NOT NULL,
     usage_id TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- For workflows run together: JSON [[slug, version], ...] in the order they
+    -- ran. Empty for a run of one workflow.
+    parts TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_format_runs_created ON format_runs (created_at);
+
+-- Formatting workflows saved on the Format page to run together, shared by
+-- everyone. name is JSON {"en", "fr"}; workflows is a JSON list of workflow
+-- slugs in the order they run.
+CREATE TABLE IF NOT EXISTS format_combinations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    workflows TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 -- Word templates uploaded in Settings. template_key says what the template
 -- is for within its publication type (a series, a document type). derived is

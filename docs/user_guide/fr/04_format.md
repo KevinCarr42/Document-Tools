@@ -17,6 +17,26 @@ Word. Il rétablit les couleurs appliquées à la main, fusionne le texte
 fragmenté et peut appliquer un modèle du SCAS et le format des nombres anglais
 ou français.
 
+## Exécuter plusieurs flux de travail à la fois
+
+**Exécuter aussi**, sous la liste des flux de travail, ajoute d'autres flux à
+la même vérification, par exemple *SCAS : mise en forme finale* après *SCAS :
+mise en forme avant la traduction*. Seuls les flux pour le même type de
+document sont offerts. Ils s'exécutent dans l'ordre de la liste, avec un seul
+rapport et un seul document corrigé : **Éléments à vérifier** et le rapport
+indiquent le nom de chaque flux au-dessus de ses sections.
+
+Une case que deux flux demandent, comme le numéro de document DM Apps, n'est
+demandée qu'une fois. Un élément commun à deux flux est vérifié deux fois et
+apparaît sous chacun. Par exemple, *SCAS : mise en forme avant la traduction*
+comprend déjà la liste de contrôle régionale; l'ajouter l'exécute donc deux
+fois.
+
+**Enregistrer cette combinaison** donne un nom au choix et l'ajoute à la liste
+des flux de travail pour tout le monde, avec la mention *(combinaison)*. Les
+personnes ayant les paramètres avancés peuvent renommer ou supprimer les
+combinaisons sous Paramètres › Mise en forme › **Combinaisons**.
+
 ## Le genre de document
 
 La plupart des flux de travail demandent ensuite le genre de document, par

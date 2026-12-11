@@ -612,6 +612,15 @@ Each change below removes a section or a "but" from the guide:
 7. **Multi-select (§3.2 B, question 13 in `FORMAT_OPEN_QUESTIONS.md`):** **yes, option B.** Users
    can run several formatting workflows at once, and combinations are saved in the database so the
    whole team can reuse them.
+   **Done:** "Also run" under the workflow box, limited to workflows with the same document layout.
+   The chosen workflows are joined into one definition (`combine_workflows`: stage and item keys
+   prefixed with the workflow slug, each stage carrying its workflow's name for headings) and run
+   in one pass as a bundle, so there is one report and one corrected document. Shared boxes are
+   asked once; the second document takes the strictest setting; shared items run twice.
+   `format_runs.parts` records each workflow and version, so Earlier checks can reopen the run.
+   "Save this combination" is open to all staff (`format_combinations` table); Settings ›
+   Formatting › Combinations (advanced settings) renames and deletes. Not offered in the author
+   app or the Translate page's checks.
 8. **Settings cards:** the whole card reacts to the mouse and opens on a click anywhere. **Done.**
 
 ---

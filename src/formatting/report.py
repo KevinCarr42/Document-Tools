@@ -213,7 +213,12 @@ def render_text(definition, outcomes, language, ticked=None):
         lines.append(translate(OUTCOME_MESSAGES[decision], count=len(problems)))
 
     current_stage = None
+    workflow_name = None
     for outcome in outcomes:
+        if outcome.stage.get("workflow_name") and outcome.stage["workflow_name"] != workflow_name:
+            workflow_name = outcome.stage["workflow_name"]
+            heading = pick(workflow_name, language)
+            lines.extend(["", heading, "=" * len(heading)])
         if outcome.stage is not current_stage:
             current_stage = outcome.stage
             lines.extend(["", stage_name(outcome.stage, language)])

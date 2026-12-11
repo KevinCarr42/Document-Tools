@@ -142,6 +142,10 @@ formatting** card (see [Preferred terms and prompts](help?topic=terms_and_prompt
   **Save changes**. Lists have the same publish and history steps as workflows.
 - **Templates**: the Word template for each series and language, which some
   items compare documents with. See *Updating a template* below.
+- **Combinations**: workflows that staff saved on the Format page to run
+  together. Rename one, or delete it. One whose workflows are no longer offered
+  on the Format page, or no longer check the same kind of document, is marked
+  as unable to run.
 - **Document layout** *(advanced)*: where the parts of a kind of document are,
   and how values are read from it. *Any Word document* has none, which is
   expected. Every workflow for that kind of document

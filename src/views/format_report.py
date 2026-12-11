@@ -76,7 +76,12 @@ def render_report(outcomes, key_prefix, definition=None):
         stages[-1][1].append(outcome)
 
     ticked = set()
+    # Workflows run together each get a heading of their own.
+    workflow_name = None
     for stage, stage_outcomes in stages:
+        if stage.get("workflow_name") and stage["workflow_name"] != workflow_name:
+            workflow_name = stage["workflow_name"]
+            st.markdown(f"### {pick(workflow_name, language)}")
         st.markdown(f"#### {stage_name(stage, language)}")
         if all(outcome.status == "skipped" for outcome in stage_outcomes):
             st.caption(finding_text(stage_outcomes[0].findings[0], translate, language))

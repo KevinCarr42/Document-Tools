@@ -3,7 +3,7 @@ from collections import namedtuple
 import streamlit as st
 
 from src.dmapps import DmAppsError, fetch_publication_metadata
-from src.formatting.definitions import DefinitionRepository, load_workflow, top_level_stages
+from src.formatting.definitions import DefinitionRepository, combine_workflows, load_workflow, top_level_stages
 from src.formatting.editing import expanded
 from src.formatting.report import confirm_choices, outcomes_from_records, pick, render_text, run_record
 from src.i18n import get_lang, t
@@ -17,8 +17,12 @@ from src.views.format_report import render_report
 LANGUAGES = ("en", "fr")
 
 # definition has its includes expanded; version is the live version of the
-# workflow itself, which is what a run record names.
-OfferedWorkflow = namedtuple("OfferedWorkflow", ["slug", "definition", "layout", "lists", "version"])
+# workflow itself, which is what a run record names. parts is set for
+# workflows run together: [(slug, version)] in the order they run.
+OfferedWorkflow = namedtuple(
+    "OfferedWorkflow", ["slug", "definition", "layout", "lists", "version", "publication_type", "parts"],
+    defaults=(None, None),
+)
 
 
 # slug -> OfferedWorkflow for every published formatting workflow shown to one
@@ -29,8 +33,47 @@ def offered_workflows(db_path, audiences):
     for workflow in WorkflowRepository(db_path).list_active(task="format"):
         live = definitions.live("workflow", workflow.slug)
         if workflow.audience in audiences and live is not None:
-            offered[workflow.slug] = OfferedWorkflow(workflow.slug, *load_workflow(db_path, workflow.slug), live.version)
+            offered[workflow.slug] = OfferedWorkflow(
+                workflow.slug, *load_workflow(db_path, workflow.slug), live.version, workflow.publication_type,
+            )
     return offered
+
+
+# Several offered workflows run as one, in the order given. name, when given,
+# is a saved combination's name.
+def combined_workflow(parts, name=None):
+    definition = combine_workflows([(part.slug, part.definition) for part in parts])
+    if name:
+        definition["name"] = name
+    return OfferedWorkflow(
+        "+".join(part.slug for part in parts), definition, parts[0].layout, parts[0].lists, 0,
+        parts[0].publication_type, [(part.slug, part.version) for part in parts],
+    )
+
+
+# The workflows of a saved combination, from those on offer, or None. A
+# combination can only run when every one of its workflows is offered and they
+# all check the same kind of document.
+def combination_parts(combination, offered):
+    if any(slug not in offered for slug in combination.workflows):
+        return None
+    parts = [offered[slug] for slug in combination.workflows]
+    if len({part.publication_type for part in parts}) > 1:
+        return None
+    return parts
+
+
+# The bundle a combined run takes in place of a stored workflow. It is filed
+# under the first workflow's slug, so the run reads the templates of the kind
+# of document they all check.
+def _combined_bundle(workflow):
+    return {
+        "workflows": [{
+            "slug": workflow.parts[0][0], "body": workflow.definition, "publication_type": workflow.publication_type,
+        }],
+        "publication_types": [{"slug": workflow.publication_type, "body": workflow.layout}],
+        "reference_lists": [{"slug": slug, "body": body} for slug, body in workflow.lists.items()],
+    }
 
 
 # Whether any of the chosen stages has an item that asks the model.
@@ -44,14 +87,24 @@ def has_ai_items(definition, stage_keys):
 
 
 # One tick box per stage, except the stages in leave_out. Returns the keys of
-# the ticked stages.
+# the ticked stages. For workflows run together, each workflow's stages come
+# under its name.
 def render_stage_choices(definition, key_prefix, disabled, leave_out=()):
     language = get_lang()
-    return [
-        key for key, name, on_by_default in top_level_stages(definition)
-        if key not in leave_out
-        and st.checkbox(pick(name, language), value=on_by_default, key=f"{key_prefix}_{key}", disabled=disabled)
-    ]
+    workflow_names = {
+        stage.get("parent") or stage.get("key"): stage.get("workflow_name") for stage in definition.get("stages") or []
+    }
+    shown_name = None
+    chosen = []
+    for key, name, on_by_default in top_level_stages(definition):
+        if key in leave_out:
+            continue
+        if workflow_names.get(key) and workflow_names[key] != shown_name:
+            shown_name = workflow_names[key]
+            st.markdown(f"**{pick(shown_name, language)}**")
+        if st.checkbox(pick(name, language), value=on_by_default, key=f"{key_prefix}_{key}", disabled=disabled):
+            chosen.append(key)
+    return chosen
 
 
 # The stages that do nothing until a choice is made (which template, which
@@ -121,16 +174,18 @@ def _cached_metadata(workflow, inputs):
 
 
 def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes, inputs, second=None, ai=False):
+    combined = workflow.parts is not None
     checked_bytes, results = run_format(
-        docx_bytes, name, workflow.slug, db_path,
+        docx_bytes, name, workflow.parts[0][0] if combined else workflow.slug, db_path,
         stage_keys=stage_keys, apply_fixes=apply_fixes, inputs=inputs, second=second,
+        bundle=_combined_bundle(workflow) if combined else None,
         ai=ai, usage_id=st.session_state.get("usage_id"), metadata=_cached_metadata(workflow, inputs),
     )
     keep_findings = app != "author" or AppSettingRepository(db_path).get("author_runs_keep_findings") == "yes"
     run_id = FormatRunRepository(db_path).record(
         workflow.slug, workflow.version, app, stage_keys, name,
         run_record(results["records"], keep_findings),
-        usage_id=st.session_state.get("usage_id"),
+        usage_id=st.session_state.get("usage_id"), parts=workflow.parts,
     )
     return {
         "slug": workflow.slug,
@@ -165,13 +220,11 @@ def render_saved_runs(db_path, app, disabled):
         return
     language = get_lang()
     definitions = DefinitionRepository(db_path)
-    versions = {
-        run.id: definitions.get_version("workflow", run.workflow_slug, run.workflow_version) for run in runs.values()
-    }
+    run_definitions = {run.id: _run_definition(db_path, definitions, run) for run in runs.values()}
     labels = {}
     for run in runs.values():
-        version = versions[run.id]
-        name = pick(version.body.get("name"), language) if version is not None else run.workflow_slug
+        definition = run_definitions[run.id]
+        name = pick(definition.get("name"), language) if definition is not None else run.workflow_slug
         labels[run.id] = f"{run.created_at} UTC — {run.document_name or '?'} — {name}"
     with st.expander(t("format.saved_runs", count=len(runs))):
         st.caption(t("format.saved_runs_help"))
@@ -186,10 +239,10 @@ def render_saved_runs(db_path, app, disabled):
         if run_id is None:
             return
         run = runs[run_id]
-        if versions[run_id] is None:
+        definition = run_definitions[run_id]
+        if definition is None:
             st.info(t("format.saved_run_gone"))
             return
-        definition = expanded(db_path, versions[run_id].body)
         outcomes = outcomes_from_records(definition, run.results["records"])
         saved_ticks = set(run.results.get("ticked") or [])
         key_prefix = f"format_saved_{run_id}"
@@ -208,3 +261,18 @@ def render_saved_runs(db_path, app, disabled):
             key=f"{key_prefix}_download",
             disabled=disabled,
         )
+
+
+# The workflow a run used, as it was then, with its includes expanded; None
+# when a version it used is gone. Workflows run together are joined again.
+def _run_definition(db_path, definitions, run):
+    parts = run.parts or [[run.workflow_slug, run.workflow_version]]
+    bodies = []
+    for slug, version_number in parts:
+        version = definitions.get_version("workflow", slug, version_number)
+        if version is None:
+            return None
+        bodies.append((slug, expanded(db_path, version.body)))
+    if run.parts is None:
+        return bodies[0][1]
+    return combine_workflows(bodies)

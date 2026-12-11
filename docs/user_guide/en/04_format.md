@@ -15,6 +15,23 @@ are listed and in what order.
 document. It resets manual colours, merges fragmented text, and can apply a
 CSAS template and English or French number formatting.
 
+## Running several workflows at once
+
+**Also run** under the workflow box adds more workflows to the same check, for
+example *CSAS: final formatting* after *CSAS: pre-translation formatting*. Only
+workflows for the same kind of document are offered. They run in the order of
+the list, with one report and one corrected document: **What to check** and the
+report show each workflow's name over its sections.
+
+A box that two workflows ask for, such as the DM Apps document ID, is asked
+once. An item that two workflows share is checked twice and shown under both.
+For example, *CSAS: pre-translation formatting* already includes the regional
+checklist, so adding that checklist runs it twice.
+
+**Save this combination** gives the choice a name and adds it to the workflow
+box for everyone, marked *(combination)*. People with advanced settings can
+rename or delete combinations under Settings › Formatting › **Combinations**.
+
 ## The kind of document
 
 Most workflows then ask what kind of document this is, such as the **Series**
