@@ -19,8 +19,8 @@ from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import page_header
 from src.views.format_check import (
-    choice_stages, has_ai_items, offered_workflows, render_result, render_saved_runs, render_stage_choices,
-    run_check,
+    choice_stages, has_ai_items, offered_workflows, render_fact_choices, render_result, render_saved_runs,
+    render_stage_choices, run_check,
 )
 
 DB_PATH = str(DEFAULT_DB_PATH)
@@ -269,6 +269,7 @@ def _render_workflow(page_state, running, workflow):
     description = pick(definition.get("description"), language)
     if description:
         st.caption(description)
+    facts, facts_chosen = render_fact_choices(workflow, "format", running)
 
     stage_prefix = f"format_stage_{workflow.slug}"
     folded = choice_stages(definition)
@@ -375,9 +376,9 @@ def _render_workflow(page_state, running, workflow):
     if st.button(
             t("format.check_button") if result is None else t("format.check_again"),
             type="primary",
-            disabled=running or not stage_keys or (second_wanted == "required" and second is None),
+            disabled=running or not stage_keys or not facts_chosen or (second_wanted == "required" and second is None),
     ):
-        inputs = dict(result["selections"]) if result is not None else {}
+        inputs = dict(facts)
         inputs.update(typed)
         st.session_state.format_inputs = inputs
         page_state.start_job("check")

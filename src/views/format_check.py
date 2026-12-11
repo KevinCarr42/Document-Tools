@@ -73,33 +73,30 @@ def _choice_label(labels, value):
     return labels.get(value, value)
 
 
-# What the document was checked as (series, language), each in a box the
-# user can correct. Returns the current selections, key -> value.
-def render_confirmed(layout, lists, confirmed, key_prefix, disabled):
-    facts = [fact for fact in layout.get("facts") or [] if fact.get("confirm") and fact.get("key") in confirmed]
+# What kind of document this is (series, language), chosen by the user before
+# the check rather than guessed from the file. Returns (selections, whether
+# everything is chosen); selections are key -> value, and the check takes them
+# as inputs, which win over what it reads from the document.
+def render_fact_choices(workflow, key_prefix, disabled):
+    facts = [fact for fact in (workflow.layout or {}).get("facts") or [] if fact.get("confirm")]
     if not facts:
-        return {}
+        return {}, True
     language = get_lang()
-    if any(confirmed[fact["key"]] is None for fact in facts):
-        st.warning(t("author.confirm_missing"))
-    else:
-        st.caption(t("author.confirm_caption"))
+    st.caption(t("format.facts_caption"))
     selections = {}
     for fact, column in zip(facts, st.columns(len(facts))):
-        labels = dict(confirm_choices(fact, lists, language))
-        options = list(labels)
-        detected = confirmed[fact["key"]]
+        labels = dict(confirm_choices(fact, workflow.lists, language))
         with column:
             selections[fact["key"]] = st.selectbox(
                 pick(fact.get("name"), language) or fact["key"],
-                options=options,
-                index=options.index(detected) if detected in options else None,
+                options=list(labels),
+                index=None,
                 format_func=lambda value, labels=labels: _choice_label(labels, value),
                 placeholder=t("author.confirm_placeholder"),
-                key=f"{key_prefix}_confirm_{fact['key']}",
+                key=f"{key_prefix}_fact_{workflow.slug}_{fact['key']}",
                 disabled=disabled,
             )
-    return selections
+    return selections, all(value is not None for value in selections.values())
 
 
 # Runs the workflow in a subprocess and writes the run to format_runs. app is
@@ -140,23 +137,16 @@ def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes,
         "docx": checked_bytes,
         "records": results["records"],
         "confirmed": results["confirmed"],
-        "selections": results["confirmed"],
         "metadata": results.get("metadata"),
         "run_id": run_id,
         "ticked": set(),
     }
 
 
-# Draws what the document was checked as and the report, and keeps the run
-# record's ticked items up to date. Returns (outcomes, ticked).
+# Draws the report, and keeps the run record's ticked items up to date.
+# Returns (outcomes, ticked).
 def render_result(db_path, workflow, result, key_prefix, disabled):
     outcomes = outcomes_from_records(workflow.definition, result["records"])
-    # Kept on the result so the "Check again" button, drawn above on the next
-    # run, sends what is selected here.
-    result["selections"] = render_confirmed(workflow.layout, workflow.lists, result["confirmed"], key_prefix, disabled)
-    if result["selections"] != result["confirmed"]:
-        st.info(t("author.confirm_changed"))
-
     ticked = render_report(outcomes, key_prefix, workflow.definition)
     if ticked != result["ticked"]:
         FormatRunRepository(db_path).set_ticked(result["run_id"], ticked)

@@ -15,6 +15,12 @@ are listed and in what order.
 document. It resets manual colours, merges fragmented text, and can apply a
 CSAS template and English or French number formatting.
 
+## The kind of document
+
+Most workflows then ask what kind of document this is, such as the **Series**
+and the **Report language**. Some items are checked differently for each, so
+**Check document** stays greyed out until both are chosen.
+
 ## What to check
 
 **What to check** lists the workflow's sections (stages). It is closed to
@@ -39,11 +45,8 @@ not change* or *Leave as-is*.
 
 ## Running the check
 
-Upload the document and select **Check document**.
-
-Above the report, the page shows what the document was checked as, such as
-the document type and language. If either is wrong, correct it and select
-**Check again**.
+Upload the document and select **Check document**. To check it again, for
+example as another series, change the choice and select **Check again**.
 
 ## Reading the report
 

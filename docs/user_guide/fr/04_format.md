@@ -17,6 +17,13 @@ Word. Il rétablit les couleurs appliquées à la main, fusionne le texte
 fragmenté et peut appliquer un modèle du SCAS et le format des nombres anglais
 ou français.
 
+## Le genre de document
+
+La plupart des flux de travail demandent ensuite le genre de document, par
+exemple la **Collection** et la **Langue du rapport**. Certains éléments sont
+vérifiés différemment selon le cas; **Vérifier le document** reste donc grisé
+tant que les deux ne sont pas choisis.
+
 ## Éléments à vérifier
 
 **Éléments à vérifier** énumère les sections (étapes) du flux de travail. La
@@ -44,11 +51,9 @@ d'une case à cocher, et ne s'exécutent que si vous choisissez autre chose que
 
 ## Lancer la vérification
 
-Téléversez le document et sélectionnez **Vérifier le document**.
-
-Au-dessus du rapport, la page indique selon quoi le document a été vérifié, par
-exemple le type de document et la langue. Si l'un ou l'autre est incorrect,
-corrigez-le et sélectionnez **Vérifier de nouveau**.
+Téléversez le document et sélectionnez **Vérifier le document**. Pour le
+vérifier de nouveau, par exemple selon une autre collection, changez le choix
+et sélectionnez **Vérifier de nouveau**.
 
 ## Lire le rapport
 

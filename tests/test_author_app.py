@@ -46,6 +46,14 @@ def _button(page, label):
     return next(button for button in page.button if button.label == label)
 
 
+# The series and language are chosen before the check.
+def _choose(page, series="tech_fish", language="en"):
+    boxes = {box.label: box for box in page.selectbox}
+    boxes["Series"].select(series)
+    boxes["Report language"].select(language)
+    return page.run()
+
+
 def _text(page):
     elements = list(page.markdown) + list(page.caption) + list(page.warning) + list(page.success) + list(page.info) + list(page.error)
     return "\n".join(element.value for element in elements)
@@ -185,6 +193,7 @@ class TestAuthorPage:
         page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
         assert not page.warning
         assert "MB or smaller" not in _text(page)
+        _choose(page)
         _button(page, "Check my document").click().run()
         assert not page.exception
         text = _text(page)
@@ -217,25 +226,28 @@ class TestAuthorPage:
         stages = {record["stage"] for record in page.session_state["author_result"]["records"]}
         assert stages == {"colophon_page"}
 
-    def test_correcting_the_series_and_checking_again(self, author_db, filled_bytes):
+    def test_changing_the_series_and_checking_again(self, author_db, filled_bytes):
         page = _page()
         page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _choose(page)
         _button(page, "Check my document").click().run()
         series = next(box for box in page.selectbox if box.label == "Series")
         series.select("data_fish").run()
-        assert "Select Check again" in _text(page)
         _button(page, "Check again").click().run()
         result = page.session_state["author_result"]
         assert result["confirmed"]["series"] == "data_fish"
         statuses = {record["rule"]: record["status"] for record in result["records"]}
         assert statuses["issn_matches_series"] == "problem"
 
-    def test_unrecognised_document_asks_for_the_series(self, author_db, make_docx):
+    def test_the_check_waits_for_the_series_and_language(self, author_db, make_docx):
         page = _page()
         page.file_uploader[0].upload("memo.docx", make_docx(["Just a memo."]), DOCX_MIME).run()
-        _button(page, "Check my document").click().run()
-        assert not page.exception
-        assert "could not be recognised" in page.warning[0].value
+        assert "Choose what kind of document this is" in _text(page)
+        assert _button(page, "Check my document").disabled
+        next(box for box in page.selectbox if box.label == "Series").select("tech_fish").run()
+        assert _button(page, "Check my document").disabled
+        _choose(page)
+        assert not _button(page, "Check my document").disabled
 
     def test_new_upload_clears_the_previous_result(self, author_db, filled_bytes, make_docx):
         page = _page()

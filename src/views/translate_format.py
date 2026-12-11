@@ -6,7 +6,7 @@ from src.formatting.definitions import top_level_stages
 from src.formatting.report import pick, render_text
 from src.i18n import get_lang, t
 from src.proofreader import DEFAULT_DB_PATH
-from src.views.format_check import offered_workflows, render_result, run_check
+from src.views.format_check import offered_workflows, render_fact_choices, render_result, run_check
 
 # The formatting checks offered on the Translate page: one on the upload
 # before it is translated, and one on the translation with the original
@@ -51,14 +51,15 @@ def render_format_check(page_state, running, job, read_document, name, second=No
             disabled=running,
         )
         workflow = workflows[slug]
+        facts, facts_chosen = render_fact_choices(workflow, f"translate_{job}", running)
         if result is not None and result["slug"] != slug:
             result = None
         if st.button(
                 t("format.check_button") if result is None else t("format.check_again"),
                 key=f"translate_{job}_button",
-                disabled=running,
+                disabled=running or not facts_chosen,
         ):
-            st.session_state[f"translate_{job}_inputs"] = dict(result["selections"]) if result is not None else {}
+            st.session_state[f"translate_{job}_inputs"] = dict(facts)
             page_state.start_job(job)
 
         if page_state.job_running(job):

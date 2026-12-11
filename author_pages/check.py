@@ -11,7 +11,7 @@ from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import language_button
-from src.views.format_check import offered_workflows, render_result, render_stage_choices, run_check
+from src.views.format_check import offered_workflows, render_fact_choices, render_result, render_stage_choices, run_check
 
 logger = logging.getLogger("doc_tools.author")
 
@@ -46,6 +46,7 @@ with col:
     description = pick(definition.get("description"), language)
     if description:
         st.caption(description)
+    facts, facts_chosen = render_fact_choices(workflow, "author", running)
 
     uploaded = st.file_uploader(
         t("author.uploader"),
@@ -109,9 +110,9 @@ with col:
         if st.button(
                 t("author.check_button") if result is None else t("author.check_again"),
                 type="primary",
-                disabled=running or not stage_keys,
+                disabled=running or not stage_keys or not facts_chosen,
         ):
-            st.session_state.author_inputs = dict(result["selections"]) if result is not None else {}
+            st.session_state.author_inputs = dict(facts)
             page_state.start_job("check")
 
         if page_state.job_running("shrink"):

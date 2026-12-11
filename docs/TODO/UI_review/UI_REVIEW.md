@@ -574,8 +574,11 @@ Each change below removes a section or a "but" from the guide:
 ## 9. Decisions (answered 2026-12-11)
 
 1. **Type detection on upload (§2.4):** **no.** The user chooses the document type and language
-   before the check, instead of correcting the app's guess afterwards. (The guess is usually right,
-   so it can still pre-fill the choice.)
+   before the check, instead of correcting the app's guess afterwards. **Done:** the Format page,
+   the author app, and the Translate page's format checks ask for every fact marked "confirm" in the
+   document layout before the check, and the check waits until all are chosen. There's no pre-fill:
+   the guess is made inside the check subprocess (kept out of the app's memory for large files),
+   and the guess "doesn't matter much".
 2. **Tree view in the formatting workflow editor (§3.4):** **yes.** One tree of stages and items
    replaces the stage list and the item list.
 3. **Saving with one language (§3.4):** **yes.** Allow saving an item, stage, or workflow with only

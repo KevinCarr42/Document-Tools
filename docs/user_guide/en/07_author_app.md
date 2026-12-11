@@ -10,13 +10,15 @@ and share that link with authors.
 1. They choose a **Checklist**. These are the formatting workflows marked as
    shown to authors (see
    [Building formatting workflows](help?topic=formatting_workflows)).
-2. They upload their Word document.
-3. **Choose sections** lets them skip parts of the checklist.
-4. **Correct what can be corrected automatically** makes fixes in a copy they
+2. They choose what kind of document it is, such as the **Series** and the
+   **Report language**. The check waits until both are chosen.
+3. They upload their Word document.
+4. **Choose sections** lets them skip parts of the checklist.
+5. **Correct what can be corrected automatically** makes fixes in a copy they
    can download. Their own file is never changed.
-5. **Check my document** runs the check and shows the same kind of report as
+6. **Check my document** runs the check and shows the same kind of report as
    the Format page.
-6. They download the corrected document (if anything was fixed) and the
+7. They download the corrected document (if anything was fixed) and the
    **completed checklist**.
 
 The app opens in French when the author's browser is set to French, and has the

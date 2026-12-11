@@ -527,6 +527,16 @@ class TestStaffFormatPage:
         assert result["confirmed"]["series"] == "data_fish"
         assert len(FormatRunRepository(staff_db).recent()) == 2
 
+    def test_the_check_waits_for_the_series_and_language(self, staff_db, good_bytes):
+        page = _processing_page()
+        page.file_uploader[0].upload("report.docx", good_bytes, DOCX_MIME).run()
+        assert _button(page, "Check document").disabled
+        boxes = {box.label: box for box in page.selectbox}
+        boxes["Series"].select("tech_fish")
+        boxes["Report language"].select("en")
+        page.run()
+        assert not _button(page, "Check document").disabled
+
     def test_changing_the_workflow_clears_the_result(self, staff_db, good_bytes):
         page = _processing_page()
         page.file_uploader[0].upload("report.docx", good_bytes, DOCX_MIME).run()

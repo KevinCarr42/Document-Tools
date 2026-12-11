@@ -11,14 +11,16 @@ pour les auteurs** et communiquez ce lien aux auteurs.
 1. Ils choisissent une **Liste de vérification**. Ce sont les flux de travail de
    mise en forme offerts aux auteurs (voir
    [Créer des flux de mise en forme](help?topic=formatting_workflows)).
-2. Ils téléversent leur document Word.
-3. **Choisir les sections** leur permet de sauter des parties de la liste.
-4. **Corriger ce qui peut l'être automatiquement** fait les corrections dans
+2. Ils choisissent le genre de document, par exemple la **Collection** et la
+   **Langue du rapport**. La vérification attend que les deux soient choisis.
+3. Ils téléversent leur document Word.
+4. **Choisir les sections** leur permet de sauter des parties de la liste.
+5. **Corriger ce qui peut l'être automatiquement** fait les corrections dans
    une copie qu'ils peuvent télécharger. Leur propre fichier n'est jamais
    modifié.
-5. **Vérifier mon document** lance la vérification et affiche le même genre de
+6. **Vérifier mon document** lance la vérification et affiche le même genre de
    rapport que la page Mise en forme.
-6. Ils téléchargent le document corrigé (si quelque chose a été corrigé) et la
+7. Ils téléchargent le document corrigé (si quelque chose a été corrigé) et la
    **liste de vérification remplie**.
 
 L'application s'ouvre en français quand le navigateur de l'auteur est réglé en
