@@ -581,6 +581,10 @@ Each change below removes a section or a "but" from the guide:
    and the guess "doesn't matter much".
 2. **Tree view in the formatting workflow editor (§3.4):** **yes.** One tree of stages and items
    replaces the stage list and the item list.
+   **Done:** one radio list holds every stage (bold, with its count) and its items (indented by
+   CSS). Up/Down/Delete act on what is chosen. A chosen stage shows its name and settings on the
+   right; a chosen item shows its form, then "Move to another stage"; "Add an item" follows both.
+   A long workflow scrolls inside the list so the buttons stay in view.
 3. **Saving with one language (§3.4):** **yes.** Allow saving an item, stage, or workflow with only
    English or only French, and highlight the missing fields so they get filled in later.
    **Done:** a workflow, stage, or item needs a name in at least one language, to save and to

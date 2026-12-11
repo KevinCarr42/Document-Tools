@@ -54,8 +54,9 @@ def _button(view, label):
 
 # The rule form is drawn last, so where a label is used twice (adding a rule
 # asks for titles too) the last box is the form's.
+# The "Add a stage" and "Add an item" forms use the same labels, so they are skipped.
 def _input(view, label):
-    return [box for box in view.text_input if box.label == label][-1]
+    return [box for box in view.text_input if box.label == label and not (box.key or "").startswith("fmt_add_")][-1]
 
 
 def _shown(view):
@@ -414,8 +415,7 @@ class TestWorkflowScreen:
                 for rule in stage["rules"]:
                     state = {
                         "fmt_workflow": slug,
-                        f"fmt_stage_{slug}": stage["key"],
-                        f"fmt_rule_pick_{slug}_{stage['key']}": rule["key"],
+                        f"fmt_tree_{slug}": f"item:{stage['key']}:{rule['key']}",
                     }
                     view = _view(**state)
                     assert not view.exception, rule["key"]
@@ -478,12 +478,12 @@ class TestWorkflowScreen:
         assert definitions.draft("workflow", "secondary_author").body["stages"][0]["rules"][0]["off"] is True
         stage_key = AUTHOR["stages"][0]["key"]
         view = _view(fmt_workflow="secondary_author")
-        next(button for button in view.button if button.key == f"fmt_rule_move_secondary_author_{stage_key}_down").click().run()
+        view.button(key="fmt_tree_move_secondary_author_down").click().run()
         assert not view.exception
         moved = [rule["key"] for rule in definitions.draft("workflow", "secondary_author").body["stages"][0]["rules"]]
         assert moved[:2] == [keys[1], keys[0]]
-        view = _view(fmt_workflow="secondary_author")
-        next(button for button in view.button if button.key == "fmt_stage_move_secondary_author_down").click().run()
+        view = _view(fmt_workflow="secondary_author", fmt_tree_secondary_author=f"stage:{stage_key}")
+        view.button(key="fmt_tree_move_secondary_author_down").click().run()
         stages = [stage["key"] for stage in definitions.draft("workflow", "secondary_author").body["stages"]]
         assert stages[1] == stage_key
 
@@ -496,9 +496,7 @@ class TestWorkflowScreen:
         assert "Publishing still works." in _shown(view)
         assert "- The title of 'The cover page names one of the seven report series' (French)" in _shown(view)
         assert not _button(view, "Publish").disabled
-        assert any("French missing" in label for label in view.radio(key=next(
-            radio.key for radio in view.radio if radio.key and radio.key.startswith("fmt_rule_pick_secondary_author_")
-        )).options)
+        assert any("French missing" in label for label in view.radio(key="fmt_tree_secondary_author").options)
         assert any(field.label == ":orange[Title (French) · missing]" for field in view.text_input)
 
     def test_an_item_needs_a_title_in_one_language(self, db_path):
@@ -571,7 +569,7 @@ class TestWorkflowScreen:
         assert not view.exception
         stages = definitions.draft("workflow", "secondary_author").body["stages"]
         assert stages[1]["rules"][-1]["key"] == first["rules"][0]["key"]
-        assert view.session_state["fmt_stage_secondary_author"] == second["key"]
+        assert view.session_state["fmt_tree_secondary_author"] == f"item:{second['key']}:{first['rules'][0]['key']}"
 
     def test_delete_and_restore_a_workflow(self, db_path):
         workflows = WorkflowRepository(db_path)

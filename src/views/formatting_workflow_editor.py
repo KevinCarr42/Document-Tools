@@ -606,8 +606,7 @@ def _render_move_to_stage(db_path, slug, body, stage_key, rule_key, stage_labels
         )
         if st.button(t("fmt.wf.move_to_stage_button"), key=f"fmt_move_to_button_{slug}_{stage_key}"):
             move_rule_to_stage(body, stage_key, rule_key, target)
-            st.session_state[f"fmt_stage_{slug}_pending"] = target
-            st.session_state[f"fmt_rule_pick_{slug}_{target}_pending"] = rule_key
+            st.session_state[f"fmt_tree_{slug}_pending"] = _tree_value(target, rule_key)
             _save(db_path, slug, body)
 
 
@@ -621,12 +620,12 @@ def _render_add_stage(db_path, slug, body):
     if submitted and not (name_en or name_fr):
         st.error(t("fmt.new.need_a_name"))
     elif submitted:
-        st.session_state[f"fmt_stage_{slug}_pending"] = add_stage(body, name_en, name_fr)
+        st.session_state[f"fmt_tree_{slug}_pending"] = _tree_value(add_stage(body, name_en, name_fr))
         _save(db_path, slug, body)
 
 
 def _added_rule(db_path, slug, body, stage_key, rule_key):
-    st.session_state[f"fmt_rule_pick_{slug}_{stage_key}_pending"] = rule_key
+    st.session_state[f"fmt_tree_{slug}_pending"] = _tree_value(stage_key, rule_key)
     flash("success", t("fmt.wf.added_rule"))
     _save(db_path, slug, body)
 
@@ -809,14 +808,14 @@ def _render_new_workflow(db_path, labels, language):
 def _render_stage_form(db_path, slug, body, stage):
     name = stage.get("name") or {}
     key = f"fmt_stage_form_{slug}_{stage['key']}_{_token({name_key: value for name_key, value in stage.items() if name_key != 'rules'})}"
-    with st.expander(t("fmt.wf.stage_settings")):
-        with st.form(f"{key}_form", border=False):
-            name_en = st.text_input(_language_label("fmt.wf.name_en", name, "en"), value=name.get("en") or "", key=f"{key}_name_en")
-            name_fr = st.text_input(_language_label("fmt.wf.name_fr", name, "fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
-            on_by_default = st.checkbox(
-                t("fmt.wf.on_by_default"), value=bool(stage.get("on_by_default", True)), key=f"{key}_on",
-            )
-            submitted = st.form_submit_button(t("fmt.wf.save_stage"))
+    st.caption(t("fmt.wf.stage_settings"))
+    with st.form(f"{key}_form", border=False):
+        name_en = st.text_input(_language_label("fmt.wf.name_en", name, "en"), value=name.get("en") or "", key=f"{key}_name_en")
+        name_fr = st.text_input(_language_label("fmt.wf.name_fr", name, "fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
+        on_by_default = st.checkbox(
+            t("fmt.wf.on_by_default"), value=bool(stage.get("on_by_default", True)), key=f"{key}_on",
+        )
+        submitted = st.form_submit_button(t("fmt.wf.save_stage"))
     if submitted and not (name_en.strip() or name_fr.strip()):
         st.error(t("fmt.new.need_a_name"))
     elif submitted:
@@ -933,59 +932,106 @@ def render_workflows(db_path):
         _render_items(db_path, slug, body, header, layout, lists, language)
 
 
+# Items are indented under their stage. A stage's row is the one with a bold
+# name, so the rows without one are moved in, wrapped lines included.
+TREE_CSS = """
+<style>
+[class*="st-key-fmt_tree_"] label[data-baseweb="radio"]:not(:has(strong)) {
+    margin-left: 1.75rem;
+}
+</style>
+"""
+
+
+# The selection in the tree: "stage:<stage key>" or "item:<stage key>:<item key>".
+def _tree_value(stage_key, rule_key=None):
+    if rule_key is None:
+        return f"stage:{stage_key}"
+    return f"item:{stage_key}:{rule_key}"
+
+
+# One list of the stages, each followed by its items, indented. Returns
+# (stage key, item key or None) for what is selected. Nothing new is selected
+# until the tree has been drawn, so actions leave theirs under
+# "fmt_tree_<slug>_pending".
+def _render_tree(slug, stages, language):
+    labels = {}
+    for stage in stages:
+        rules = stage.get("rules") or []
+        labels[_tree_value(stage["key"])] = (
+            f"**{pick(stage.get('name'), language)}** ({len(rules)}){_missing_mark(stage.get('name'))}"
+        )
+        for rule in rules:
+            labels[_tree_value(stage["key"], rule["key"])] = (
+                pick(rule.get("title"), language)
+                + (f" {t('fmt.wf.off_mark')}" if rule.get("off") else "")
+                + _missing_mark(rule.get("title"), rule.get("help"))
+            )
+    key = f"fmt_tree_{slug}"
+    pending = st.session_state.pop(f"{key}_pending", None)
+    if pending is not None:
+        st.session_state[key] = pending
+    if st.session_state.get(key) not in labels:
+        first_rules = stages[0].get("rules") or []
+        st.session_state[key] = _tree_value(stages[0]["key"], first_rules[0]["key"] if first_rules else None)
+    st.markdown(TREE_CSS, unsafe_allow_html=True)
+    # A long workflow scrolls inside its own box, so the buttons stay in view.
+    with st.container(height=560 if len(labels) > 18 else "content", border=False):
+        value = st.radio(
+            t("fmt.wf.tab_items"), options=list(labels), format_func=lambda option: labels[option],
+            key=key, label_visibility="collapsed",
+        )
+    parts = value.split(":", 2)
+    return parts[1], parts[2] if len(parts) == 3 else None
+
+
 def _render_items(db_path, slug, body, header, layout, lists, language):
     names = _Names(db_path, header, layout, lists, language)
     stages = body.get("stages") or []
     list_column, form_column = st.columns([2, 3], gap="large")
-    with list_column:
-        if not stages:
+    if not stages:
+        with list_column:
             _render_add_stage(db_path, slug, body)
-            return
-        stage_labels = {
-            stage["key"]: f"{pick(stage.get('name'), language)} ({len(stage.get('rules') or [])}){_missing_mark(stage.get('name'))}"
-            for stage in stages
-        }
-        stage_key = _pick(t("fmt.wf.stages"), stage_labels, f"fmt_stage_{slug}")
-        stage = find_stage(body, stage_key)
-        rules = stage.get("rules") or []
-        action = _move_buttons(
-            t("fmt.wf.stage_up"), t("fmt.wf.stage_down"), t("fmt.wf.delete_stage"), bool(rules),
-            f"fmt_stage_move_{slug}",
-        )
-        if action == "delete":
-            delete_stage(body, stage_key)
-            _save(db_path, slug, body)
-        elif action:
-            move_stage(body, stage_key, action)
-            _save(db_path, slug, body)
-        _render_stage_form(db_path, slug, body, stage)
-        _render_add_stage(db_path, slug, body)
+        return
+    stage_labels = {stage["key"]: pick(stage.get("name"), language) for stage in stages}
 
-        rule_key = None
-        if not rules:
-            st.caption(t("fmt.wf.no_rules"))
+    with list_column:
+        stage_key, rule_key = _render_tree(slug, stages, language)
+        stage = find_stage(body, stage_key)
+        if rule_key is None:
+            action = _move_buttons(
+                t("fmt.wf.stage_up"), t("fmt.wf.stage_down"), t("fmt.wf.delete_stage"), bool(stage.get("rules")),
+                f"fmt_tree_move_{slug}",
+            )
+            if action == "delete":
+                delete_stage(body, stage_key)
+                _save(db_path, slug, body)
+            elif action:
+                move_stage(body, stage_key, action)
+                _save(db_path, slug, body)
         else:
-            rule_labels = {
-                rule["key"]: pick(rule.get("title"), language) + (f" {t('fmt.wf.off_mark')}" if rule.get("off") else "")
-                + _missing_mark(rule.get("title"), rule.get("help"))
-                for rule in rules
-            }
-            rule_key = _pick(t("fmt.wf.rules"), rule_labels, f"fmt_rule_pick_{slug}_{stage_key}")
             action = _move_buttons(
                 t("fmt.wf.rule_up"), t("fmt.wf.rule_down"), t("fmt.wf.delete_rule"), False,
-                f"fmt_rule_move_{slug}_{stage_key}",
+                f"fmt_tree_move_{slug}",
             )
             if action == "delete":
                 delete_rule(body, stage_key, rule_key)
+                st.session_state[f"fmt_tree_{slug}_pending"] = _tree_value(stage_key)
                 _save(db_path, slug, body)
             elif action:
                 move_rule(body, stage_key, rule_key, action)
                 _save(db_path, slug, body)
-            _render_move_to_stage(db_path, slug, body, stage_key, rule_key, stage_labels)
-        _render_add_rule(db_path, slug, body, stage_key, language)
+        _render_add_stage(db_path, slug, body)
 
     with form_column:
-        if rule_key is not None:
+        if rule_key is None:
+            st.markdown(f"**{stage_labels[stage_key]}**")
+            _render_stage_form(db_path, slug, body, stage)
+            if not stage.get("rules"):
+                st.caption(t("fmt.wf.no_rules"))
+        else:
             rule = find_rule(body, stage_key, rule_key)
             _render_rule_form(db_path, slug, body, stage_key, rule, names, layout, lists, language)
             _render_try_rule(db_path, slug, body, stage_key, rule, language)
+            _render_move_to_stage(db_path, slug, body, stage_key, rule_key, stage_labels)
+        _render_add_rule(db_path, slug, body, stage_key, language)

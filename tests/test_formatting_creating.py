@@ -352,7 +352,7 @@ class TestCreatingOnTheWorkflowScreen:
         assert not view.exception
         assert [stage["key"] for stage in definitions.draft("workflow", slug).body["stages"]] == ["general", "cover"]
 
-        view = _view(fmt_workflow=slug, **{f"fmt_stage_{slug}": "cover"})
+        assert view.session_state[f"fmt_tree_{slug}"] == "stage:cover"
         view.text_input(key=f"fmt_add_rule_{slug}_cover_0_title_en").set_value("Signed by the author")
         view.text_input(key=f"fmt_add_rule_{slug}_cover_0_title_fr").set_value("Signé par l'auteur")
         _button(view, "Add item").click().run()
@@ -360,17 +360,18 @@ class TestCreatingOnTheWorkflowScreen:
         rules = definitions.draft("workflow", slug).body["stages"][1]["rules"]
         assert [(rule["key"], rule["type"]) for rule in rules] == [("signed_by_the_author", "manual")]
 
-        view = _view(fmt_workflow=slug, **{f"fmt_stage_{slug}": "cover"})
+        assert view.session_state[f"fmt_tree_{slug}"] == f"item:cover:signed_by_the_author"
         assert _input(view, "Title (English)").value == "Signed by the author"
-        view.button(key=f"fmt_rule_move_{slug}_cover_delete").click().run()
+        view.button(key=f"fmt_tree_move_{slug}_delete").click().run()
         assert definitions.draft("workflow", slug).body["stages"][1]["rules"] == []
-        view = _view(fmt_workflow=slug, **{f"fmt_stage_{slug}": "cover"})
-        view.button(key=f"fmt_stage_move_{slug}_delete").click().run()
+        assert view.session_state[f"fmt_tree_{slug}"] == "stage:cover"
+        view.button(key=f"fmt_tree_move_{slug}_delete").click().run()
         assert [stage["key"] for stage in definitions.draft("workflow", slug).body["stages"]] == ["general"]
 
     def test_a_stage_with_rules_cannot_be_deleted(self, db_path):
-        view = _view(fmt_workflow="secondary_author")
-        assert view.button(key="fmt_stage_move_secondary_author_delete").disabled
+        stage_key = DefinitionRepository(db_path).live("workflow", "secondary_author").body["stages"][0]["key"]
+        view = _view(fmt_workflow="secondary_author", fmt_tree_secondary_author=f"stage:{stage_key}")
+        assert view.button(key="fmt_tree_move_secondary_author_delete").disabled
 
     def test_every_starting_point_has_something_to_offer(self, db_path):
         assert all(RULE_STARTS.values())

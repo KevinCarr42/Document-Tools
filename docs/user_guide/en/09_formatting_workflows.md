@@ -42,8 +42,8 @@ workflow**. A new workflow is not shown to anyone until it is published.
 
 ## Changing items
 
-In the **Stages and items** tab, choose a stage on the left and an item under
-**Items in this stage**. The item's form opens on the right:
+The **Stages and items** tab lists every stage in bold, with its items indented
+under it. Choose an item, and its form opens on the right:
 
 - **Title** and **Help text**, in English and French: what users see.
 - **Settings**: what the item looks for. These depend on the kind of item.
@@ -55,8 +55,9 @@ In the **Stages and items** tab, choose a stage on the left and an item under
 Select **Save item**. Search patterns (regular expressions) are kept under
 **Advanced**; leave them alone unless you know them.
 
-Use **Up** and **Down** to move an item, **Delete** to remove it, and **Move
-to another stage** to move it elsewhere. Stages have the same buttons. A
+Use **Up** and **Down** under the list to move whatever is chosen, an item or a
+stage, and **Delete** to remove it. **Move to another stage**, under an item's
+form, moves it elsewhere. A
 deleted item can be brought back with **Discard unpublished changes**, which
 undoes everything since the last publish.
 
@@ -68,9 +69,9 @@ AI*, or *Fix something automatically*. You can also **Copy an item from another
 workflow**. If the app can't do something yet, it says so; add it as an item
 to tick by hand for now.
 
-**Add a stage** adds a section. **Stage name and settings** renames a stage and
-sets whether it is **Ticked by default**. A stage can only be deleted once it
-is empty.
+**Add a stage** adds a section. Choose a stage in the list to rename it and set
+whether it is **Ticked by default**. A stage can only be deleted once it is
+empty.
 
 ## Testing before you publish
 

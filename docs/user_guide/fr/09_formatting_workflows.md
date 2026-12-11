@@ -49,9 +49,8 @@ publié.
 
 ## Modifier des éléments
 
-Dans l'onglet **Étapes et éléments**, choisissez une étape à gauche et un
-élément sous **Éléments de cette étape**. Le formulaire de l'élément s'ouvre à
-droite :
+L'onglet **Étapes et éléments** énumère chaque étape en gras, avec ses éléments
+en retrait dessous. Choisissez un élément, et son formulaire s'ouvre à droite :
 
 - **Titre** et **Texte d'aide**, en anglais et en français : ce que voient les
   utilisateurs.
@@ -67,9 +66,10 @@ Sélectionnez **Enregistrer l'élément**. Les motifs de recherche (expressions
 régulières) se trouvent sous **Avancé**; n'y touchez pas à moins de les
 connaître.
 
-Utilisez **Monter** et **Descendre** pour déplacer un élément, **Supprimer**
-pour l'enlever et **Déplacer vers une autre étape** pour le déplacer ailleurs.
-Les étapes ont les mêmes boutons. Un élément supprimé peut être récupéré avec
+Utilisez **Monter** et **Descendre**, sous la liste, pour déplacer ce qui est
+choisi, un élément ou une étape, et **Supprimer** pour l'enlever. **Déplacer
+vers une autre étape**, sous le formulaire d'un élément, le déplace ailleurs.
+Un élément supprimé peut être récupéré avec
 **Abandonner les modifications non publiées**, qui annule tout depuis la
 dernière publication.
 
@@ -82,8 +82,8 @@ chose automatiquement*. Vous pouvez aussi **Copier un élément d'un autre flux
 de travail**. Si l'application ne sait pas encore faire quelque chose, elle le
 dit; ajoutez-le pour l'instant comme élément à cocher à la main.
 
-**Ajouter une étape** ajoute une section. **Nom et paramètres de l'étape**
-renomme une étape et indique si elle est **Cochée par défaut**. Une étape ne
+**Ajouter une étape** ajoute une section. Choisissez une étape dans la liste
+pour la renommer et indiquer si elle est **Cochée par défaut**. Une étape ne
 peut être supprimée qu'une fois vide.
 
 ## Tester avant de publier
