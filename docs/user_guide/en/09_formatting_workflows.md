@@ -37,8 +37,8 @@ Open **New workflow** and choose where to start:
   automatic one at a time.
 - **Nothing (blank)**.
 
-Give it a name in English and in French, then select **Create workflow**. A new
-workflow is not shown to anyone until it is published.
+Give it a name in English, in French, or in both, then select **Create
+workflow**. A new workflow is not shown to anyone until it is published.
 
 ## Changing items
 
@@ -86,6 +86,16 @@ published version until you publish:
 
 1. Write **What changed?** (it is kept in the history).
 2. Select **Publish**. If something must be corrected first, the app lists it.
+
+## One language at a time
+
+A workflow, a stage, or an item can be saved with its name in only one language,
+and translated later. Until then:
+
+- the stage or item is marked in orange in its list, for example *French
+  missing*, and the empty box's label is orange;
+- **Not translated yet**, above **Publish**, lists every gap. Publishing still
+  works, and people using the other language see the text that is there.
 
 **Discard unpublished changes** throws away everything since the last publish.
 **History** lists every version: **Compare with current** shows what differs,

@@ -583,6 +583,11 @@ Each change below removes a section or a "but" from the guide:
    replaces the stage list and the item list.
 3. **Saving with one language (§3.4):** **yes.** Allow saving an item, stage, or workflow with only
    English or only French, and highlight the missing fields so they get filled in later.
+   **Done:** a workflow, stage, or item needs a name in at least one language, to save and to
+   publish. A missing translation shows as an orange "French missing" mark in the stage and item
+   lists (and the workflow picker), an orange label on the empty field, and a "Not translated
+   yet" list above Publish that doesn't block it. `pick` now falls back to whichever language is
+   filled in. Lists and document layouts still need both languages.
 4. **One Prompts page (§0 #9, §4):** **yes.** Proofreader, summary, and formatting AI prompts on
    one page.
 5. **Templates (§8 #1):** **yes,** split into "upload a new template" and "check the new template".

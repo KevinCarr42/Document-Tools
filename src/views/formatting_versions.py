@@ -1,6 +1,6 @@
 import streamlit as st
 
-from src.formatting.definitions import DefinitionError, DefinitionRepository, validate
+from src.formatting.definitions import DefinitionError, DefinitionRepository, missing_translations, validate
 from src.formatting.editing import compare, save_working, working_body
 from src.formatting.report import pick
 from src.formatting.rule_types import RULE_TYPES
@@ -118,6 +118,20 @@ def _render_history(definitions, kind, slug, key_prefix, language):
         st.markdown(f"- {change_text(change, language)}")
 
 
+# Not translated yet: shown, but publishing goes ahead.
+def _show_missing_translations(body):
+    missing = missing_translations(body)
+    if not missing:
+        return
+    lines = [
+        t(f"fmt.missing.{what}", name=name, language=t(f"fmt.missing.lang_{language}"))
+        for what, name, language in missing
+    ]
+    with st.expander(t("fmt.missing.title", count=len(lines)), icon=":material/translate:"):
+        st.caption(t("fmt.missing.caption"))
+        st.markdown("\n".join(f"- {line}" for line in lines))
+
+
 def render_versions(db_path, kind, slug, key_prefix):
     definitions = DefinitionRepository(db_path)
     language = get_lang()
@@ -136,6 +150,8 @@ def render_versions(db_path, kind, slug, key_prefix):
         problems = draft_problems(definitions, kind, draft.body)
         if problems:
             st.warning(t("fmt.problems_title") + "\n\n" + "\n".join(f"- {problem}" for problem in problems))
+        if kind == "workflow":
+            _show_missing_translations(draft.body)
         with st.form(f"{key_prefix}_publish_form", border=False):
             note = st.text_input(t("fmt.publish_note"))
             publish_column, discard_column, _ = st.columns([2, 4, 4])

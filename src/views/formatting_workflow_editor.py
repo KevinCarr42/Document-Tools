@@ -15,7 +15,7 @@ from src.formatting.editing import (
     find_stage, layout_and_lists, move_input, move_rule, move_rule_to_stage, move_stage, offered_inputs,
     save_working, set_flag, trial_bundle, workflows_including, working_body,
 )
-from src.formatting.definitions import SECOND_DOCUMENT
+from src.formatting.definitions import SECOND_DOCUMENT, missing_language
 from src.formatting.methods import compile_pattern
 from src.formatting.report import confirm_choices, outcomes_from_records, pick
 from src.formatting.rule_types import RULE_TYPES, SETTING_CHOICES
@@ -63,6 +63,24 @@ class _Names:
 def _token(value):
     text = json.dumps(value, sort_keys=True, ensure_ascii=False)
     return hashlib.md5(text.encode("utf-8")).hexdigest()[:10]
+
+
+# A field's label, in orange with "missing" when the other language is filled
+# in and this one isn't.
+def _language_label(label_key, text, language_code):
+    label = t(label_key)
+    if missing_language(text) == language_code:
+        return f":orange[{label} · {t('fmt.wf.missing_field')}]"
+    return label
+
+
+# The mark after a stage or item in its list when a translation is missing.
+def _missing_mark(*texts):
+    for text in texts:
+        language = missing_language(text)
+        if language:
+            return f" :orange[{t('fmt.wf.missing_mark', language=t(f'fmt.missing.lang_{language}'))}]"
+    return ""
 
 
 def _save(db_path, slug, body):
@@ -285,10 +303,10 @@ def _render_rule_form(db_path, slug, body, stage_key, rule, names, layout, lists
         st.caption(t("fmt.wf.rule_kind", type=t(f"fmt.rule.{rule_type.key}"), mode=t(f"fmt.wf.mode_{rule.get('mode')}")))
 
     with st.form(f"{key}_form", border=False):
-        title_en = st.text_input(t("fmt.wf.title_en"), value=title.get("en") or "", key=f"{key}_title_en")
-        title_fr = st.text_input(t("fmt.wf.title_fr"), value=title.get("fr") or "", key=f"{key}_title_fr")
-        help_en = st.text_area(t("fmt.wf.help_en"), value=rule_help.get("en") or "", key=f"{key}_help_en")
-        help_fr = st.text_area(t("fmt.wf.help_fr"), value=rule_help.get("fr") or "", key=f"{key}_help_fr")
+        title_en = st.text_input(_language_label("fmt.wf.title_en", title, "en"), value=title.get("en") or "", key=f"{key}_title_en")
+        title_fr = st.text_input(_language_label("fmt.wf.title_fr", title, "fr"), value=title.get("fr") or "", key=f"{key}_title_fr")
+        help_en = st.text_area(_language_label("fmt.wf.help_en", rule_help, "en"), value=rule_help.get("en") or "", key=f"{key}_help_en")
+        help_fr = st.text_area(_language_label("fmt.wf.help_fr", rule_help, "fr"), value=rule_help.get("fr") or "", key=f"{key}_help_fr")
 
         values = {}
         if rule_type is not None:
@@ -320,6 +338,9 @@ def _render_rule_form(db_path, slug, body, stage_key, rule, names, layout, lists
         st.error(t("fmt.wf.bad_pattern", setting=_setting_label(rule["type"], bad_pattern)))
         return
 
+    if not (title_en.strip() or title_fr.strip()):
+        st.error(t("fmt.new.need_a_name"))
+        return
     stored = find_rule(body, stage_key, rule["key"])
     stored["title"] = {"en": title_en.strip(), "fr": title_fr.strip()}
     if "help" in stored or help_en.strip() or help_fr.strip():
@@ -339,12 +360,14 @@ def _render_about(db_path, slug, body):
     description = body.get("description") or {}
     key = f"fmt_about_{slug}_{_token([name, description])}"
     with st.form(f"{key}_form", border=False):
-        name_en = st.text_input(t("fmt.wf.name_en"), value=name.get("en") or "", key=f"{key}_name_en")
-        name_fr = st.text_input(t("fmt.wf.name_fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
-        description_en = st.text_area(t("fmt.wf.description_en"), value=description.get("en") or "", key=f"{key}_description_en")
-        description_fr = st.text_area(t("fmt.wf.description_fr"), value=description.get("fr") or "", key=f"{key}_description_fr")
+        name_en = st.text_input(_language_label("fmt.wf.name_en", name, "en"), value=name.get("en") or "", key=f"{key}_name_en")
+        name_fr = st.text_input(_language_label("fmt.wf.name_fr", name, "fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
+        description_en = st.text_area(_language_label("fmt.wf.description_en", description, "en"), value=description.get("en") or "", key=f"{key}_description_en")
+        description_fr = st.text_area(_language_label("fmt.wf.description_fr", description, "fr"), value=description.get("fr") or "", key=f"{key}_description_fr")
         submitted = st.form_submit_button(t("fmt.wf.save_about"))
-    if submitted:
+    if submitted and not (name_en.strip() or name_fr.strip()):
+        st.error(t("fmt.new.need_a_name"))
+    elif submitted:
         body["name"] = {"en": name_en.strip(), "fr": name_fr.strip()}
         if "description" in body or description_en.strip() or description_fr.strip():
             body["description"] = {"en": description_en.strip(), "fr": description_fr.strip()}
@@ -595,8 +618,8 @@ def _render_add_stage(db_path, slug, body):
             name_en = st.text_input(t("fmt.wf.name_en"), key=f"{key}_en").strip()
             name_fr = st.text_input(t("fmt.wf.name_fr"), key=f"{key}_fr").strip()
             submitted = st.form_submit_button(t("fmt.wf.add_stage_button"))
-    if submitted and not (name_en and name_fr):
-        st.error(t("fmt.new.need_names"))
+    if submitted and not (name_en or name_fr):
+        st.error(t("fmt.new.need_a_name"))
     elif submitted:
         st.session_state[f"fmt_stage_{slug}_pending"] = add_stage(body, name_en, name_fr)
         _save(db_path, slug, body)
@@ -664,8 +687,8 @@ def _render_add_rule(db_path, slug, body, stage_key, language):
         title_fr = st.text_input(t("fmt.wf.title_fr"), key=f"{key}_title_fr").strip()
         if not st.button(t("fmt.wf.add_rule_button"), key=f"{key}_add"):
             return
-        if not (title_en and title_fr):
-            st.error(t("fmt.new.need_names"))
+        if not (title_en or title_fr):
+            st.error(t("fmt.new.need_a_name"))
             return
         _added_rule(db_path, slug, body, stage_key, add_rule(body, stage_key, new_rule(body, rule_type, title_en, title_fr)))
 
@@ -753,8 +776,8 @@ def _render_new_workflow(db_path, labels, language):
 
     if not st.button(t("fmt.new.create"), key="fmt_new_create"):
         return
-    if not (name_en and name_fr):
-        st.error(t("fmt.new.need_names"))
+    if not (name_en or name_fr):
+        st.error(t("fmt.new.need_a_name"))
         return
     message = t("fmt.new.created")
     if start == "duplicate":
@@ -788,13 +811,15 @@ def _render_stage_form(db_path, slug, body, stage):
     key = f"fmt_stage_form_{slug}_{stage['key']}_{_token({name_key: value for name_key, value in stage.items() if name_key != 'rules'})}"
     with st.expander(t("fmt.wf.stage_settings")):
         with st.form(f"{key}_form", border=False):
-            name_en = st.text_input(t("fmt.wf.name_en"), value=name.get("en") or "", key=f"{key}_name_en")
-            name_fr = st.text_input(t("fmt.wf.name_fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
+            name_en = st.text_input(_language_label("fmt.wf.name_en", name, "en"), value=name.get("en") or "", key=f"{key}_name_en")
+            name_fr = st.text_input(_language_label("fmt.wf.name_fr", name, "fr"), value=name.get("fr") or "", key=f"{key}_name_fr")
             on_by_default = st.checkbox(
                 t("fmt.wf.on_by_default"), value=bool(stage.get("on_by_default", True)), key=f"{key}_on",
             )
             submitted = st.form_submit_button(t("fmt.wf.save_stage"))
-    if submitted:
+    if submitted and not (name_en.strip() or name_fr.strip()):
+        st.error(t("fmt.new.need_a_name"))
+    elif submitted:
         stored = find_stage(body, stage["key"])
         stored["name"] = {"en": name_en.strip(), "fr": name_fr.strip()}
         set_flag(stored, "on_by_default", on_by_default, True)
@@ -859,6 +884,9 @@ def render_workflows(db_path):
         if body is not None:
             headers[header.slug] = header
             labels[header.slug] = pick(body.get("name"), language) or header.name
+            missing = missing_language(body.get("name"))
+            if missing:
+                labels[header.slug] += f" ({t('fmt.wf.missing_mark', language=t(f'fmt.missing.lang_{missing}'))})"
     slug = None
     if headers:
         pending = st.session_state.pop("fmt_workflow_pending", None)
@@ -914,7 +942,8 @@ def _render_items(db_path, slug, body, header, layout, lists, language):
             _render_add_stage(db_path, slug, body)
             return
         stage_labels = {
-            stage["key"]: f"{pick(stage.get('name'), language)} ({len(stage.get('rules') or [])})" for stage in stages
+            stage["key"]: f"{pick(stage.get('name'), language)} ({len(stage.get('rules') or [])}){_missing_mark(stage.get('name'))}"
+            for stage in stages
         }
         stage_key = _pick(t("fmt.wf.stages"), stage_labels, f"fmt_stage_{slug}")
         stage = find_stage(body, stage_key)
@@ -938,6 +967,7 @@ def _render_items(db_path, slug, body, header, layout, lists, language):
         else:
             rule_labels = {
                 rule["key"]: pick(rule.get("title"), language) + (f" {t('fmt.wf.off_mark')}" if rule.get("off") else "")
+                + _missing_mark(rule.get("title"), rule.get("help"))
                 for rule in rules
             }
             rule_key = _pick(t("fmt.wf.rules"), rule_labels, f"fmt_rule_pick_{slug}_{stage_key}")

@@ -49,6 +49,38 @@ def _missing_languages(text):
     return [language for language in LANGUAGES if not str(text.get(language) or "").strip()]
 
 
+def _no_language(text):
+    return len(_missing_languages(text)) == len(LANGUAGES)
+
+
+# The language left empty when the other one is filled in, or None. A workflow
+# can be saved and published like that; the gap is pointed out, not refused.
+def missing_language(text):
+    missing = _missing_languages(text)
+    if len(missing) == 1:
+        return missing[0]
+    return None
+
+
+# What a workflow still needs translated: [(what, name, language)], where what
+# is workflow_name, workflow_description, stage_name, rule_title, or rule_help.
+def missing_translations(body):
+    found = []
+    for what, text in (("workflow_name", body.get("name")), ("workflow_description", body.get("description"))):
+        if missing_language(text):
+            found.append((what, "", missing_language(text)))
+    for stage in body.get("stages") or []:
+        stage_name = _label(stage.get("name"), stage.get("key") or "")
+        if missing_language(stage.get("name")):
+            found.append(("stage_name", stage_name, missing_language(stage.get("name"))))
+        for rule in stage.get("rules") or []:
+            title = _label(rule.get("title"), rule.get("key") or "")
+            for what, text in (("rule_title", rule.get("title")), ("rule_help", rule.get("help"))):
+                if missing_language(text):
+                    found.append((what, title, missing_language(text)))
+    return found
+
+
 def _label(text, fallback):
     if isinstance(text, dict):
         return text.get("en") or text.get("fr") or fallback
@@ -97,8 +129,8 @@ def _validate_rule(rule, rule_keys, known_rule_types, known_lists):
     elif key in rule_keys:
         problems.append(f"Two rules share the key '{key}'.")
     rule_keys.add(key)
-    if _missing_languages(rule.get("title")):
-        problems.append(f"The rule '{title}' needs a title in English and in French.")
+    if _no_language(rule.get("title")):
+        problems.append(f"The rule '{title}' needs a title in English or in French.")
     rule_type = rule.get("type")
     if not rule_type:
         problems.append(f"The rule '{title}' has no rule type.")
@@ -133,8 +165,8 @@ def _validate_rule(rule, rule_keys, known_rule_types, known_lists):
 
 def validate_workflow(body, known_rule_types=None, known_lists=None):
     problems = []
-    if _missing_languages(body.get("name")):
-        problems.append("The workflow needs a name in English and in French.")
+    if _no_language(body.get("name")):
+        problems.append("The workflow needs a name in English or in French.")
     if body.get("second_document", "none") not in SECOND_DOCUMENT:
         problems.append("The workflow must say whether a second document is not used, optional, or required.")
     stages = body.get("stages")
@@ -154,8 +186,8 @@ def validate_workflow(body, known_rule_types=None, known_lists=None):
         elif key in stage_keys:
             problems.append(f"Two stages share the key '{key}'.")
         stage_keys.add(key)
-        if _missing_languages(stage.get("name")):
-            problems.append(f"The stage '{name}' needs a name in English and in French.")
+        if _no_language(stage.get("name")):
+            problems.append(f"The stage '{name}' needs a name in English or in French.")
         for rule in stage.get("rules") or []:
             if not isinstance(rule, dict):
                 problems.append(f"A rule in the stage '{name}' is in the wrong shape.")

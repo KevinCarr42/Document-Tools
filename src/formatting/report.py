@@ -32,7 +32,7 @@ def translator(language):
 
 def pick(text, language):
     if isinstance(text, dict):
-        return text.get(language) or text.get("en") or ""
+        return text.get(language) or text.get("en") or text.get("fr") or ""
     return text
 
 

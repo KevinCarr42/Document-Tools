@@ -4,7 +4,7 @@ import pytest
 
 from src.formatting.definitions import (
     DefinitionError, DefinitionRepository, ImportChange, describe_import,
-    export_workflow, import_bundle, included_workflows, referenced_lists,
+    export_workflow, import_bundle, included_workflows, missing_translations, referenced_lists,
     validate, validate_publication_type, validate_reference_list,
     validate_workflow,
 )
@@ -57,10 +57,36 @@ class TestValidateWorkflow:
     def test_valid_workflow_has_no_problems(self):
         assert validate_workflow(_workflow()) == []
 
-    def test_name_needs_both_languages(self):
+    def test_one_language_is_enough_to_publish(self):
         body = _workflow()
         body["name"] = {"en": "Only English", "fr": " "}
-        assert any("English and in French" in problem for problem in validate_workflow(body))
+        body["stages"][0]["name"] = {"en": "", "fr": "Colophon"}
+        body["stages"][0]["rules"][0]["title"] = {"en": "ISBN", "fr": ""}
+        assert validate_workflow(body) == []
+
+    def test_a_name_in_no_language_is_a_problem(self):
+        body = _workflow()
+        body["name"] = {"en": "", "fr": " "}
+        body["stages"][0]["rules"][0]["title"] = {}
+        problems = validate_workflow(body)
+        assert "The workflow needs a name in English or in French." in problems
+        assert any("needs a title in English or in French" in problem for problem in problems)
+
+    def test_missing_translations_are_listed(self):
+        body = _workflow()
+        body["name"] = {"en": "Only English", "fr": ""}
+        body["stages"][0]["name"] = {"en": "", "fr": "Colophon"}
+        body["stages"][0]["rules"][0]["help"] = {"en": "Help", "fr": ""}
+        assert missing_translations(body) == [
+            ("workflow_name", "", "fr"),
+            ("stage_name", "Colophon", "en"),
+            ("rule_help", "isbn_unique", "fr"),
+        ]
+
+    def test_text_in_neither_language_is_not_a_missing_translation(self):
+        body = _workflow()
+        body["description"] = {"en": "", "fr": ""}
+        assert missing_translations(body) == []
 
     def test_no_stages_is_a_problem(self):
         body = _workflow()

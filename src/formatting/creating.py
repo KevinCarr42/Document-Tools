@@ -115,7 +115,7 @@ def blank_workflow(name_en, name_fr):
 # nobody is offered it until it is published. Returns its slug.
 def create_workflow(db_path, body, publication_type=None, author=None):
     workflows = WorkflowRepository(db_path)
-    name = (body.get("name") or {}).get("en")
+    name = (body.get("name") or {}).get("en") or (body.get("name") or {}).get("fr")
     taken = set()
     slug = make_key(name, taken, "workflow")
     while workflows.get(slug) is not None:

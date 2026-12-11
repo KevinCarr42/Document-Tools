@@ -487,13 +487,26 @@ class TestWorkflowScreen:
         stages = [stage["key"] for stage in definitions.draft("workflow", "secondary_author").body["stages"]]
         assert stages[1] == stage_key
 
-    def test_a_missing_french_title_blocks_publishing(self, db_path):
+    def test_a_missing_french_title_is_marked_but_publishing_goes_ahead(self, db_path):
         view = _view(fmt_workflow="secondary_author")
         _input(view, "Title (French)").set_value("")
         _button(view, "Save item").click().run()
         view = _view(fmt_workflow="secondary_author")
-        assert "needs a title in English and in French" in _shown(view)
-        assert _button(view, "Publish").disabled
+        assert not view.exception
+        assert "Publishing still works." in _shown(view)
+        assert "- The title of 'The cover page names one of the seven report series' (French)" in _shown(view)
+        assert not _button(view, "Publish").disabled
+        assert any("French missing" in label for label in view.radio(key=next(
+            radio.key for radio in view.radio if radio.key and radio.key.startswith("fmt_rule_pick_secondary_author_")
+        )).options)
+        assert any(field.label == ":orange[Title (French) · missing]" for field in view.text_input)
+
+    def test_an_item_needs_a_title_in_one_language(self, db_path):
+        view = _view(fmt_workflow="secondary_author")
+        _input(view, "Title (English)").set_value("")
+        _input(view, "Title (French)").set_value("")
+        _button(view, "Save item").click().run()
+        assert "Give a name in English, in French, or in both." in _shown(view)
 
     def test_shown_to(self, db_path):
         view = _view(fmt_workflow="secondary_processing")

@@ -280,10 +280,20 @@ class TestCreatingOnTheWorkflowScreen:
         assert DefinitionRepository(db_path).draft("workflow", "quick_check") is not None
         assert "Never published." in _shown(view)
 
-    def test_names_are_needed(self, db_path):
+    def test_a_name_is_needed(self, db_path):
         view = _view()
         _button(view, "Create workflow").click().run()
-        assert "Give the name in English and in French." in _shown(view)
+        assert "Give a name in English, in French, or in both." in _shown(view)
+
+    def test_a_french_name_alone_is_enough(self, db_path):
+        view = _view()
+        view.radio(key="fmt_new_start").set_value("blank").run()
+        view.text_input(key="fmt_new_name_fr_0").set_value("Vérification rapide")
+        _button(view, "Create workflow").click().run()
+        assert not view.exception
+        assert DefinitionRepository(db_path).draft("workflow", "verification_rapide") is not None
+        assert "French missing" not in view.selectbox(key="fmt_workflow").value
+        assert "(English missing)" in view.selectbox(key="fmt_workflow").format_func("verification_rapide")
 
     def test_duplicate_is_the_default_start(self, db_path):
         view = _view()

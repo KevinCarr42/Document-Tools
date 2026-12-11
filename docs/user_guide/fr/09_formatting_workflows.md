@@ -43,8 +43,8 @@ Ouvrez **Nouveau flux de travail** et choisissez le point de départ :
   de suite, et les éléments peuvent être automatisés un à un.
 - **Rien (vide)**.
 
-Donnez-lui un nom en anglais et en français, puis sélectionnez **Créer le flux
-de travail**. Un nouveau flux n'est offert à personne tant qu'il n'est pas
+Donnez-lui un nom en anglais, en français ou dans les deux langues, puis
+sélectionnez **Créer le flux de travail**. Un nouveau flux n'est offert à personne tant qu'il n'est pas
 publié.
 
 ## Modifier des éléments
@@ -103,6 +103,17 @@ publiiez :
 1. Remplissez **Qu'est-ce qui a changé?** (conservé dans l'historique).
 2. Sélectionnez **Publier**. S'il faut d'abord corriger quelque chose,
    l'application l'énumère.
+
+## Une langue à la fois
+
+Un flux de travail, une étape ou un élément peut être enregistré avec un nom
+dans une seule langue, puis traduit plus tard. D'ici là :
+
+- l'étape ou l'élément est marqué en orange dans sa liste, par exemple
+  *français manquant*, et l'étiquette de la case vide est en orange;
+- **Pas encore traduit**, au-dessus de **Publier**, énumère tout ce qui manque.
+  La publication reste possible, et les personnes qui utilisent l'autre langue
+  voient le texte qui s'y trouve.
 
 **Abandonner les modifications non publiées** efface tout depuis la dernière
 publication. **Historique** énumère chaque version : **Comparer avec la version
