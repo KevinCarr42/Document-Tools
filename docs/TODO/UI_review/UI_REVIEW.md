@@ -570,6 +570,28 @@ Each change below removes a section or a "but" from the guide:
    Settings home page replaces the hidden key sequence, and the balloons are gone. The switch writes
    the same session cookie, so the choice lasts until the browser closes.
 
+
+## 9. Decisions (answered 2026-12-11)
+
+1. **Type detection on upload (§2.4):** **no.** The user chooses the document type and language
+   before the check, instead of correcting the app's guess afterwards. (The guess is usually right,
+   so it can still pre-fill the choice.)
+2. **Tree view in the formatting workflow editor (§3.4):** **yes.** One tree of stages and items
+   replaces the stage list and the item list.
+3. **Saving with one language (§3.4):** **yes.** Allow saving an item, stage, or workflow with only
+   English or only French, and highlight the missing fields so they get filled in later.
+4. **One Prompts page (§0 #9, §4):** **yes.** Proofreader, summary, and formatting AI prompts on
+   one page.
+5. **Templates (§8 #1):** **yes,** split into "upload a new template" and "check the new template".
+6. **French acronym:** **SCAS.** **Done:** the Clean-up template strings and the Clean-up seed now
+   say SCAS. Word style names in `csas_publication.json` and the publication-number pattern in
+   `elements.py` keep SCCS, since they match text inside real documents. Databases that already
+   have the Clean-up workflow get the new wording as a stored original, not on the live version.
+7. **Multi-select (§3.2 B, question 13 in `FORMAT_OPEN_QUESTIONS.md`):** **yes, option B.** Users
+   can run several formatting workflows at once, and combinations are saved in the database so the
+   whole team can reuse them.
+8. **Settings cards:** the whole card reacts to the mouse and opens on a click anywhere. **Done.**
+
 ---
 
 ### Screenshot index

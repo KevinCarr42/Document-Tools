@@ -36,7 +36,7 @@
         },
         "description": {
           "en": "Manual font colours are reset to automatic and fragmented text runs are merged. A CSAS template and number formatting can be applied as well.",
-          "fr": "Les couleurs de police manuelles sont rétablies à « automatique » et les séquences de texte fragmentées sont fusionnées. Un modèle du SCCS et la mise en forme des nombres peuvent aussi être appliqués."
+          "fr": "Les couleurs de police manuelles sont rétablies à « automatique » et les séquences de texte fragmentées sont fusionnées. Un modèle du SCAS et la mise en forme des nombres peuvent aussi être appliqués."
         },
         "second_document": "none",
         "options": {
@@ -52,7 +52,7 @@
             ],
             "label": {
               "en": "Apply a CSAS formatting template",
-              "fr": "Appliquer un modèle de mise en forme du SCCS"
+              "fr": "Appliquer un modèle de mise en forme du SCAS"
             },
             "empty_label": {
               "en": "Do not change source formatting",
@@ -63,14 +63,14 @@
                 "value": "advisory_response_report",
                 "label": {
                   "en": "CSAS Advisory / Response Report",
-                  "fr": "Avis ou Réponse des Sciences (SCCS)"
+                  "fr": "Avis ou Réponse des Sciences (SCAS)"
                 }
               },
               {
                 "value": "research_document",
                 "label": {
                   "en": "CSAS Research Document",
-                  "fr": "Document de recherche (SCCS)"
+                  "fr": "Document de recherche (SCAS)"
                 }
               }
             ]

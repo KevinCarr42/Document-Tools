@@ -58,6 +58,35 @@ ADVANCED_CARDS = {
 SECTION_ORDER = ("proofreading", "formatting", "summarizing", "app")
 CARDS_PER_ROW = 2
 
+# The whole card reacts to the mouse and opens on a click anywhere: the card's
+# button (or link) gets an invisible layer stretched over the card. The
+# wrappers between the two must not be positioned, or the layer stops at them.
+CARD_CSS = """
+<style>
+[class*="st-key-card_"] {
+    position: relative;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+[class*="st-key-card_"]:hover {
+    border-color: #2563EB;
+    background-color: rgba(37, 99, 235, 0.06);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+[class*="st-key-card_"] [data-testid="stElementContainer"],
+[class*="st-key-card_"] .stButton,
+[class*="st-key-card_"] [data-testid="stLinkButton"] {
+    position: static;
+}
+[class*="st-key-card_"] button::after,
+[class*="st-key-card_"] a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+</style>
+"""
+
 
 def _open(target):
     if isinstance(target, tuple):
@@ -71,7 +100,7 @@ def _open(target):
 
 def _render_card(card):
     key, label_key, icon, description_key, target = card
-    with st.container(border=True, height="stretch"):
+    with st.container(border=True, height="stretch", key=f"card_{key}"):
         if target == "author_app":
             st.link_button(
                 t(label_key), os.getenv("AUTHOR_APP_URL") or "http://localhost:8502",
@@ -98,6 +127,7 @@ def _render_section(section):
 
 
 def _render_hub():
+    st.markdown(CARD_CSS, unsafe_allow_html=True)
     # The language button is in the top-right corner of every page.
     if is_admin():
         st.markdown(f"### {t('settings.section.preferences')}")
