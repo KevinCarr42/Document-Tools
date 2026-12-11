@@ -590,6 +590,11 @@ Each change below removes a section or a "but" from the guide:
    filled in. Lists and document layouts still need both languages.
 4. **One Prompts page (§0 #9, §4):** **yes.** Proofreader, summary, and formatting AI prompts on
    one page.
+   **Done:** Settings › AI prompts has a section per tool (Proofreading · Summaries · Formatting,
+   the last with advanced settings only). The Proofreader prompts and Summary prompts cards stay
+   under their tool and open their section; Formatting gained an "AI prompts for formatting" card,
+   and the AI prompts tab left the Formatting settings. Formatting prompts also say which
+   formatting workflows use them.
 5. **Templates (§8 #1):** **yes,** split into "upload a new template" and "check the new template".
 6. **French acronym:** **SCAS.** **Done:** the Clean-up template strings and the Clean-up seed now
    say SCAS. Word style names in `csas_publication.json` and the publication-number pattern in

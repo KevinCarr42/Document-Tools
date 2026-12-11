@@ -154,7 +154,9 @@ qu'un autre flux l'inclut.
 
 Les autres sections en haut des paramètres de mise en forme. **Listes**,
 **Modèles** et **Application pour les auteurs** ont aussi leur propre carte
-dans la page Paramètres :
+dans la page Paramètres. Les instructions générales derrière les éléments d'IA
+se trouvent sous la carte **Invites pour l'IA en mise en forme** (voir
+[Termes privilégiés et invites](help?topic=terms_and_prompts)).
 
 - **Listes** : les tables de référence utilisées par les éléments, comme le nom,
   l'ISSN et le préfixe de catalogue de chaque collection du SCAS. Modifiez-les
@@ -164,8 +166,6 @@ dans la page Paramètres :
   langue.
 - **Application pour les auteurs** : les paramètres de l'application pour les
   auteurs; voir [Paramètres avancés](help?topic=advanced_settings).
-- **Invites pour l'IA** : les instructions générales derrière les éléments
-  d'IA.
 - **Disposition de document** *(avancé)* : où se trouvent les parties d'un type
   de document et comment les valeurs y sont lues. *Tout document Word* n'en a
   aucune, ce qui est normal. Chaque flux de ce type de document en dépend;

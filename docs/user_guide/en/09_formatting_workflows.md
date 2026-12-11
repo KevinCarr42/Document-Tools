@@ -133,7 +133,8 @@ another workflow includes it.
 
 The other sections along the top of the Formatting settings. **Lists**,
 **Templates**, and **Author app** also have their own cards on the Settings
-page:
+page. The general instructions behind the AI items are on the **AI prompts for
+formatting** card (see [Preferred terms and prompts](help?topic=terms_and_prompts)).
 
 - **Lists**: reference tables that items check against, such as each CSAS
   series' name, ISSN, and catalogue prefix. Edit them like a spreadsheet, then
@@ -145,7 +146,6 @@ page:
   expected. Every workflow for that kind of document
   depends on it, so test a change before publishing, and ask a developer when
   unsure.
-- **AI prompts**: the general instructions behind the AI items.
 - **Export and import**: save a workflow, with the lists and layout it needs,
   as one file, as a backup or to move it to another copy of the app. An import
   arrives as unpublished changes.

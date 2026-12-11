@@ -16,6 +16,7 @@ def db_path(tmp_path, monkeypatch):
     seed_bundle(path, SEED)
     monkeypatch.setattr("src.views.settings_formatting.DB_PATH", path)
     monkeypatch.setattr("src.views.settings_workflows.DB_PATH", path)
+    monkeypatch.setattr("src.views.settings_prompts.DB_PATH", path)
     return path
 
 
@@ -146,3 +147,35 @@ class TestPromptUsage:
         assert "Used by: Review" in captions
         assert "Not used by any proofreading workflow." in captions
         assert len(view.warning) == 1
+
+    def test_formatting_prompts_say_which_formatting_workflows_use_them(self, db_path, monkeypatch):
+        PromptRepository(db_path).save_version("format_addresses", "body", author="test", category="format")
+        PromptRepository(db_path).save_version("format_spare", "body", author="test", category="format")
+        monkeypatch.setattr("src.views.settings_prompts.DB_PATH", db_path)
+        view = AppTest.from_function(_render_proofreader_prompts, default_timeout=60)
+        view.session_state["lang"] = "en"
+        view.session_state["is_admin"] = True
+        view.session_state["prompts_open_section"] = "format"
+        view.run()
+        assert not view.exception
+        captions = [caption.value for caption in view.caption]
+        assert any(caption.startswith("Used by: Secondary publications") for caption in captions)
+        assert "Not used by any formatting workflow." in captions
+
+
+class TestPromptsPage:
+    def test_the_summary_card_opens_the_summaries_section(self, db_path):
+        page = _settings(admin=False)
+        next(button for button in page.button if button.label == "Summary prompts").click().run()
+        assert not page.exception
+        assert page.query_params["view"] == ["prompts"]
+        assert page.session_state["prompts_section"] == "summary"
+
+    def test_formatting_prompts_are_an_advanced_setting(self, db_path):
+        page = _settings(admin=False)
+        next(button for button in page.button if button.label == "Proofreader prompts").click().run()
+        assert page.segmented_control(key="prompts_section").options == ["Proofreading", "Summaries"]
+        page = _settings(admin=True)
+        next(button for button in page.button if button.label == "AI prompts for formatting").click().run()
+        assert not page.exception
+        assert page.session_state["prompts_section"] == "format"

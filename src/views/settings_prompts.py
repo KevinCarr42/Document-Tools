@@ -1,12 +1,25 @@
 import streamlit as st
 
-from src.i18n import t
+from src.access import is_admin
+from src.formatting.definitions import DefinitionRepository
+from src.formatting.editing import working_body
+from src.formatting.report import pick
+from src.i18n import get_lang, t
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import PromptRepository, WorkflowRepository
 from src.styles import _SETTINGS_VIEWS_CSS
 from src.views import back_to_settings
 
 DB_PATH = str(DEFAULT_DB_PATH)
+# The page's sections, one per tool. Formatting prompts are an advanced
+# setting, like the rest of the formatting settings.
+CATEGORIES = ("proofread", "summary", "format")
+ADVANCED_CATEGORIES = ("format",)
+CAPTIONS = {
+    "proofread": "settings.card.prompts",
+    "summary": "settings.card.summary_prompts",
+    "format": "settings.format_prompts_help",
+}
 
 
 # sqlite3 connections are bound to the thread that opened them. Streamlit
@@ -37,23 +50,40 @@ def _confirm_delete_prompt(name):
         st.rerun()
 
 
+# The formatting workflows (working versions) with an AI item that uses the prompt.
+def _format_workflow_names(prompt_name):
+    definitions = DefinitionRepository(DB_PATH)
+    names = []
+    for workflow in WorkflowRepository(DB_PATH).list_active(task="format"):
+        body, _ = working_body(definitions, "workflow", workflow.slug)
+        rules = [rule for stage in (body or {}).get("stages") or [] for rule in stage.get("rules") or []]
+        if any((rule.get("settings") or {}).get("prompt") == prompt_name for rule in rules):
+            names.append(pick(body.get("name"), get_lang()) or workflow.name)
+    return names
+
+
+def _workflow_names(category, prompt_name, workflow_repo):
+    if category == "format":
+        return _format_workflow_names(prompt_name)
+    return workflow_repo.names_using_prompt(prompt_name)
+
+
 # Where a prompt is used, so an edit doesn't surprise the people using it.
 def _show_used_by(category, workflow_names):
     if category == "summary":
         st.caption(t("settings.prompts.used_by_summary"))
     elif not workflow_names:
-        st.caption(t("settings.prompts.unused"))
+        st.caption(t(f"settings.prompts.unused_{category}"))
     else:
         st.caption(t("settings.prompts.used_by", workflows=", ".join(workflow_names)))
         if len(workflow_names) > 1:
             st.warning(t("settings.prompts.shared_warning"))
 
 
-def render(category="proofread", title_key="settings.proofreader_prompts"):
+# One page for every prompt, with a section per tool. A Settings card can open
+# a section by setting "prompts_open_section".
+def render():
     st.markdown(_SETTINGS_VIEWS_CSS, unsafe_allow_html=True)
-    
-    prompt_repo = PromptRepository(DB_PATH)
-    workflow_repo = WorkflowRepository(DB_PATH)
     
     col1, col2 = st.columns([2, 9], vertical_alignment="bottom")
     with col1:
@@ -65,10 +95,30 @@ def render(category="proofread", title_key="settings.proofreader_prompts"):
         ):
             back_to_settings()
     with col2:
-        st.markdown(f"## {t(title_key)}")
+        st.markdown(f"## {t('settings.prompts.title')}")
     
+    categories = [category for category in CATEGORIES if category not in ADVANCED_CATEGORIES or is_admin()]
+    opened = st.session_state.pop("prompts_open_section", None)
+    if opened in categories:
+        st.session_state["prompts_section"] = opened
+    if st.session_state.get("prompts_section") not in categories:
+        st.session_state["prompts_section"] = categories[0]
+    category = st.segmented_control(
+        t("settings.prompts.title"),
+        options=categories,
+        format_func=lambda value: t(f"settings.prompts.section.{value}"),
+        required=True,
+        label_visibility="collapsed",
+        key="prompts_section",
+    )
+    st.caption(t(CAPTIONS[category]))
     st.divider()
-    
+    _render_category(category)
+
+
+def _render_category(category):
+    prompt_repo = PromptRepository(DB_PATH)
+    workflow_repo = WorkflowRepository(DB_PATH)
     active_names = prompt_repo.list_active_names(category)
     if not active_names:
         st.info(t("settings.prompts.empty"))
@@ -76,7 +126,7 @@ def render(category="proofread", title_key="settings.proofreader_prompts"):
     for name, latest_version in active_names:
         with st.expander(f"{name}  (v{latest_version})"):
             active = prompt_repo.active(name)
-            _show_used_by(category, workflow_repo.names_using_prompt(name))
+            _show_used_by(category, _workflow_names(category, name, workflow_repo))
             body = st.text_area(
                 t("settings.prompts.body"),
                 value=active.body,
@@ -115,7 +165,7 @@ def render(category="proofread", title_key="settings.proofreader_prompts"):
                     )
     
     st.markdown(f"#### {t('settings.prompts.add_new')}")
-    with st.form("add_prompt_form", clear_on_submit=True):
+    with st.form(f"add_prompt_form_{category}", clear_on_submit=True):
         new_name = st.text_input(t("settings.prompts.new_name"))
         new_body = st.text_area(t("settings.prompts.body"), height=200)
         submitted = st.form_submit_button(t("settings.prompts.create"), type="primary")

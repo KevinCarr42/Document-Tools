@@ -8,13 +8,8 @@ from src.views.low_data import render_settings_toggle
 from src.views import open_view, settings_costs, settings_formatting, settings_glossary, settings_models, settings_prompts, settings_workflows
 
 
-def _render_summary_prompts():
-    settings_prompts.render(category="summary", title_key="settings.summary_prompts")
-
-
 VIEWS = {
     "prompts": settings_prompts.render,
-    "summary_prompts": _render_summary_prompts,
     "workflows": settings_workflows.render,
     "glossary": settings_glossary.render,
     "models": settings_models.render,
@@ -26,15 +21,15 @@ ADMIN_VIEWS = ("models", "workflows", "costs", "formatting")
 
 
 # The home page, by tool. Each card is (key, label key, icon, description key,
-# what it opens). What it opens is a view, or ("formatting", section) for one
-# section of the Formatting settings, or "author_app" for the link.
+# what it opens). What it opens is a view, or (view, section) for one section of
+# the Formatting settings or the AI prompts page, or "author_app" for the link.
 EVERYONE_CARDS = {
     "proofreading": [
         ("glossary", "settings.lexical_constraints", ":material/book:", "settings.card.glossary", "glossary"),
-        ("prompts", "settings.proofreader_prompts", ":material/article:", "settings.card.prompts", "prompts"),
+        ("prompts", "settings.proofreader_prompts", ":material/article:", "settings.card.prompts", ("prompts", "proofread")),
     ],
     "summarizing": [
-        ("summary_prompts", "settings.summary_prompts", ":material/summarize:", "settings.card.summary_prompts", "summary_prompts"),
+        ("summary_prompts", "settings.summary_prompts", ":material/summarize:", "settings.card.summary_prompts", ("prompts", "summary")),
     ],
     "app": [
         ("author_app", "settings.author_app", ":material/open_in_new:", "settings.card.author_app", "author_app"),
@@ -49,6 +44,7 @@ ADVANCED_CARDS = {
         ("fmt_lists", "fmt.section.lists", ":material/table:", "settings.card.fmt_lists", ("formatting", "lists")),
         ("fmt_templates", "fmt.section.templates", ":material/description:", "settings.card.fmt_templates", ("formatting", "templates")),
         ("fmt_general", "settings.card.fmt_general_label", ":material/tune:", "settings.card.fmt_general", ("formatting", "general")),
+        ("fmt_prompts", "settings.card.fmt_prompts_label", ":material/smart_toy:", "settings.card.fmt_prompts", ("prompts", "format")),
     ],
     "app": [
         ("models", "settings.models", ":material/smart_toy:", "settings.card.models", "models"),
@@ -88,11 +84,15 @@ CARD_CSS = """
 """
 
 
+# The session key each view with sections reads, before it draws them, to
+# open on the section a card asked for.
+OPEN_SECTION_KEYS = {"formatting": "fmt_open_section", "prompts": "prompts_open_section"}
+
+
 def _open(target):
     if isinstance(target, tuple):
         view, section = target
-        # Picked up by the Formatting view before it draws its section tabs.
-        st.session_state["fmt_open_section"] = section
+        st.session_state[OPEN_SECTION_KEYS[view]] = section
         open_view(view)
     else:
         open_view(target)

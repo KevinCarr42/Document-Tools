@@ -3,7 +3,6 @@ import streamlit as st
 from src.i18n import t
 from src.proofreader import DEFAULT_DB_PATH
 from src.repositories import AppSettingRepository
-from src.views import settings_prompts
 from src.styles import _SETTINGS_VIEWS_CSS
 from src.views import back_to_settings, help_link
 from src.views.formatting_layout import render_layout
@@ -15,7 +14,8 @@ from src.views.formatting_workflow_editor import render_workflows
 
 DB_PATH = str(DEFAULT_DB_PATH)
 # The advanced sections (document layout, export and import) come last.
-SECTIONS = ("workflows", "lists", "templates", "general", "prompts", "layout", "transfer")
+# The AI prompts are on the shared prompts page (Settings › AI prompts).
+SECTIONS = ("workflows", "lists", "templates", "general", "layout", "transfer")
 
 
 def _render_general():
@@ -90,9 +90,6 @@ def render():
         render_templates(DB_PATH)
     elif section == "layout":
         render_layout(DB_PATH)
-    elif section == "prompts":
-        st.caption(t("settings.format_prompts_help"))
-        settings_prompts.render(category="format", title_key="settings.format_prompts")
     elif section == "transfer":
         render_transfer(DB_PATH)
     else:

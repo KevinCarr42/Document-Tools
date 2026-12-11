@@ -41,10 +41,15 @@ Une invite est l'instruction écrite que suit une étape d'IA. Modifier une
 invite change le comportement du correcteur ou du générateur de résumé pour
 tout le monde.
 
-- **Paramètres › Invites du correcteur** : les instructions des étapes de
-  révision.
-- **Paramètres › Invites de résumé** : chaque invite est un style de résumé,
-  offert comme choix dans la page Résumer.
+Toutes les invites se trouvent sur une seule page, **Invites pour l'IA**, avec
+une section par outil. Les cartes **Invites du correcteur** et **Invites de
+résumé** de **Paramètres** l'ouvrent sur leur section :
+
+- **Révision** : les instructions des étapes de révision.
+- **Résumés** : chaque invite est un style de résumé, offert comme choix dans
+  la page Résumer.
+- **Mise en forme** *(paramètres avancés)* : les instructions générales
+  derrière les éléments d'IA des flux de mise en forme.
 
 ## Modifier une invite
 

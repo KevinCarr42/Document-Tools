@@ -35,10 +35,15 @@ in [Proofread a document](help?topic=proofread).
 A prompt is the written instruction an AI step follows. Changing a prompt
 changes how the proofreader or the summarizer behaves for everyone.
 
-- **Settings › Proofreader prompts**: the instructions for the proofreading
-  steps.
-- **Settings › Summary prompts**: each prompt is one style of summary, offered
-  as a choice on the Summarize page.
+Every prompt is on one page, **AI prompts**, with a section per tool. The
+**Proofreader prompts** and **Summary prompts** cards in **Settings** open it
+on their section:
+
+- **Proofreading**: the instructions for the proofreading steps.
+- **Summaries**: each prompt is one style of summary, offered as a choice on
+  the Summarize page.
+- **Formatting** *(advanced settings)*: the general instructions behind the AI
+  items in formatting workflows.
 
 ## Editing a prompt
 
