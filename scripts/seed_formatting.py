@@ -36,7 +36,9 @@ def seed_templates():
                 if (template_key, language) in existing or not path.exists():
                     continue
                 docx_bytes = path.read_bytes()
-                templates.add(publication_type, template_key, language, path.name, docx_bytes, derive(docx_bytes, layout.body), "seed")
+                # Only loaded where there is none yet, so there is nothing to compare it with.
+                template_id = templates.add(publication_type, template_key, language, path.name, docx_bytes, derive(docx_bytes, layout.body), "seed")
+                templates.set_active(template_id, True)
                 print(f"{path.name}: loaded as the {template_key} template ({language})")
 
 

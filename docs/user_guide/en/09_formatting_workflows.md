@@ -139,8 +139,8 @@ formatting** card (see [Preferred terms and prompts](help?topic=terms_and_prompt
 - **Lists**: reference tables that items check against, such as each CSAS
   series' name, ISSN, and catalogue prefix. Edit them like a spreadsheet, then
   **Save changes**. Lists have the same publish and history steps as workflows.
-- **Templates**: upload the Word template for a kind of document and a
-  language.
+- **Templates**: the Word template for each series and language, which some
+  items compare documents with. See *Updating a template* below.
 - **Document layout** *(advanced)*: where the parts of a kind of document are,
   and how values are read from it. *Any Word document* has none, which is
   expected. Every workflow for that kind of document
@@ -151,3 +151,21 @@ formatting** card (see [Preferred terms and prompts](help?topic=terms_and_prompt
   arrives as unpublished changes.
 - **Author app**: settings for the author app; see
   [Advanced settings](help?topic=advanced_settings).
+
+## Updating a template
+
+A new template, for example when Science Publications updates one, goes
+through two steps before any check uses it:
+
+1. **Upload a new template**: choose the kind of document, what it's for, and
+   the language, then upload the file. It is saved as new, and checks keep using
+   the current template.
+2. **Check new templates**: each new upload shows what changed from the
+   template in use for the same series and language. That covers parts whose
+   text changed (the old and new text side by side), styles added or removed,
+   and images. A part the current template has and the new one doesn't is
+   flagged, because the items that compare with it would have nothing to
+   compare with. Then select **Start using this template**, or **Delete** it.
+
+Earlier templates are kept under **Templates in use and earlier ones**, where
+**Use again** brings one back.

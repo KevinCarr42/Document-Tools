@@ -608,7 +608,8 @@ class TestOnTheTemplates:
         db_path = str(tmp_path / "csas.db")
         seed_bundle(db_path, SEED)
         docx_bytes = (TEMPLATE_DIR / TEMPLATE_FILES[("srr", "fr")]).read_bytes()
-        TemplateRepository(db_path).add("csas", "srr", "fr", "SRR-RS2026-fra.docx", docx_bytes, derive(docx_bytes, LAYOUT), "test")
+        repository = TemplateRepository(db_path)
+        repository.set_active(repository.add("csas", "srr", "fr", "SRR-RS2026-fra.docx", docx_bytes, derive(docx_bytes, LAYOUT), "test"), True)
         templates = load_templates(db_path, "csas")
         assert list(templates) == ["srr"]
         assert templates["srr"]["fr"]["region_images"]["cover_header"]
@@ -622,7 +623,7 @@ class TestOnTheTemplates:
         docx_bytes = (TEMPLATE_DIR / TEMPLATE_FILES[("res", "en")]).read_bytes()
         earlier = dict(LAYOUT, regions=[region for region in LAYOUT["regions"] if region["key"] != "foreword"])
         repository = TemplateRepository(db_path)
-        repository.add("csas", "res", "en", "RES2026-eng.docx", docx_bytes, derive(docx_bytes, earlier), "test")
+        repository.set_active(repository.add("csas", "res", "en", "RES2026-eng.docx", docx_bytes, derive(docx_bytes, earlier), "test"), True)
         templates = load_templates(db_path, "csas")
         assert "foreword" in templates["res"]["en"]["regions"]
         assert repository.list("csas")[0].derived["layout_version"] == 1

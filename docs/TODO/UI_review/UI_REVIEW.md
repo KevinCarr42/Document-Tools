@@ -596,6 +596,11 @@ Each change below removes a section or a "but" from the guide:
    and the AI prompts tab left the Formatting settings. Formatting prompts also say which
    formatting workflows use them.
 5. **Templates (§8 #1):** **yes,** split into "upload a new template" and "check the new template".
+   **Done:** an upload is saved as new (`templates.used_at` empty) and changes nothing until
+   "Start using this template". Step 2 shows, per new upload, what changed from the template in
+   use for the same series and language (text per part, parts lost or gained, styles, images),
+   with Delete for never-used uploads. The seed script puts its first templates into use directly.
+   Not done: offering the templates in use as downloads in the author app.
 6. **French acronym:** **SCAS.** **Done:** the Clean-up template strings and the Clean-up seed now
    say SCAS. Word style names in `csas_publication.json` and the publication-number pattern in
    `elements.py` keep SCCS, since they match text inside real documents. Databases that already

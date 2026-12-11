@@ -192,7 +192,8 @@ CREATE TABLE IF NOT EXISTS templates (
     derived TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     uploaded_by TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    used_at TIMESTAMP
 );
 
 -- A key with no row uses src/repositories.APP_SETTING_DEFAULTS.
@@ -223,6 +224,7 @@ CREATE INDEX IF NOT EXISTS idx_format_runs_created ON format_runs (created_at);
 -- JSON read from the file on upload: the text of each region, the styles in
 -- use, and a fingerprint of each image. One template per (publication_type,
 -- template_key, language) is active; earlier uploads are kept, inactive.
+-- used_at is empty for a new upload that has not been put into use yet.
 CREATE TABLE IF NOT EXISTS templates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     publication_type TEXT NOT NULL,
@@ -233,5 +235,6 @@ CREATE TABLE IF NOT EXISTS templates (
     derived TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     uploaded_by TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    used_at TIMESTAMP
 );

@@ -162,8 +162,9 @@ se trouvent sous la carte **Invites pour l'IA en mise en forme** (voir
   l'ISSN et le préfixe de catalogue de chaque collection du SCAS. Modifiez-les
   comme un tableur, puis **Enregistrer les modifications**. Les listes passent
   par les mêmes étapes de publication et d'historique que les flux.
-- **Modèles** : téléversez le modèle Word d'un type de document et d'une
-  langue.
+- **Modèles** : le modèle Word de chaque collection et de chaque langue, avec
+  lequel certains éléments comparent les documents. Voir *Mettre à jour un
+  modèle* ci-dessous.
 - **Application pour les auteurs** : les paramètres de l'application pour les
   auteurs; voir [Paramètres avancés](help?topic=advanced_settings).
 - **Disposition de document** *(avancé)* : où se trouvent les parties d'un type
@@ -175,3 +176,22 @@ se trouvent sous la carte **Invites pour l'IA en mise en forme** (voir
   la disposition dont il a besoin, dans un seul fichier, comme copie de
   sauvegarde ou pour le transférer vers une autre copie de l'application. Une
   importation arrive sous forme de modifications non publiées.
+
+## Mettre à jour un modèle
+
+Un nouveau modèle, par exemple quand les Publications scientifiques en mettent
+un à jour, passe par deux étapes avant qu'une vérification l'utilise :
+
+1. **Téléverser un nouveau modèle** : choisissez le type de document, ce à quoi
+   il est destiné et la langue, puis téléversez le fichier. Il est enregistré
+   comme nouveau, et les vérifications continuent d'utiliser le modèle actuel.
+2. **Vérifier les nouveaux modèles** : chaque nouveau téléversement montre ce
+   qui a changé par rapport au modèle utilisé pour la même collection et la
+   même langue. Cela comprend les parties dont le texte a changé (l'ancien et
+   le nouveau texte côte à côte), les styles ajoutés ou retirés, et les images.
+   Une partie présente dans le modèle actuel mais absente du nouveau est
+   signalée, car les éléments qui la comparent n'auraient rien à comparer.
+   Sélectionnez ensuite **Commencer à utiliser ce modèle**, ou **Supprimer**.
+
+Les modèles précédents sont conservés sous **Modèles utilisés et
+précédents**, où **Utiliser de nouveau** en ramène un.

@@ -14,7 +14,7 @@ from src.formatting.creating import (
 from src.formatting.definitions import DefinitionRepository, seed_bundle, validate
 from src.formatting.editing import trial_bundle
 from src.formatting.rule_types import RULE_TYPES
-from src.formatting.templates import derive
+from src.formatting.templates import compare_derived, derive
 from src.i18n import TRANSLATIONS
 from src.formatting.methods import FACT_METHODS, REGION_METHODS
 from src.repositories import TemplateRepository, WorkflowRepository
@@ -219,13 +219,19 @@ class TestTemplates:
         assert len(derived["images"]) >= 2
         assert all(len(image["sha256"]) == 64 for image in derived["images"])
 
-    def test_the_newest_upload_is_the_one_in_use(self, tmp_path):
+    def test_an_upload_waits_until_it_is_put_into_use(self, tmp_path):
         templates = TemplateRepository(str(tmp_path / "templates.db"))
         first = templates.add("secondary", "tech_fish", "en", "old.docx", b"old", {"regions": {}}, "user")
+        templates.set_active(first, True)
         second = templates.add("secondary", "tech_fish", "en", "new.docx", b"new", {"regions": {"cover_page": "x"}})
+        assert templates.get(first).active and not templates.get(second).active
+        assert templates.get(second).used_at is None
+        templates.set_active(second, True)
         other = templates.add("secondary", "tech_fish", "fr", "fr.docx", b"fr", {})
+        templates.set_active(other, True)
         listed = {template.id: template for template in templates.list("secondary")}
         assert [listed[first].active, listed[second].active, listed[other].active] == [False, True, True]
+        assert listed[second].used_at is not None
         assert listed[second].derived == {"regions": {"cover_page": "x"}}
         assert templates.get_docx(first) == b"old"
         templates.set_active(first, True)
@@ -233,6 +239,38 @@ class TestTemplates:
         templates.set_active(first, False)
         assert not any(template.active for template in templates.list("secondary") if template.language == "en")
         assert templates.list("csas") == []
+
+    def test_only_a_never_used_upload_can_be_deleted(self, tmp_path):
+        templates = TemplateRepository(str(tmp_path / "templates.db"))
+        used = templates.add("secondary", "tech_fish", "en", "used.docx", b"used", {})
+        templates.set_active(used, True)
+        templates.set_active(used, False)
+        new = templates.add("secondary", "tech_fish", "en", "new.docx", b"new", {})
+        templates.delete_new(used)
+        templates.delete_new(new)
+        assert [template.id for template in templates.list("secondary")] == [used]
+
+    def test_comparing_a_new_template_with_the_one_in_use(self):
+        old = {
+            "regions": {"cover_page": "Old title", "colophon": "Same", "foreword": "Gone"},
+            "styles": ["Title", "Old style"],
+            "images": [{"name": "a.png", "sha256": "a"}, {"name": "b.png", "sha256": "b"}],
+        }
+        new = {
+            "regions": {"cover_page": "New title", "colophon": "Same", "abstract": "Added"},
+            "styles": ["Title", "New style"],
+            "images": [{"name": "a.png", "sha256": "a"}, {"name": "c.png", "sha256": "c"}],
+        }
+        assert compare_derived(old, new) == {
+            "changed": [("cover_page", "Old title", "New title")],
+            "only_new": ["abstract"],
+            "only_old": ["foreword"],
+            "styles_added": ["New style"],
+            "styles_removed": ["Old style"],
+            "images_added": 1,
+            "images_removed": 1,
+        }
+        assert not any(compare_derived(old, old).values())
 
 
 class TestLayoutHelpers:
@@ -392,9 +430,10 @@ class TestLayoutSettings:
 
 class TestTemplateAndLayoutScreens:
     def test_templates_screen_lists_what_was_uploaded(self, db_path):
-        TemplateRepository(db_path).add(
+        repository = TemplateRepository(db_path)
+        repository.set_active(repository.add(
             "secondary", "tech_fish", "en", "tech_en.docx", _template("en"), derive(_template("en"), LAYOUT), "user",
-        )
+        ), True)
         view = _view("templates")
         assert not view.exception
         shown = _shown(view)
@@ -403,6 +442,31 @@ class TestTemplateAndLayoutScreens:
         _button(view, "Stop using").click().run()
         assert not TemplateRepository(db_path).list("secondary")[0].active
         assert "(not in use)" in _shown(view)
+
+    def test_a_new_template_is_checked_before_it_is_used(self, db_path):
+        repository = TemplateRepository(db_path)
+        current = repository.add("secondary", "tech_fish", "en", "old.docx", b"old", {"regions": {"cover_page": "Old"}}, "user")
+        repository.set_active(current, True)
+        new = repository.add("secondary", "tech_fish", "en", "new.docx", b"new", {"regions": {"cover_page": "New"}}, "user")
+        view = _view("templates")
+        assert not view.exception
+        shown = _shown(view)
+        assert "What changed from the template in use (old.docx)" in shown
+        assert not view.warning
+        assert any(expander.label == "Text changed: Cover page" for expander in view.expander)
+        assert repository.get(current).active
+        _button(view, "Start using this template").click().run()
+        assert repository.get(new).active and not repository.get(current).active
+        assert "No new template is waiting to be checked." in _shown(view)
+
+    def test_a_new_template_can_be_deleted(self, db_path):
+        repository = TemplateRepository(db_path)
+        repository.add("secondary", "tech_fish", "en", "new.docx", b"new", {"regions": {}}, "user")
+        view = _view("templates")
+        assert "No template is in use for this series and language yet" in _shown(view)
+        assert "Not found in this template:" in _shown(view)
+        _button(view, "Delete").click().run()
+        assert repository.list("secondary") == []
 
     def test_layout_screen_draws_every_region_and_fact(self, db_path):
         for kind in ("regions", "facts"):

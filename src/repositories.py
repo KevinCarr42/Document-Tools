@@ -196,6 +196,16 @@ def _migrate(conn):
         cursor.execute("ALTER TABLE runs ADD COLUMN instruction TEXT")
         conn.commit()
 
+    # v7 -> v8: a template is uploaded first and put into use after a check.
+    # Every earlier upload went straight into use.
+    templates_cols = _table_columns(conn, "templates")
+    if templates_cols and "used_at" not in templates_cols:
+        cursor.executescript("""
+             ALTER TABLE templates ADD COLUMN used_at TIMESTAMP;
+             UPDATE templates SET used_at = created_at;
+        """)
+        conn.commit()
+
     # v6 -> v7: workflows serve formatting as well as proofreading. The new
     # formatting tables are plain CREATE IF NOT EXISTS in schema.sql.
     workflows_cols = _table_columns(conn, "workflows")
@@ -584,12 +594,12 @@ FormatRun = namedtuple("FormatRun", [
 # derived is the parsed JSON. docx is only loaded by get_docx.
 Template = namedtuple("Template", [
     "id", "publication_type", "template_key", "language", "filename",
-    "derived", "active", "uploaded_by", "created_at",
+    "derived", "active", "uploaded_by", "created_at", "used_at",
 ])
 
 
 class TemplateRepository:
-    _COLS = "id, publication_type, template_key, language, filename, derived, active, uploaded_by, created_at"
+    _COLS = "id, publication_type, template_key, language, filename, derived, active, uploaded_by, created_at, used_at"
 
     def __init__(self, db_path):
         self._conn = _connect(db_path)
@@ -597,15 +607,12 @@ class TemplateRepository:
     def _template(self, row):
         return Template(*row[:5], json.loads(row[5]) if row[5] else {}, bool(row[6]), *row[7:])
 
-    # The new upload becomes the one in use; what it replaces is kept.
+    # A new upload is not used until set_active puts it into use, so it can be
+    # checked first.
     def add(self, publication_type, template_key, language, filename, docx, derived, uploaded_by=None):
-        self._conn.execute(
-            "UPDATE templates SET active = 0 WHERE publication_type = ? AND template_key = ? AND language = ?",
-            (publication_type, template_key, language),
-        )
         cursor = self._conn.execute(
-            "INSERT INTO templates (publication_type, template_key, language, filename, docx, derived, uploaded_by) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO templates (publication_type, template_key, language, filename, docx, derived, uploaded_by, active) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
             (publication_type, template_key, language, filename, docx,
              json.dumps(derived, ensure_ascii=False), uploaded_by),
         )
@@ -644,7 +651,17 @@ class TemplateRepository:
                 "UPDATE templates SET active = 0 WHERE publication_type = ? AND template_key = ? AND language = ?",
                 (template.publication_type, template.template_key, template.language),
             )
-        self._conn.execute("UPDATE templates SET active = ? WHERE id = ?", (int(bool(active)), template_id))
+        self._conn.execute(
+            "UPDATE templates SET active = ?, used_at = CASE WHEN ? THEN COALESCE(used_at, CURRENT_TIMESTAMP) "
+            "ELSE used_at END WHERE id = ?",
+            (int(bool(active)), int(bool(active)), template_id),
+        )
+        self._conn.commit()
+
+    # Only an upload that was never used can be deleted; the others are the
+    # record of what checks compared documents with.
+    def delete_new(self, template_id):
+        self._conn.execute("DELETE FROM templates WHERE id = ? AND used_at IS NULL", (template_id,))
         self._conn.commit()
 
 
