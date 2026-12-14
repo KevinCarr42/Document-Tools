@@ -2397,6 +2397,19 @@
                 "severity": "check_this"
               },
               {
+                "key": "ad_reference_authors",
+                "type": "reference_authors",
+                "mode": "check",
+                "title": {
+                  "en": "The references write their authors the same way",
+                  "fr": "Les références écrivent leurs auteurs de la même façon"
+                },
+                "settings": {
+                  "region": "references"
+                },
+                "severity": "check_this"
+              },
+              {
                 "key": "ad_reference_links",
                 "type": "element_property",
                 "mode": "check",
@@ -2784,6 +2797,19 @@
                 },
                 "settings": {
                   "alphabetical": "references"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "ft_reference_authors",
+                "type": "reference_authors",
+                "mode": "check",
+                "title": {
+                  "en": "The references write their authors the same way",
+                  "fr": "Les références écrivent leurs auteurs de la même façon"
+                },
+                "settings": {
+                  "region": "references"
                 },
                 "severity": "check_this"
               },

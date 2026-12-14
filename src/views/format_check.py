@@ -154,6 +154,22 @@ def render_fact_choices(workflow, key_prefix, disabled):
     return selections, all(value is not None for value in selections.values())
 
 
+# The tooltip of a check button that can't be used yet: the boxes from
+# render_fact_choices left empty, then whatever else the page still needs.
+# None when nothing is missing.
+def missing_help(workflow, selections, also_missing=()):
+    language = get_lang()
+    names = [
+        pick(fact.get("name"), language) or fact["key"]
+        for fact in (workflow.layout or {}).get("facts") or []
+        if fact.get("confirm") and selections.get(fact["key"]) is None
+    ]
+    names.extend(also_missing)
+    if not names:
+        return None
+    return t("format.missing_fields", fields=", ".join(names))
+
+
 # Runs the workflow in a subprocess and writes the run to format_runs. app is
 # "staff" or "author". Returns what the page keeps in session state. The
 # document itself is never stored, and an author's run keeps what was found

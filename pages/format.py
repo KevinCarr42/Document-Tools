@@ -19,8 +19,8 @@ from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import page_header
 from src.views.format_check import (
-    choice_stages, combination_parts, combined_workflow, has_ai_items, offered_workflows, render_fact_choices,
-    render_result, render_saved_runs, render_stage_choices, run_check,
+    choice_stages, combination_parts, combined_workflow, has_ai_items, missing_help, offered_workflows,
+    render_fact_choices, render_result, render_saved_runs, render_stage_choices, run_check,
 )
 
 DB_PATH = str(DEFAULT_DB_PATH)
@@ -434,9 +434,15 @@ def _render_workflow(page_state, running, workflow):
     stem = Path(uploaded.name).stem
     key_prefix = f"format_{uploaded.file_id}"
 
+    also_missing = []
+    if not stage_keys:
+        also_missing.append(t("format.missing_stages"))
+    if second_wanted == "required" and second is None:
+        also_missing.append(t("format.missing_second"))
     if st.button(
             t("format.check_button") if result is None else t("format.check_again"),
             type="primary",
+            help=missing_help(workflow, facts, also_missing),
             disabled=running or not stage_keys or not facts_chosen or (second_wanted == "required" and second is None),
     ):
         inputs = dict(facts)

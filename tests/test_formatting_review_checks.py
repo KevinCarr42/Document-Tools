@@ -368,6 +368,34 @@ class TestFoundOnRealDocuments:
         _, outcome = _run(_save(document), _rule("a", "order", {"alphabetical": "whole_document"}))
         assert _excerpts(outcome) == ["Baumgartner, M.F., Cole, T.V.N., and Mate, B.R. 2003a. Out of place."]
 
+    def test_second_author_initials_first_sorts_by_surname(self):
+        document = Document()
+        document.add_heading("REFERENCES CITED", level=1)
+        for text in ("Gibson, A.J.F., and R.A. Myers. 2003a. Biological reference points.",
+                     "Gibson, A.J.F., and Myers, R.A. 2003b. A Meta-analysis of carrying capacity."):
+            document.add_paragraph(text)
+        _, outcome = _run(_save(document), _rule("a", "order", {"alphabetical": "whole_document"}))
+        assert outcome.status == "pass"
+
+    def test_reference_authors_written_the_usual_way(self):
+        document = Document()
+        document.add_heading("REFERENCES CITED", level=1)
+        for text in ("Decker, A.S. 2010. One author.", "Gibson, A.J.F., and Myers, R.A. 2003b. Surname first.",
+                     "Gibson, A.J.F., and R.A. Myers. 2003a. Initials first.",
+                     "Hall, B., Irvine, J.R., and Jones, C. 2011. Surname first.",
+                     "Hall, B., Irvine, J.R., and C. Jones. 2012. Both ways.",
+                     "DFO. 2016. No authors."):
+            document.add_paragraph(text)
+        _, outcome = _run(_save(document), _rule("a", "reference_authors", {"region": "whole_document"}))
+        assert outcome.status == "problem"
+        assert _excerpts(outcome) == [
+            "Gibson, A.J.F., and R.A. Myers. 2003a. Initials first.",
+            "Hall, B., Irvine, J.R., and C. Jones. 2012. Both ways.",
+        ]
+        assert [finding.message for finding in outcome.findings] == [
+            "formatting.authors_initials_first", "formatting.authors_mixed",
+        ]
+
     def test_citation_is_read_after_its_label(self):
         document = Document()
         document.styles.add_style("citation", 1)

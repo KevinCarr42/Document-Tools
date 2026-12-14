@@ -24,6 +24,13 @@ LANGUAGE_CORNER_CSS = """
     width: auto;
     z-index: 999991;
 }
+/* Streamlit's "Running…" indicator sits in the same corner, so it drops
+   just below the top bar while a job runs. */
+header [data-testid="stStatusWidget"] {
+    position: fixed;
+    top: 3.75rem;
+    right: 1rem;
+}
 </style>
 """
 

@@ -395,6 +395,8 @@ _REFERENCE_AUTHORS = re.compile(r"^(.{1,300}?)[\s.,]+((?:1[6-9]|20)\d{2}[a-z]?|n
 # The last author's final period goes with the year ("Mate, B.R. 2005").
 _INITIALS = re.compile(r"^(?:(?:[A-Z][a-z]?\.\s?-?)+[A-Z]?|[A-Z])$")
 _CAPTION_START = re.compile(r"^(?:table|tableau|figure)\s+[a-z]?\d", re.IGNORECASE)
+# A second author can be written "R.A. Myers" or "Myers, R.A."; both sort as Myers.
+_LEADING_INITIALS = re.compile(r"^(?:[A-Z]\.\s?-?)+\s*")
 
 
 # Where a reference sorts: by first author (surname and initials); then one
@@ -413,7 +415,7 @@ def _reference_key(text):
         first.append("".join(_sort_words(names[1])))
     year = match.group(2).casefold()
     if len(surnames) == 2:
-        return first, 1, _sort_words(surnames[1]), year
+        return first, 1, _sort_words(_LEADING_INITIALS.sub("", surnames[1])), year
     return first, 0 if len(surnames) == 1 else 2, [], year
 
 
@@ -433,6 +435,64 @@ def _check_alphabetical(context, key):
         Finding("formatting.not_alphabetical", {"previous": _excerpt(clean(previous.text), 60)}, _excerpt(clean(entry.text)))
         for (previous, previous_key), (entry, entry_key) in zip(entries, entries[1:])
         if entry_key < previous_key
+    ]
+    if findings:
+        return _failed(findings)
+    return _passed()
+
+
+# How a reference writes the authors after the first: "initials_first"
+# (R.A. Myers) or "surname_first" (Myers, R.A.); "mixed" when it uses both,
+# None when it has one author or isn't a reference.
+def _later_author_format(text):
+    match = _REFERENCE_AUTHORS.match(re.sub(r"\([^)]*\)", " ", clean(text)))
+    if match is None or _CAPTION_START.match(clean(text)):
+        return None
+    names = [part.strip() for part in re.split(r",|&|\band\b|\bet\b", match.group(1)) if part.strip()]
+    # The first author is always surname first; skip their initials too.
+    start = 2 if len(names) > 1 and _INITIALS.match(names[1]) else 1
+    formats = set()
+    for name in names[start:]:
+        if _INITIALS.match(name):
+            formats.add("surname_first")
+        elif _LEADING_INITIALS.match(name):
+            formats.add("initials_first")
+    if not formats:
+        return None
+    if len(formats) > 1:
+        return "mixed"
+    return formats.pop()
+
+
+_AUTHOR_FORMAT_MESSAGES = {
+    "initials_first": "formatting.authors_initials_first",
+    "surname_first": "formatting.authors_surname_first",
+    "mixed": "formatting.authors_mixed",
+}
+
+
+# The references of a region all write their later authors the same way. The
+# way most of them use is taken as the right one.
+def check_reference_authors(context, settings):
+    key = settings.get("region")
+    region = _region(context, key)
+    if region is None:
+        return _region_missing(context, key)
+    entries = []
+    for block in region.blocks:
+        if block.text.strip() and block.heading_level is None and block.table is None:
+            author_format = _later_author_format(block.text)
+            if author_format is not None:
+                entries.append((block, author_format))
+    counts = {
+        author_format: sum(1 for _, found in entries if found == author_format)
+        for author_format in ("surname_first", "initials_first")
+    }
+    usual = max(counts, key=counts.get)
+    findings = [
+        Finding(_AUTHOR_FORMAT_MESSAGES[author_format], {}, _excerpt(clean(block.text)))
+        for block, author_format in entries
+        if author_format != usual
     ]
     if findings:
         return _failed(findings)
@@ -1361,6 +1421,11 @@ RULE_TYPES = {
             Setting("alphabetical", "region", False, None),
         ],
         set(), check_order,
+    ),
+    "reference_authors": RuleType(
+        "reference_authors", ("check",),
+        [Setting("region", "region", True, None)],
+        set(), check_reference_authors,
     ),
     "page_numbering": RuleType(
         "page_numbering", ("check",),

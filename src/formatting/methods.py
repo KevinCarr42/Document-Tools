@@ -357,7 +357,8 @@ def fact_metadata(context, definition, blocks):
 def fact_today(context, definition, blocks):
     today = date.today()
     if definition.get("part") == "year":
-        return str(today.year), None
+        # format_cli puts the publication year from Settings here.
+        return str(context.metadata.get("today_year") or today.year), None
     return today.isoformat(), None
 
 

@@ -1,3 +1,5 @@
+from datetime import date
+
 import streamlit as st
 
 from src.i18n import t
@@ -41,7 +43,19 @@ def _render_general():
             value=settings_repo.get("author_ai_checks") == "yes",
             help=t("settings.formatting.author_ai_checks_help"),
         )
+        current_year = date.today().year
+        publication_year = settings_repo.publication_year()
+        publication_year = st.number_input(
+            t("settings.formatting.publication_year"),
+            min_value=current_year,
+            max_value=current_year + 5,
+            value=publication_year if publication_year > current_year else None,
+            step=1,
+            placeholder=t("settings.formatting.publication_year_placeholder", year=current_year),
+            help=t("settings.formatting.publication_year_help"),
+        )
         if st.form_submit_button(t("settings.formatting.save"), type="primary"):
+            settings_repo.set("publication_year", int(publication_year) if publication_year else "")
             settings_repo.set("max_document_mb", int(max_document_mb))
             settings_repo.set("author_runs_keep_findings", "yes" if keep_author_findings else "no")
             settings_repo.set("author_ai_checks", "yes" if author_ai_checks else "no")

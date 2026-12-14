@@ -38,4 +38,4 @@ These are not built, or are built with a default that may change:
 - **Fixes for authors** (on now) and the **regional checklist on the author app** (offered now): waiting on the Science Publications team.
 - **Splitting the Format Review items** into their own workflows.
 
-Moving the CSAS style spec into the stored templates is deferred to Template support in `ROADMAP.md`. Details and the open questions are in `FORMAT_OPEN_QUESTIONS.md`.
+Moving the CSAS style spec into the stored templates is deferred to Template support in `ROADMAP.md`. What's still to confirm with the Science Publications team is in `FORMAT_OPEN_QUESTIONS.md`.

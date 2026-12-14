@@ -44,7 +44,12 @@ _GLOBAL_CSS = """
     color: #1D4ED8 !important;
     text-decoration: underline !important;
   }
-  
+  /* Filled download buttons keep their blue background, so their text stays white. */
+  [data-testid="stDownloadButton"] button:not([data-testid="stBaseButton-tertiary"]),
+  [data-testid="stDownloadButton"] button:not([data-testid="stBaseButton-tertiary"]) p {
+    color: #FFFFFF !important;
+  }
+
   /* Inactive tabs: lighter weight, dimmed.
      Streamlit wraps the label in <span><div><p>; the inner span has an
      emotion-generated class with its own font-size that beats ours unless

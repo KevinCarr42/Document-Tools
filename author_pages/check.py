@@ -12,7 +12,9 @@ from src.repositories import AppSettingRepository, TemplateRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import language_button
-from src.views.format_check import offered_workflows, render_fact_choices, render_result, render_stage_choices, run_check
+from src.views.format_check import (
+    missing_help, offered_workflows, render_fact_choices, render_result, render_stage_choices, run_check,
+)
 
 logger = logging.getLogger("doc_tools.author")
 
@@ -148,6 +150,7 @@ with col:
         if st.button(
                 t("author.check_button") if result is None else t("author.check_again"),
                 type="primary",
+                help=missing_help(workflow, facts, [] if stage_keys else [t("author.missing_sections")]),
                 disabled=running or not stage_keys or not facts_chosen,
         ):
             st.session_state.author_inputs = dict(facts)

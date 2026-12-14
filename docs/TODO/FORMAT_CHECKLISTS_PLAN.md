@@ -98,7 +98,18 @@ tests pass, but nothing has been tried on real submissions yet.
 - [ ] Remove the built-in Format page fallback once every deployment has run the seed script.
 
 ### DM Apps endpoint (Kevin)
-- [ ] Build the endpoint in DM Apps and set its address and token in `.env`. The steps are in `FORMAT_OPEN_QUESTIONS.md`.
+- [ ] Build the endpoint in DM Apps and set its address and token in `.env`, as below.
+
+The format checker's side is built against the proposed contract (`FORMAT_REVIEW_PLAN.md` Part II §3.1) and does nothing until the address is set. The lookup is by **document**, not process, because a process can hold several publications and the format review checklist says the numbers are in "the dmApps document record" (decided 1 December 2026). To do in DM Apps:
+
+- Build `GET /api/documents/{document_id}/publication-metadata`, with a non-production address for testing. Return the document's own numbers, title, and posting date, and the lead region from its process.
+- Make sure staff can see the document ID in DM Apps, since that is what they type into the Format page.
+- Return the proposed fields, or update the `csas` layout's facts in Settings → Formatting → Document layout to match the names used.
+- Use a service token (`Authorization: Token <token>`), or change the header in `src/dmapps.py`.
+- If possible, add the lead region's mailing address and generic email in English and French. This would answer the regional addresses question in `FORMAT_OPEN_QUESTIONS.md`.
+- If possible, add each series' `document_type` code and the ISSN for each language, so those can be checked too.
+
+Then set `DMAPPS_METADATA_URL` and `DMAPPS_API_TOKEN` in `.env`.
 
 ### Waiting on others
 - [x] Decisions in §O.3: the size prompt, fixes for authors, whether the regional checklist is on by default, a regional author app, author-run excerpts, and hosting. *Done 2026-12-01: every current default stays, and the author app is hosted as a second container. Fixes for authors and the regional author app went to the Science Publications team.*

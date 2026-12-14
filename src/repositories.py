@@ -2,6 +2,7 @@ import json
 import sqlite3
 import threading
 from collections import namedtuple
+from datetime import date
 from functools import cache
 from pathlib import Path
 
@@ -587,6 +588,16 @@ class AppSettingRepository:
         if not str(value).isdigit() or int(value) < 1:
             return int(APP_SETTING_DEFAULTS["max_document_mb"])
         return int(value)
+
+    # The year the format checks expect as the publication year. Settings can
+    # put it ahead of the current year for documents that come out next year;
+    # once the calendar catches up, the current year is used again.
+    def publication_year(self):
+        value = str(self.get("publication_year") or "")
+        current_year = date.today().year
+        if not value.isdigit():
+            return current_year
+        return max(int(value), current_year)
 
 
 # One row per formatting run. results is JSON: {"records": [...], "ticked":

@@ -10,7 +10,7 @@ from src.formatting.report import render_text, to_records
 from src.formatting.runner import run_workflow
 from src.formatting.templates import load_templates
 from src.helpers import MODEL_MODES, track_run
-from src.repositories import WorkflowRepository
+from src.repositories import AppSettingRepository, WorkflowRepository
 from src.proofreader import DEFAULT_DB_PATH
 from src.utils import configure_logging
 
@@ -80,6 +80,8 @@ def main():
     inputs = json.loads(args.inputs) if args.inputs else {}
     payload = json.loads(Path(args.metadata).read_text(encoding="utf-8")) if args.metadata else None
     metadata, metadata_status = _metadata(definition, inputs, payload)
+    if Path(args.db).exists():
+        metadata["today_year"] = str(AppSettingRepository(args.db).publication_year())
     ai = make_asker(args.db, args.model_mode) if args.ai else None
     # A run that makes no model calls writes nothing to the runs table.
     with track_run(MODEL_TASK, args.db, args.model_mode, args.usage_id):
