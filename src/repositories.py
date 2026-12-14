@@ -196,6 +196,19 @@ def _migrate(conn):
         cursor.execute("ALTER TABLE runs ADD COLUMN instruction TEXT")
         conn.commit()
 
+    # v6 -> v7: workflows serve formatting as well as proofreading. The new
+    # formatting tables are plain CREATE IF NOT EXISTS in schema.sql.
+    workflows_cols = _table_columns(conn, "workflows")
+    if workflows_cols and "task" not in workflows_cols:
+        cursor.executescript("""
+             ALTER TABLE workflows ADD COLUMN task TEXT NOT NULL DEFAULT 'proofread';
+             ALTER TABLE workflows ADD COLUMN audience TEXT NOT NULL DEFAULT 'staff'
+                 CHECK (audience IN ('staff', 'author', 'both'));
+             ALTER TABLE workflows ADD COLUMN publication_type TEXT;
+             ALTER TABLE workflows ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 100;
+        """)
+        conn.commit()
+
     # v7 -> v8: a template is uploaded first and put into use after a check.
     # Every earlier upload went straight into use.
     templates_cols = _table_columns(conn, "templates")
@@ -211,19 +224,6 @@ def _migrate(conn):
     format_runs_cols = _table_columns(conn, "format_runs")
     if format_runs_cols and "parts" not in format_runs_cols:
         cursor.execute("ALTER TABLE format_runs ADD COLUMN parts TEXT")
-        conn.commit()
-
-    # v6 -> v7: workflows serve formatting as well as proofreading. The new
-    # formatting tables are plain CREATE IF NOT EXISTS in schema.sql.
-    workflows_cols = _table_columns(conn, "workflows")
-    if workflows_cols and "task" not in workflows_cols:
-        cursor.executescript("""
-             ALTER TABLE workflows ADD COLUMN task TEXT NOT NULL DEFAULT 'proofread';
-             ALTER TABLE workflows ADD COLUMN audience TEXT NOT NULL DEFAULT 'staff'
-                 CHECK (audience IN ('staff', 'author', 'both'));
-             ALTER TABLE workflows ADD COLUMN publication_type TEXT;
-             ALTER TABLE workflows ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 100;
-        """)
         conn.commit()
 
 
@@ -742,12 +742,6 @@ class CombinationRepository:
             "SELECT id, name, workflows, created_at FROM format_combinations ORDER BY id"
         ).fetchall()
         return [self._combination(row) for row in rows]
-
-    def get(self, combination_id):
-        row = self._conn.execute(
-            "SELECT id, name, workflows, created_at FROM format_combinations WHERE id = ?", (combination_id,),
-        ).fetchone()
-        return self._combination(row) if row else None
 
     def add(self, name, workflows):
         cursor = self._conn.execute(

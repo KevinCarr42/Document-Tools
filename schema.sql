@@ -182,20 +182,6 @@ CREATE TABLE IF NOT EXISTS format_definitions (
     UNIQUE (kind, slug, version)
 );
 
-CREATE TABLE IF NOT EXISTS templates (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    publication_type TEXT NOT NULL,
-    template_key TEXT NOT NULL,
-    language TEXT NOT NULL CHECK (language IN ('en', 'fr')),
-    filename TEXT NOT NULL,
-    docx BLOB NOT NULL,
-    derived TEXT,
-    active INTEGER NOT NULL DEFAULT 1,
-    uploaded_by TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    used_at TIMESTAMP
-);
-
 -- A key with no row uses src/repositories.APP_SETTING_DEFAULTS.
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,

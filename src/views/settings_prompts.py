@@ -27,12 +27,13 @@ CAPTIONS = {
 # must be created inside render() (not at module load) to stay on the
 # current run's thread.
 @st.dialog(" ")
-def _confirm_delete_prompt(name):
+def _confirm_delete_prompt(category, name):
     prompt_repo = PromptRepository(DB_PATH)
     st.warning(t("settings.prompts.delete_confirm_body", name=name))
-    workflow_names = WorkflowRepository(DB_PATH).names_using_prompt(name)
+    workflow_names = _workflow_names(category, [name])[name]
     if workflow_names:
-        st.error(t("settings.prompts.delete_in_use", workflows=", ".join(workflow_names)))
+        message = "settings.prompts.delete_in_use_format" if category == "format" else "settings.prompts.delete_in_use"
+        st.error(t(message, workflows=", ".join(workflow_names)))
     cols = st.columns(2)
     if cols[0].button(
             t("settings.prompts.confirm_delete"),
@@ -50,22 +51,27 @@ def _confirm_delete_prompt(name):
         st.rerun()
 
 
-# The formatting workflows (working versions) with an AI item that uses the prompt.
-def _format_workflow_names(prompt_name):
+# prompt name -> the formatting workflows (working versions) with an AI item
+# that uses it. Each workflow is read once for all the prompts.
+def _format_workflow_names():
     definitions = DefinitionRepository(DB_PATH)
-    names = []
+    users = {}
     for workflow in WorkflowRepository(DB_PATH).list_active(task="format"):
         body, _ = working_body(definitions, "workflow", workflow.slug)
         rules = [rule for stage in (body or {}).get("stages") or [] for rule in stage.get("rules") or []]
-        if any((rule.get("settings") or {}).get("prompt") == prompt_name for rule in rules):
-            names.append(pick(body.get("name"), get_lang()) or workflow.name)
-    return names
+        prompt_names = {(rule.get("settings") or {}).get("prompt") for rule in rules} - {None}
+        for prompt_name in prompt_names:
+            users.setdefault(prompt_name, []).append(pick(body.get("name"), get_lang()) or workflow.name)
+    return users
 
 
-def _workflow_names(category, prompt_name, workflow_repo):
+# prompt name -> the names of the workflows that use it.
+def _workflow_names(category, prompt_names):
     if category == "format":
-        return _format_workflow_names(prompt_name)
-    return workflow_repo.names_using_prompt(prompt_name)
+        users = _format_workflow_names()
+        return {name: users.get(name, []) for name in prompt_names}
+    workflow_repo = WorkflowRepository(DB_PATH)
+    return {name: workflow_repo.names_using_prompt(name) for name in prompt_names}
 
 
 # Where a prompt is used, so an edit doesn't surprise the people using it.
@@ -118,15 +124,15 @@ def render():
 
 def _render_category(category):
     prompt_repo = PromptRepository(DB_PATH)
-    workflow_repo = WorkflowRepository(DB_PATH)
     active_names = prompt_repo.list_active_names(category)
     if not active_names:
         st.info(t("settings.prompts.empty"))
+    used_by = _workflow_names(category, [name for name, _ in active_names])
     
     for name, latest_version in active_names:
         with st.expander(f"{name}  (v{latest_version})"):
             active = prompt_repo.active(name)
-            _show_used_by(category, _workflow_names(category, name, workflow_repo))
+            _show_used_by(category, used_by[name])
             body = st.text_area(
                 t("settings.prompts.body"),
                 value=active.body,
@@ -152,7 +158,7 @@ def _render_category(category):
                     key=f"delete_prompt__{name}",
                     width='stretch',
             ):
-                _confirm_delete_prompt(name)
+                _confirm_delete_prompt(category, name)
             
             history = prompt_repo.list_versions(name)
             if len(history) > 1:

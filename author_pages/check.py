@@ -19,11 +19,12 @@ logger = logging.getLogger("doc_tools.author")
 DB_PATH = str(DEFAULT_DB_PATH)
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
+
 # The Word templates in use for the kind of document the checklist is for.
-# A file is only read from the database when its button is clicked.
 def _render_templates(workflow, language, disabled):
-    repository = TemplateRepository(DB_PATH)
-    templates = [template for template in repository.list(workflow.publication_type or "") if template.active]
+    templates = [
+        template for template in TemplateRepository(DB_PATH).list(workflow.publication_type or "") if template.active
+    ]
     if not templates:
         return
     labels = template_labels(workflow.layout or {}, workflow.lists, language)
@@ -38,7 +39,7 @@ def _render_templates(workflow, language, disabled):
                     language=t(f"author.language_{template.language}"),
                     filename=template.filename,
                 ),
-                data=lambda template_id=template.id: repository.get_docx(template_id),
+                data=lambda template_id=template.id: _template_docx(template_id),
                 file_name=template.filename,
                 mime=DOCX_MIME,
                 type="tertiary",
@@ -46,6 +47,12 @@ def _render_templates(workflow, language, disabled):
                 key=f"author_template_{template.id}",
                 disabled=disabled,
             )
+
+
+# Read only when its button is clicked. Streamlit calls this from another
+# thread, and a database connection only works in the thread that opened it.
+def _template_docx(template_id):
+    return TemplateRepository(DB_PATH).get_docx(template_id)
 
 
 _, col, _ = st.columns([1, 6, 1])

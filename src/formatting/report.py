@@ -159,18 +159,7 @@ def run_record(records, keep_findings=True):
     return kept
 
 
-# The facts the user is asked to confirm, as read from the document:
-# key -> value, or None when it could not be read.
-def confirmed_facts(layout, context):
-    detected = {}
-    for fact in layout.get("facts") or []:
-        if fact.get("confirm"):
-            found = context.facts.get(fact.get("key"))
-            detected[fact.get("key")] = found.value if found is not None and found.found else None
-    return detected
-
-
-# What the user can correct a confirmed fact to: [(value, label)], taken from
+# What the user can choose for a fact: [(value, label)], taken from
 # the list the fact is read from. A value from a fixed set of choices is its
 # own label; any other is labelled with the row's first search column, in the
 # reader's language when the list has one row per language.

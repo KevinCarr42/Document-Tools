@@ -523,8 +523,7 @@ class TestStaffFormatPage:
         _button(page, "Check document").click().run()
         next(box for box in page.selectbox if box.label == "Series").select("data_fish").run()
         _button(page, "Check again").click().run()
-        result = page.session_state["format_result"]
-        assert result["confirmed"]["series"] == "data_fish"
+        assert page.session_state["format_inputs"]["series"] == "data_fish"
         assert len(FormatRunRepository(staff_db).recent()) == 2
 
     def test_the_check_waits_for_the_series_and_language(self, staff_db, good_bytes):

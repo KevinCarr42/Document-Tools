@@ -7,13 +7,13 @@ from streamlit.testing.v1 import AppTest
 
 from src.formatting.definitions import seed_bundle
 from src.formatting.report import (
-    confirm_choices, confirmed_facts, outcomes_from_records, render_text, to_records,
+    confirm_choices, outcomes_from_records, render_text, to_records,
 )
 from src.formatting.runner import build_context, run_workflow
 from src.repositories import AppSettingRepository, FormatRunRepository
 from src.subprocess_helpers import run_format
 from tests.test_formatting_layout import (
-    CITATION_EN, FILL_EN, LAYOUT, LISTS, ROOT, SEED, _fill, _save, _template,
+    CITATION_EN, FILL_EN, LAYOUT, LISTS, ROOT, SEED, _fill, _template,
 )
 from tests.test_formatting_seed import AUTHOR
 
@@ -69,14 +69,6 @@ class TestConfirmedFacts:
         facts = build_context(_template("en"), LAYOUT, LISTS, inputs={"issn": "typed"}).facts
         assert facts["issn"].value == "1488-5379"
 
-    def test_detected_values_are_reported(self, filled_bytes):
-        context = build_context(filled_bytes, LAYOUT, LISTS)
-        assert confirmed_facts(LAYOUT, context) == {"series": "tech_fish", "language": "en"}
-        document = Document()
-        document.add_paragraph("A memo.")
-        context = build_context(_save(document), LAYOUT, LISTS)
-        assert confirmed_facts(LAYOUT, context) == {"series": None, "language": None}
-
     def test_choices_are_labelled_in_the_readers_language(self):
         english = dict(confirm_choices(SERIES_FACT, LISTS, "en"))
         french = dict(confirm_choices(SERIES_FACT, LISTS, "fr"))
@@ -118,17 +110,17 @@ class TestRecords:
 class TestRunFormat:
     def test_returns_the_document_and_results(self, author_db, filled_bytes):
         docx_bytes, results = run_format(filled_bytes, "report.docx", "secondary_author", author_db)
-        assert results["confirmed"] == {"series": "tech_fish", "language": "en"}
         assert len(results["records"]) == 62
         assert Document(io.BytesIO(docx_bytes)).paragraphs
 
     def test_options_reach_the_run(self, author_db, filled_bytes):
         _, results = run_format(
             filled_bytes, "report.docx", "secondary_author", author_db,
-            stage_keys=["colophon_page"], apply_fixes=False, inputs={"language": "fr"},
+            stage_keys=["colophon_page"], apply_fixes=False, inputs={"series": "data_fish"},
         )
         assert {record["stage"] for record in results["records"]} == {"colophon_page"}
-        assert results["confirmed"]["language"] == "fr"
+        statuses = {record["rule"]: record["status"] for record in results["records"]}
+        assert statuses["issn_matches_series"] == "problem"
 
     def test_failure_raises(self, author_db, filled_bytes):
         with pytest.raises(RuntimeError):
@@ -235,7 +227,7 @@ class TestAuthorPage:
         series.select("data_fish").run()
         _button(page, "Check again").click().run()
         result = page.session_state["author_result"]
-        assert result["confirmed"]["series"] == "data_fish"
+        assert page.session_state["author_inputs"]["series"] == "data_fish"
         statuses = {record["rule"]: record["status"] for record in result["records"]}
         assert statuses["issn_matches_series"] == "problem"
 
@@ -406,3 +398,22 @@ class TestTemplateDownloads:
         assert len(labels) == 2
         assert labels[0].endswith("English (tech-eng.docx)")
         assert labels[1].endswith("French (tech-fra.docx)")
+
+    # Streamlit reads the file when the button is clicked, in a thread other
+    # than the page's.
+    def test_a_template_is_read_when_clicked(self, author_db, monkeypatch):
+        from streamlit.runtime.media_file_manager import MediaFileManager
+        from src.repositories import TemplateRepository
+        reads = []
+        add_deferred = MediaFileManager.add_deferred
+
+        def keep(manager, data, *args, **kwargs):
+            reads.append(data)
+            return add_deferred(manager, data, *args, **kwargs)
+
+        monkeypatch.setattr(MediaFileManager, "add_deferred", keep)
+        templates = TemplateRepository(author_db)
+        templates.set_active(templates.add("secondary", "tech_fish", "en", "tech-eng.docx", b"en", {}, "user"), True)
+        page = _page()
+        assert not page.exception
+        assert [read() for read in reads] == [b"en"]

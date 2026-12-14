@@ -95,10 +95,9 @@ class TestRepositories:
             ({"en": "Both", "fr": ""}, ["a", "b"]), ({"en": "", "fr": "Les deux"}, ["b", "c"]),
         ]
         repository.rename(first, {"en": "Both of them", "fr": "Les deux"})
-        assert repository.get(first).name == {"en": "Both of them", "fr": "Les deux"}
+        assert repository.list()[0].name == {"en": "Both of them", "fr": "Les deux"}
         repository.delete(first)
-        assert repository.get(first) is None
-        assert len(repository.list()) == 1
+        assert [item.name for item in repository.list()] == [{"en": "", "fr": "Les deux"}]
 
     def test_a_run_names_the_workflows_run_together(self, tmp_path):
         repository = FormatRunRepository(str(tmp_path / "r.db"))
@@ -189,6 +188,13 @@ class TestFormatPage:
         assert not page.exception
         assert f"### {PROCESSING_NAME}" in _shown(page)
 
+    def test_the_kind_of_document_stays_chosen_when_a_workflow_is_added(self, staff_db):
+        page = _choose_facts(_page(format_workflow="secondary_processing"))
+        page.multiselect(key="format_also_secondary_processing").select("secondary_author").run()
+        assert not page.exception
+        boxes = {box.label: box.value for box in page.selectbox}
+        assert (boxes["Series"], boxes["Report language"]) == ("tech_fish", "en")
+
     def test_a_saved_combination_is_offered_to_everyone(self, staff_db):
         page = _page(format_workflow="secondary_processing")
         page.multiselect(key="format_also_secondary_processing").select("secondary_author").run()
@@ -252,8 +258,7 @@ class TestSettings:
         assert [warning.value.startswith("Can't run") for warning in view.warning] == [True]
         view.text_input(key=f"fmt_comb_{combination_id}_fr").set_value("Les deux")
         next(button for button in view.button if button.key and button.key.startswith(f"FormSubmitter:fmt_comb_{combination_id}_form")).click().run()
-        assert repository.get(combination_id).name == {"en": "Both", "fr": "Les deux"}
+        assert repository.list()[0].name == {"en": "Both", "fr": "Les deux"}
         assert "Name saved." in view.success[0].value
         view.button(key=f"fmt_comb_{broken}_delete").click().run()
-        assert repository.get(broken) is None
-        assert repository.get(combination_id) is not None
+        assert [item.id for item in repository.list()] == [combination_id]

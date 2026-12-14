@@ -144,6 +144,12 @@ def _render_new_template(db_path, template, current, key_labels, region_labels):
                 st.rerun()
 
 
+# Read only when its button is clicked. Streamlit calls this from another
+# thread, and a database connection only works in the thread that opened it.
+def _template_docx(db_path, template_id):
+    return TemplateRepository(db_path).get_docx(template_id)
+
+
 def _render_template(db_path, template, key_labels, region_labels):
     templates = TemplateRepository(db_path)
     line = _template_line(template, key_labels)
@@ -161,7 +167,7 @@ def _render_template(db_path, template, key_labels, region_labels):
         _render_derived(template, region_labels)
         st.download_button(
             label=t("fmt.tpl.download", filename=template.filename),
-            data=templates.get_docx(template.id),
+            data=lambda: _template_docx(db_path, template.id),
             file_name=template.filename,
             mime=DOCX_MIME,
             type="tertiary",

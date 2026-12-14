@@ -129,7 +129,9 @@ def _choice_label(labels, value):
 # What kind of document this is (series, language), chosen by the user before
 # the check rather than guessed from the file. Returns (selections, whether
 # everything is chosen); selections are key -> value, and the check takes them
-# as inputs, which win over what it reads from the document.
+# as inputs, which win over what it reads from the document. The boxes belong
+# to the kind of document, so a choice stays when the user switches between
+# workflows for it or adds one to run alongside.
 def render_fact_choices(workflow, key_prefix, disabled):
     facts = [fact for fact in (workflow.layout or {}).get("facts") or [] if fact.get("confirm")]
     if not facts:
@@ -146,7 +148,7 @@ def render_fact_choices(workflow, key_prefix, disabled):
                 index=None,
                 format_func=lambda value, labels=labels: _choice_label(labels, value),
                 placeholder=t("author.confirm_placeholder"),
-                key=f"{key_prefix}_fact_{workflow.slug}_{fact['key']}",
+                key=f"{key_prefix}_fact_{workflow.publication_type or workflow.slug}_{fact['key']}",
                 disabled=disabled,
             )
     return selections, all(value is not None for value in selections.values())
@@ -191,7 +193,6 @@ def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes,
         "slug": workflow.slug,
         "docx": checked_bytes,
         "records": results["records"],
-        "confirmed": results["confirmed"],
         "metadata": results.get("metadata"),
         "run_id": run_id,
         "ticked": set(),

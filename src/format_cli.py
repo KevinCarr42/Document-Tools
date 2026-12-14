@@ -6,7 +6,7 @@ from pathlib import Path
 from src.dmapps import DmAppsError, as_values, fetch_publication_metadata
 from src.formatting.ai import MODEL_TASK, make_asker
 from src.formatting.definitions import expand_includes, load_workflow
-from src.formatting.report import confirmed_facts, render_text, to_records
+from src.formatting.report import render_text, to_records
 from src.formatting.runner import run_workflow
 from src.formatting.templates import load_templates
 from src.helpers import MODEL_MODES, track_run
@@ -83,7 +83,7 @@ def main():
     ai = make_asker(args.db, args.model_mode) if args.ai else None
     # A run that makes no model calls writes nothing to the runs table.
     with track_run(MODEL_TASK, args.db, args.model_mode, args.usage_id):
-        docx_bytes, outcomes, context = run_workflow(
+        docx_bytes, outcomes, _ = run_workflow(
             definition, layout, Path(args.input).read_bytes(),
             lists=lists,
             second_bytes=Path(args.second).read_bytes() if args.second else None,
@@ -98,10 +98,7 @@ def main():
     if args.output:
         Path(args.output).write_bytes(docx_bytes)
     if args.results_out:
-        results = {
-            "records": to_records(outcomes), "confirmed": confirmed_facts(layout, context),
-            "metadata": metadata_status,
-        }
+        results = {"records": to_records(outcomes), "metadata": metadata_status}
         Path(args.results_out).write_text(json.dumps(results, ensure_ascii=False), encoding="utf-8")
     report = render_text(definition, outcomes, args.lang)
     if args.report_out:

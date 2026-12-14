@@ -444,6 +444,24 @@ class TestTemplateAndLayoutScreens:
         assert not TemplateRepository(db_path).list("secondary")[0].active
         assert "(not in use)" in _shown(view)
 
+    # Streamlit reads the file when the button is clicked, in a thread other
+    # than the page's.
+    def test_a_template_is_read_when_clicked(self, db_path, monkeypatch):
+        from streamlit.runtime.media_file_manager import MediaFileManager
+        reads = []
+        add_deferred = MediaFileManager.add_deferred
+
+        def keep(manager, data, *args, **kwargs):
+            reads.append(data)
+            return add_deferred(manager, data, *args, **kwargs)
+
+        monkeypatch.setattr(MediaFileManager, "add_deferred", keep)
+        repository = TemplateRepository(db_path)
+        repository.set_active(repository.add("secondary", "tech_fish", "en", "tech_en.docx", b"en", {}, "user"), True)
+        view = _view("templates")
+        assert not view.exception
+        assert [read() for read in reads] == [b"en"]
+
     def test_a_new_template_is_checked_before_it_is_used(self, db_path):
         repository = TemplateRepository(db_path)
         current = repository.add("secondary", "tech_fish", "en", "old.docx", b"old", {"regions": {"cover_page": "Old"}}, "user")

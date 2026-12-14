@@ -162,6 +162,21 @@ class TestPromptUsage:
         assert any(caption.startswith("Used by: Secondary publications") for caption in captions)
         assert "Not used by any formatting workflow." in captions
 
+    def test_deleting_a_formatting_prompt_in_use_warns(self, db_path, monkeypatch):
+        PromptRepository(db_path).save_version("format_addresses", "body", author="test", category="format")
+        monkeypatch.setattr("src.views.settings_prompts.DB_PATH", db_path)
+        view = AppTest.from_function(_render_proofreader_prompts, default_timeout=60)
+        view.session_state["lang"] = "en"
+        view.session_state["is_admin"] = True
+        view.session_state["prompts_open_section"] = "format"
+        view.run()
+        view.button(key="delete_prompt__format_addresses").click().run()
+        assert not view.exception
+        errors = [error.value for error in view.error]
+        assert len(errors) == 1
+        assert errors[0].startswith("In use by: Secondary publications")
+        assert "Settings › Formatting workflows" in errors[0]
+
 
 class TestPromptsPage:
     def test_the_summary_card_opens_the_summaries_section(self, db_path):

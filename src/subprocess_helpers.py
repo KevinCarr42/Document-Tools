@@ -119,8 +119,8 @@ def run_shrink(source, filename, target_bytes=None, maintain_image_quality=True,
         return out
 
 
-# Returns (docx_bytes, results). results is {"records": [...], "confirmed":
-# {...}} as written by format_cli.
+# Returns (docx_bytes, results). results is {"records": [...], "metadata":
+# ...} as written by format_cli.
 # bundle, when given, is an export bundle to run the workflow from in place
 # of what is published (unpublished changes being tried out).
 # second, when given, is the same publication in the other language.

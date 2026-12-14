@@ -565,6 +565,10 @@ def combine_workflows(parts):
         wanted = body.get("second_document", "none")
         if SECOND_DOCUMENT_RANK.index(wanted) > SECOND_DOCUMENT_RANK.index(second_document):
             second_document = wanted
+    # A box no stage list limits is shown whichever stages are ticked.
+    for item in inputs.values():
+        if not item["stages"]:
+            del item["stages"]
     options_list = [body.get("options") or {} for _, body in parts]
     options = {
         "apply_fixes_default": any(options.get("apply_fixes_default", True) for options in options_list),
@@ -578,8 +582,7 @@ def combine_workflows(parts):
     return {
         "name": {language: " + ".join(pick(name, language) for name in names) for language in ("en", "fr")},
         "stages": stages,
-        "inputs": [dict(item) if item["stages"] else {key: value for key, value in item.items() if key != "stages"}
-                   for item in inputs.values()],
+        "inputs": list(inputs.values()),
         "options": options,
         "second_document": second_document,
     }
