@@ -379,3 +379,30 @@ class TestSizePrompt:
         _button(page, "Check my document").click().run()
         assert not page.exception
         assert len(page.session_state["author_result"]["docx"]) < len(large_bytes)
+
+
+class TestTemplateDownloads:
+    def test_no_templates_no_list(self, author_db):
+        page = _page()
+        assert not page.exception
+        assert not [expander for expander in page.expander if expander.label.startswith("Word templates")]
+
+    def test_the_templates_in_use_are_offered(self, author_db):
+        from src.repositories import TemplateRepository
+        templates = TemplateRepository(author_db)
+        french = templates.add("secondary", "tech_fish", "fr", "tech-fra.docx", b"fr", {"regions": {}}, "user")
+        english = templates.add("secondary", "tech_fish", "en", "tech-eng.docx", b"en", {"regions": {}}, "user")
+        templates.set_active(french, True)
+        templates.set_active(english, True)
+        # A new upload is not offered until it is put into use.
+        templates.add("secondary", "data_fish", "en", "data-eng.docx", b"new", {"regions": {}}, "user")
+        page = _page()
+        assert not page.exception
+        assert [expander.label for expander in page.expander if expander.label.startswith("Word")] == [
+            "Word templates (2)",
+        ]
+        buttons = [element for element in page.get("download_button")]
+        labels = [button.proto.label for button in buttons]
+        assert len(labels) == 2
+        assert labels[0].endswith("English (tech-eng.docx)")
+        assert labels[1].endswith("French (tech-fra.docx)")

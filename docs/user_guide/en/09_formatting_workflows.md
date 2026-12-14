@@ -173,4 +173,5 @@ through two steps before any check uses it:
    compare with. Then select **Start using this template**, or **Delete** it.
 
 Earlier templates are kept under **Templates in use and earlier ones**, where
-**Use again** brings one back.
+**Use again** brings one back. The templates in use are also offered to
+authors as downloads in the author app.

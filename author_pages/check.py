@@ -4,10 +4,11 @@ from pathlib import Path
 import streamlit as st
 
 from src.formatting.report import pick, render_text
+from src.formatting.templates import template_labels
 from src.i18n import get_lang, t
 from src.page_state import PageState
 from src.proofreader import DEFAULT_DB_PATH
-from src.repositories import AppSettingRepository
+from src.repositories import AppSettingRepository, TemplateRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import language_button
@@ -17,6 +18,35 @@ logger = logging.getLogger("doc_tools.author")
 
 DB_PATH = str(DEFAULT_DB_PATH)
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+# The Word templates in use for the kind of document the checklist is for.
+# A file is only read from the database when its button is clicked.
+def _render_templates(workflow, language, disabled):
+    repository = TemplateRepository(DB_PATH)
+    templates = [template for template in repository.list(workflow.publication_type or "") if template.active]
+    if not templates:
+        return
+    labels = template_labels(workflow.layout or {}, workflow.lists, language)
+    templates.sort(key=lambda template: (labels.get(template.template_key, template.template_key), template.language))
+    with st.expander(t("author.templates", count=len(templates))):
+        st.caption(t("author.templates_caption"))
+        for template in templates:
+            st.download_button(
+                label=t(
+                    "author.template_row",
+                    name=labels.get(template.template_key, template.template_key),
+                    language=t(f"author.language_{template.language}"),
+                    filename=template.filename,
+                ),
+                data=lambda template_id=template.id: repository.get_docx(template_id),
+                file_name=template.filename,
+                mime=DOCX_MIME,
+                type="tertiary",
+                icon=":material/download:",
+                key=f"author_template_{template.id}",
+                disabled=disabled,
+            )
+
 
 _, col, _ = st.columns([1, 6, 1])
 with col:
@@ -46,6 +76,7 @@ with col:
     description = pick(definition.get("description"), language)
     if description:
         st.caption(description)
+    _render_templates(workflow, language, running)
     facts, facts_chosen = render_fact_choices(workflow, "author", running)
 
     uploaded = st.file_uploader(

@@ -2,29 +2,14 @@ import streamlit as st
 
 from src.formatting.definitions import DefinitionRepository
 from src.formatting.editing import layout_and_lists
-from src.formatting.report import confirm_choices, pick
-from src.formatting.templates import compare_derived, derive
+from src.formatting.report import pick
+from src.formatting.templates import compare_derived, derive, template_labels
 from src.i18n import get_lang, t
 from src.repositories import TemplateRepository
 from src.views.formatting_versions import AUTHOR, flash
 
 LANGUAGES = ("en", "fr")
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-
-
-# What a template can be for: the choices of the first value the layout asks
-# the user to confirm, other than the language (the series, for secondary
-# publications). Empty when the layout has no such value. A "template" fact
-# that looks up a list adds that list's templates (the FSAR and FSRR).
-def _template_keys(layout, lists, language):
-    keys = {}
-    for fact in layout.get("facts") or []:
-        if not keys and fact.get("confirm") and fact.get("key") != "language":
-            keys = dict(confirm_choices(fact, lists, language))
-        if fact.get("key") == "template" and fact.get("list"):
-            extra = {"list": fact["list"], "returns": fact.get("column"), "columns": ["label"]}
-            keys.update(confirm_choices(extra, lists, language))
-    return keys
 
 
 def _derive(docx_bytes, layout):
@@ -199,7 +184,7 @@ def render_templates(db_path):
         t("fmt.tpl.layout"), options=list(layouts), format_func=lambda value: layouts[value], key="fmt_tpl_layout",
     )
     layout, lists = layout_and_lists(db_path, publication_type)
-    key_labels = _template_keys(layout, lists, language)
+    key_labels = template_labels(layout, lists, language)
     region_labels = {
         region.get("key"): pick(region.get("label"), language) or region.get("key")
         for region in layout.get("regions") or []

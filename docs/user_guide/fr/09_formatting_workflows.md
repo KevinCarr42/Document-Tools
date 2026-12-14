@@ -199,4 +199,6 @@ un à jour, passe par deux étapes avant qu'une vérification l'utilise :
    Sélectionnez ensuite **Commencer à utiliser ce modèle**, ou **Supprimer**.
 
 Les modèles précédents sont conservés sous **Modèles utilisés et
-précédents**, où **Utiliser de nouveau** en ramène un.
+précédents**, où **Utiliser de nouveau** en ramène un. Les modèles utilisés
+sont aussi offerts aux auteurs, à télécharger dans l'application pour les
+auteurs.

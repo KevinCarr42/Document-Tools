@@ -512,8 +512,8 @@ class TestOnTheTemplates:
         assert context.facts["template"].value == template
 
     def test_the_fisheries_templates_are_offered_for_upload(self):
-        from src.views.formatting_templates import _template_keys
-        keys = _template_keys(LAYOUT, LISTS, "en")
+        from src.formatting.templates import template_labels
+        keys = template_labels(LAYOUT, LISTS, "en")
         assert keys["fsar"] == "Fisheries Science Advisory Report (FSAR)"
         assert keys["sar"] == "Science Advisory Report"
         assert list(keys)[:3] == ["sar", "srr", "res"]

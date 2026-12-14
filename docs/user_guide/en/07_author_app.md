@@ -21,6 +21,11 @@ and share that link with authors.
 7. They download the corrected document (if anything was fixed) and the
    **completed checklist**.
 
+Under the checklist, **Word templates** lists the templates in use for that
+kind of document, from Settings › Formatting › Templates, to download and start
+from. A new template appears there once it is put into use. The list is hidden
+when there are none.
+
 The app opens in French when the author's browser is set to French, and has the
 same **Français** / **English** button in the top-right corner.
 

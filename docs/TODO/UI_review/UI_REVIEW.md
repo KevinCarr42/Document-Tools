@@ -604,7 +604,8 @@ Each change below removes a section or a "but" from the guide:
    "Start using this template". Step 2 shows, per new upload, what changed from the template in
    use for the same series and language (text per part, parts lost or gained, styles, images),
    with Delete for never-used uploads. The seed script puts its first templates into use directly.
-   Not done: offering the templates in use as downloads in the author app.
+   **Done 2026-12-14:** the author app lists the templates in use for the chosen checklist's kind of
+   document under "Word templates", each as a download (the file is read only when clicked).
 6. **French acronym:** **SCAS.** **Done:** the Clean-up template strings and the Clean-up seed now
    say SCAS. Word style names in `csas_publication.json` and the publication-number pattern in
    `elements.py` keep SCCS, since they match text inside real documents. Databases that already

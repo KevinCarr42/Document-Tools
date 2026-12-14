@@ -23,6 +23,11 @@ pour les auteurs** et communiquez ce lien aux auteurs.
 7. Ils téléchargent le document corrigé (si quelque chose a été corrigé) et la
    **liste de vérification remplie**.
 
+Sous la liste de vérification, **Modèles Word** énumère les modèles utilisés
+pour ce type de document, tirés de Paramètres › Mise en forme › Modèles, à
+télécharger pour commencer un document. Un nouveau modèle y apparaît dès qu'il
+est mis en service. La liste est masquée quand il n'y en a aucun.
+
 L'application s'ouvre en français quand le navigateur de l'auteur est réglé en
 français, et elle a le même bouton **English** / **Français** en haut à
 droite.
