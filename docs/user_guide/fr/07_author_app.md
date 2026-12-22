@@ -8,6 +8,11 @@ pour les auteurs** et communiquez ce lien aux auteurs.
 
 ## Ce que voient les auteurs
 
+La page a deux onglets : **Vérifier la mise en forme de mon document** et
+**Télécharger un modèle**.
+
+Pour vérifier un document :
+
 1. Ils choisissent une **Liste de vérification**. Ce sont les flux de travail de
    mise en forme offerts aux auteurs (voir
    [Créer des flux de mise en forme](help?topic=formatting_workflows)).
@@ -20,13 +25,19 @@ pour les auteurs** et communiquez ce lien aux auteurs.
    modifié.
 6. **Vérifier mon document** lance la vérification et affiche le même genre de
    rapport que la page Mise en forme.
-7. Ils téléchargent le document corrigé (si quelque chose a été corrigé) et la
-   **liste de vérification remplie**.
+7. Ils téléchargent le document et la **liste de vérification remplie**. Le
+   document contient des commentaires Word sur ce qui a été corrigé et ce qui est
+   à vérifier, sauf s'ils désactivent **Inclure des commentaires sur les
+   changements dans le document**. Si rien n'a été corrigé, la page l'indique et
+   seule la copie avec commentaires est offerte.
 
-Sous la liste de vérification, **Modèles Word** énumère les modèles utilisés
-pour ce type de document, tirés de Paramètres › Mise en forme › Modèles, à
-télécharger pour commencer un document. Un nouveau modèle y apparaît dès qu'il
-est mis en service. La liste est masquée quand il n'y en a aucun.
+La plupart des éléments des listes sont à corriger par l'auteur. Seuls quelques
+éléments sont corrigés automatiquement; il est donc fréquent que rien ne l'ait
+été.
+
+**Télécharger un modèle** énumère les modèles utilisés, tirés de Paramètres ›
+Mise en forme › Modèles, à télécharger pour commencer un document. Un nouveau
+modèle y apparaît dès qu'il est mis en service.
 
 L'application s'ouvre en français quand le navigateur de l'auteur est réglé en
 français, et elle a le même bouton **English** / **Français** en haut à

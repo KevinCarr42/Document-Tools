@@ -601,7 +601,7 @@ class TestReport:
     def test_text_report_in_each_language(self, outcomes):
         english = render_text(AUTHOR_WORKFLOW, outcomes, "en")
         assert "4 passed · 0 to check · 1 problems · 1 to confirm by hand" in english
-        assert "[PROBLEM] isbn" in english
+        assert "[PROBLEM] Not met: isbn" in english
         assert "The isbn is not in the expected form." in english
         assert "Found: 978-0-660-12345-6" in english
         assert "Look at every figure." in english
@@ -621,7 +621,7 @@ class TestTranslations:
         used = set()
         for name in (
                 "formatting/rule_types.py", "formatting/runner.py", "formatting/report.py",
-                "formatting/comments.py", "views/format_report.py",
+                "formatting/comments.py", "formatting/changes.py", "views/format_report.py",
         ):
             source = (ROOT / "src" / name).read_text(encoding="utf-8")
             used.update(re.findall(r"""["'](formatting\.\w+)["']""", source))

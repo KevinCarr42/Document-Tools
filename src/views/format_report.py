@@ -1,7 +1,7 @@
 import streamlit as st
 
 from src.formatting.report import (
-    OUTCOME_MESSAGES, counts, essential_problems, finding_text, pick, problems_text,
+    OUTCOME_MESSAGES, counts, essential_problems, finding_text, outcome_title, pick, problems_text,
     review_outcome, stage_name, translator,
 )
 from src.i18n import get_lang
@@ -17,8 +17,7 @@ _STATUS_STYLES = {
 
 def _render_outcome(outcome, translate, language):
     label_key, colour, icon = _STATUS_STYLES[outcome.status]
-    title = pick(outcome.rule.get("title"), language)
-    st.markdown(f":{colour}[{icon} **{translate(label_key)}**] &nbsp; {title}")
+    st.markdown(f":{colour}[{icon} **{translate(label_key)}**] &nbsp; {outcome_title(outcome, language)}")
     details = []
     for finding in outcome.findings:
         details.append(finding_text(finding, translate, language))

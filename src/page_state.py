@@ -1,4 +1,8 @@
+import time
+
 import streamlit as st
+
+from src.i18n import t
 
 # Keys in st.session_state that hold finished result data for each page. When
 # the user leaves a page, that page's keys are popped to free memory. Keys
@@ -18,8 +22,10 @@ PAGE_RESULT_KEYS = {
         "translate_format_after",
         "translate_job",
         "translate_job_messages",
+        "translate_job_started",
+        "translate_job_seconds",
     ],
-    "proofread": ["proofread_result", "proofread_job", "proofread_job_messages"],
+    "proofread": ["proofread_result", "proofread_job", "proofread_job_messages", "proofread_job_started", "proofread_job_seconds"],
     "shrink": [
         "shrunk_bytes",
         "shrunk_name",
@@ -28,18 +34,23 @@ PAGE_RESULT_KEYS = {
         "shrunk_target_bytes",
         "shrink_job",
         "shrink_job_messages",
+        "shrink_job_started",
+        "shrink_job_seconds",
     ],
     "format": [
         "formatted_bytes",
         "formatted_name",
         "formatted_file_id",
         "formatted_pipeline_results",
+        "formatted_original_texts",
         "format_inputs",
         "format_result",
         "format_job",
         "format_job_messages",
+        "format_job_started",
+        "format_job_seconds",
     ],
-    "summary": ["summary_result", "summary_job", "summary_job_messages"],
+    "summary": ["summary_result", "summary_job", "summary_job_messages", "summary_job_started", "summary_job_seconds"],
     # The author app's only page (author_app.py); not a tab of the staff app.
     "author": [
         "author_file_id",
@@ -50,6 +61,8 @@ PAGE_RESULT_KEYS = {
         "author_result",
         "author_job",
         "author_job_messages",
+        "author_job_started",
+        "author_job_seconds",
     ],
 }
 
@@ -81,12 +94,21 @@ PAGE_UPLOADER_KEYS = {
 }
 
 
+# "Completed in 1 min 5 s."
+def show_seconds(seconds):
+    minutes, rest = divmod(max(1, round(seconds)), 60)
+    took = f"{minutes} min {rest} s" if minutes else f"{rest} s"
+    st.caption(f":material/timer: {t('common.completed_in', time=took)}")
+
+
 class PageState:
     def __init__(self, page):
         self.page = page
         self.result_keys = PAGE_RESULT_KEYS[page]
         self.job_key = f"{page}_job"
         self.messages_key = f"{page}_job_messages"
+        self.started_key = f"{page}_job_started"
+        self.seconds_key = f"{page}_job_seconds"
     
     def init(self):
         # First render of the page: every result key starts empty.
@@ -122,6 +144,7 @@ class PageState:
     def start_job(self, job="run"):
         st.session_state[self.job_key] = job
         st.session_state[self.messages_key] = []
+        st.session_state[self.started_key] = time.time()
         st.rerun()
     
     def report(self, kind, message):
@@ -142,5 +165,23 @@ class PageState:
         # can never leave the controls disabled.
         if not self.job_running():
             return
+        self._keep_seconds()
         st.session_state[self.job_key] = None
         st.rerun()
+
+    # How long each job took, {job: seconds}. A failed job leaves the time of
+    # the result that is still on the page.
+    def _keep_seconds(self):
+        messages = st.session_state.get(self.messages_key) or []
+        started = st.session_state.get(self.started_key)
+        if started is None or any(kind == "error" for kind, _ in messages):
+            return
+        seconds = dict(st.session_state.get(self.seconds_key) or {})
+        seconds[st.session_state[self.job_key]] = time.time() - started
+        st.session_state[self.seconds_key] = seconds
+
+    # Drawn with a job's result, where its timer was while it ran.
+    def show_job_time(self, job="run"):
+        seconds = (st.session_state.get(self.seconds_key) or {}).get(job)
+        if seconds is not None:
+            show_seconds(seconds)

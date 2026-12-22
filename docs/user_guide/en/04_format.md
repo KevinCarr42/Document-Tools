@@ -73,8 +73,10 @@ The summary line counts each kind of result, for example *15 passed · 2 to
 check · 0 problems · 6 to confirm by hand*. A short legend under it explains
 the kinds:
 
-- **Problem**: the document doesn't meet the item. Fix it.
-- **Check this**: something may be wrong; look and decide.
+- **Problem**: says what is wrong, for example *The cover page does not name any of
+  the seven report series*. Fix it.
+- **Check this**: says what to look at, for example *Check that the cover page
+  names one of the seven report series*. Something may be wrong; look and decide.
 - **Corrected**: fixed automatically in the downloadable copy.
 - **To confirm by hand**: the app can't check this item. These are listed, each
   with an empty `[ ]`, in the report you download. Only the ones with a value to
@@ -89,10 +91,13 @@ fall or what the final PDF looks like.
 
 ## Downloads
 
-- **Download the corrected document**: appears when something was fixed.
-- **Download … (what was found, as Word comments)**: a copy of the document
-  with each problem written as a comment on its paragraph. Delete the comments
-  before the document goes any further.
+- **Download the corrected document**: appears when something was fixed. When
+  nothing was, the page says so.
+- **Include comments about the changes in the document**: turn this on to
+  download the document with Word comments. Each paragraph that was corrected
+  says what was changed and for which item, and each problem or thing to check
+  is on its paragraph. This also works when nothing was fixed. Delete the
+  comments before the document goes any further.
 - **Download the report**: the full checklist as a text file: what was found, and
   the items to confirm by hand.
 

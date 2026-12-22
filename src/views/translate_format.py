@@ -79,6 +79,7 @@ def render_format_check(page_state, running, job, read_document, name, second=No
             page_state.finish_job()
 
         if result is not None:
+            page_state.show_job_time(job)
             outcomes = render_result(workflow, result)
             report_name = f"{Path(name).stem}_report.txt"
             st.download_button(

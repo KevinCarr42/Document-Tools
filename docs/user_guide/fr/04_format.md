@@ -82,8 +82,11 @@ La ligne de sommaire compte chaque type de résultat, par exemple *15 réussis �
 2 à vérifier · 0 problèmes · 6 à confirmer à la main*. Une courte légende
 dessous explique chaque type :
 
-- **Problème** : le document ne respecte pas l'élément. Corrigez-le.
-- **À vérifier** : quelque chose est peut-être fautif; regardez et décidez.
+- **Problème** : dit ce qui ne va pas, par exemple *La page couverture ne nomme
+  aucune des sept collections de rapports*. Corrigez-le.
+- **À vérifier** : dit quoi regarder, par exemple *Vérifiez que la page
+  couverture nomme l'une des sept collections de rapports*. Quelque chose est
+  peut-être fautif; regardez et décidez.
 - **Corrigé** : corrigé automatiquement dans la copie à télécharger.
 - **À confirmer à la main** : l'application ne peut pas vérifier cet élément.
   Ces éléments figurent, avec un `[ ]` vide, dans le rapport à télécharger. Seuls
@@ -99,10 +102,13 @@ voit pas la mise en page ni l'apparence du PDF final.
 ## Téléchargements
 
 - **Télécharger le document corrigé** : apparaît quand quelque chose a été
-  corrigé.
-- **Télécharger … (ce qui a été relevé, en commentaires Word)** : une copie du
-  document où chaque problème est inscrit en commentaire sur son paragraphe.
-  Supprimez les commentaires avant que le document aille plus loin.
+  corrigé. Sinon, la page l'indique.
+- **Inclure des commentaires sur les changements dans le document** : activez
+  cette option pour télécharger le document avec des commentaires Word. Chaque
+  paragraphe corrigé indique ce qui a changé et pour quel élément, et chaque
+  problème ou point à vérifier figure sur son paragraphe. L'option fonctionne
+  aussi quand rien n'a été corrigé. Supprimez les commentaires avant que le
+  document aille plus loin.
 - **Télécharger le rapport** : la liste complète en fichier texte : ce qui a été
   relevé et les éléments à confirmer à la main.
 

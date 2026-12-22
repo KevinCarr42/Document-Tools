@@ -118,6 +118,29 @@ class TestJobs:
         page_state.finish_job()
         assert reruns == []
     
+    def test_the_time_a_job_took_is_kept(self, fake_session_state, reruns, monkeypatch):
+        shown = []
+        clock = iter([100.0, 142.4, 200.0, 265.0, 300.0, 301.0])
+        monkeypatch.setattr("time.time", lambda: next(clock))
+        monkeypatch.setattr("streamlit.caption", shown.append)
+        fake_session_state["lang"] = "en"
+        page_state = PageState("translate")
+        page_state.init()
+        page_state.show_job_time("translate")
+        assert shown == []
+        for job in ("translate", "proofread"):
+            page_state.start_job(job)
+            page_state.finish_job()
+        page_state.show_job_time("translate")
+        page_state.show_job_time("proofread")
+        assert [text.split("Completed in ")[1] for text in shown] == ["42 s", "1 min 5 s"]
+        # A job that failed keeps the time of the result still on the page.
+        page_state.start_job("translate")
+        page_state.report("error", "failed")
+        page_state.finish_job()
+        page_state.show_job_time("translate")
+        assert shown[-1].endswith("42 s")
+
     def test_messages_wait_for_the_job_to_finish_and_show_once(self, fake_session_state, reruns, monkeypatch):
         shown = []
         monkeypatch.setattr("streamlit.error", shown.append)

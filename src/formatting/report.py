@@ -1,7 +1,10 @@
 from functools import partial
 
+from src.formatting.changes import Change
 from src.formatting.rule_types import Finding
 from src.formatting.runner import Outcome
+from src.formatting.snapshot import unaccent
+from src.formatting.wording import CHECK_TITLES, PROBLEM_TITLES, SENTENCE_TITLES
 from src.i18n import TRANSLATIONS
 
 # In the order the summary line lists them.
@@ -36,6 +39,35 @@ def pick(text, language):
     return text
 
 
+def _check_that(title, language):
+    # The first letter becomes lowercase, but not in "ISSN" or "DFO".
+    if not title[1:2].isupper():
+        title = title[:1].lower() + title[1:]
+    if language == "fr" and unaccent(title[:1]) in "aeiou":
+        return f"Vérifiez qu'{title}"
+    if language == "fr":
+        return f"Vérifiez que {title}"
+    return f"Check that {title}"
+
+
+# The title of a result: what is wrong for a problem, "Check that ..." for
+# something to check, and the item's own title for the rest (see wording.py).
+def outcome_title(outcome, language):
+    title = pick(outcome.rule.get("title"), language) or ""
+    english = pick(outcome.rule.get("title"), "en")
+    position = 1 if language == "fr" else 0
+    if outcome.status == "problem":
+        if english in PROBLEM_TITLES:
+            return PROBLEM_TITLES[english][position]
+        return _translate(language, "formatting.title_not_met", title=title)
+    if outcome.status == "check_this":
+        if english in CHECK_TITLES:
+            return CHECK_TITLES[english][position]
+        if english in PROBLEM_TITLES or english in SENTENCE_TITLES:
+            return _check_that(title, language)
+    return title
+
+
 def finding_text(finding, translate, language):
     params = {key: pick(value, language) for key, value in finding.params.items()}
     return translate(finding.message, **params)
@@ -68,6 +100,7 @@ def to_records(outcomes):
                 {"message": finding.message, "params": finding.params, "excerpt": finding.excerpt}
                 for finding in outcome.findings
             ],
+            "changes": [list(change) for change in outcome.changes],
         }
         for outcome in outcomes
     ]
@@ -92,7 +125,8 @@ def outcomes_from_records(definition, records):
             Finding(finding["message"], finding["params"], finding["excerpt"])
             for finding in record["findings"]
         ]
-        outcomes.append(Outcome(stage, rule, record["status"], findings))
+        changes = [Change(*change) for change in record.get("changes") or []]
+        outcomes.append(Outcome(stage, rule, record["status"], findings, changes))
     return outcomes
 
 
@@ -135,7 +169,7 @@ def problems_text(problems, language):
     translate = translator(language)
     lines = []
     for outcome in problems:
-        lines.append(f"- {stage_name(outcome.stage, language)}: {pick(outcome.rule.get('title'), language)}")
+        lines.append(f"- {stage_name(outcome.stage, language)}: {outcome_title(outcome, language)}")
         for finding in outcome.findings:
             text = finding_text(finding, translate, language)
             if finding.excerpt:
@@ -214,7 +248,7 @@ def render_text(definition, outcomes, language, ticked=None):
         mark = _MARKS[outcome.status]
         if outcome.status == "manual" and outcome.rule.get("key") in (ticked or ()):
             mark = "[x]"
-        lines.append(f"  {mark} {pick(outcome.rule.get('title'), language)}")
+        lines.append(f"  {mark} {outcome_title(outcome, language)}")
         if outcome.status == "manual" and pick(outcome.rule.get("help"), language):
             lines.append(f"      {pick(outcome.rule.get('help'), language)}")
         for finding in outcome.findings:

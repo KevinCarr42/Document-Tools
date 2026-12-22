@@ -264,7 +264,7 @@ class TestReviewOutcome:
         assert len(problems) >= 3
         assert "Return to author" in render_text(PROCESSING, outcomes, "en")
         text = problems_text(problems, "en")
-        assert "- Format review: Colophon page: The ISSN matches the series of the publication" in text
+        assert "- Format review: Colophon page: The ISSN does not match the series of the publication" in text
         assert "    The issn should be '1488-5379' but is '1488-5387'." in text
 
     def test_problems_outside_the_checklist_are_not_counted(self, no_doi_bytes):
@@ -460,7 +460,7 @@ class TestStaffFormatPage:
         assert "Receiving the submission" in text
         copied = [code.value for code in page.code]
         assert "Blair Greenan" in copied
-        assert any(value.startswith("- Format review: Colophon page: The ISBN is a complete, valid number") for value in copied)
+        assert any(value.startswith("- Format review: Colophon page: The ISBN is not a complete, valid number") for value in copied)
         assert _button(page, "Check again")
 
         run = FormatRunRepository(staff_db).recent()[0]

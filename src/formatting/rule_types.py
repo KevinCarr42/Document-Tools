@@ -40,7 +40,9 @@ Finding = namedtuple("Finding", ["message", "params", "excerpt"])
 
 # status — "pass" | "fail" | "check_this" | "fixed" | "manual" | "skipped".
 # The runner turns "fail" into the rule's own severity.
-RuleResult = namedtuple("RuleResult", ["status", "findings"])
+# places — for a fix that changes formatting and not text: the paragraphs
+#          (Block.index) it is about.
+RuleResult = namedtuple("RuleResult", ["status", "findings", "places"], defaults=((),))
 
 # labels — region key -> {"en", "fr"} label, for messages.
 # second is the Context of the same publication in the other language, or
@@ -1117,25 +1119,35 @@ def check_element_property(context, settings):
     return _passed()
 
 
+# Where to say that a table was changed: its first paragraph that has text.
+def _table_places(changed):
+    places = []
+    for table in changed:
+        block = next((block for block in table.blocks if block.text.strip()), None)
+        if block is not None:
+            places.append(block.index)
+    return places
+
+
 def _set_header_rows(context, found):
     changed = [table for table in found if elements.table_header_row_repeats(context.snapshot, table) is not None]
     for table in changed:
         elements.set_header_row_repeats(table)
-    return len(changed)
+    return len(changed), _table_places(changed)
 
 
 def _set_wrapping(context, found):
     changed = [table for table in found if elements.table_wrapping_none(context.snapshot, table) is not None]
     for table in changed:
         elements.set_wrapping_none(table)
-    return len(changed)
+    return len(changed), _table_places(changed)
 
 
 def _set_alt_text(context, found):
     changed = [figure for figure in found if elements.figure_alt_text_is_number(context.snapshot, figure) is not None]
     for figure in changed:
         elements.set_alt_text(figure.block, elements.figure_number_text(context.snapshot, figure))
-    return len(changed)
+    return len(changed), [figure.block.index for figure in changed]
 
 
 def _keep_figure_with_caption(context, found):
@@ -1147,7 +1159,7 @@ def _keep_figure_with_caption(context, found):
             # Every paragraph from the figure to its caption stays together.
             for block in blocks[figure.block.index:following.index]:
                 count += int(elements.set_keep_with_next(block.element))
-    return count
+    return count, []
 
 
 def _keep_table_with_caption(context, found):
@@ -1161,11 +1173,12 @@ def _keep_table_with_caption(context, found):
         if elements.is_caption(above, "table"):
             for block in blocks[above.index:first]:
                 count += int(elements.set_keep_with_next(block.element))
-    return count
+    return count, []
 
 
-# change -> (kind of element, function(context, elements) -> number changed,
-# message when something changed).
+# change -> (kind of element, function(context, elements) -> (number changed,
+# places), message when something changed). Keeping a caption with its table or
+# figure is reported for the document as a whole, so it has no places.
 ELEMENT_CHANGES = {
     "table.header_row_repeats": ("table", _set_header_rows, "formatting.set_table_header_row"),
     "table.wrapping_none": ("table", _set_wrapping, "formatting.set_table_wrapping"),
@@ -1183,10 +1196,10 @@ def fix_set_property(context, settings):
     found, problem = _elements_of(context, settings, kind)
     if problem is not None:
         return problem, None
-    count = apply(context, found)
+    count, places = apply(context, found)
     if count == 0:
         return _passed(), None
-    return RuleResult("fixed", [Finding(message, {"count": count}, None)]), None
+    return RuleResult("fixed", [Finding(message, {"count": count}, None)], places), None
 
 
 # ---- Images and document-wide properties ----

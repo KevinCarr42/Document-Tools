@@ -264,7 +264,8 @@ def _render_items(db_path, slug, layout, kind, language):
             items[position], items[target] = items[target], items[position]
             _save(db_path, slug, layout)
         if delete_column.button(
-                " ", icon=":material/delete:", help=t("fmt.lay.delete"), key=f"{pick_key}_delete",
+                " ", icon=":material/delete:", key=f"{pick_key}_delete",
+                help=t("fmt.lay.delete_in_use" if used_by_rules or used_by_layout else "fmt.lay.delete"),
                 disabled=bool(used_by_rules or used_by_layout),
         ):
             del items[position]

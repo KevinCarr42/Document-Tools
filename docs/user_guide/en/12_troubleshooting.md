@@ -22,7 +22,13 @@ who maintain the app.
 
 On the Format page, the corrected document appears only when something was
 fixed. When nothing needed fixing, the page says *No automatic fixes were
-needed*: your original file is already as corrected as the app can make it.
+needed*: your original file is already as corrected as the app can make it. The
+author app says so too.
+
+## Something is greyed out
+
+Hold the mouse over it. A short note says why, for example that a job is running
+or that low data mode is on.
 
 ## AI items are left to confirm by hand
 

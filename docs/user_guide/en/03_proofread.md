@@ -33,7 +33,11 @@ documents take several minutes.
 
 ## The results
 
-- **Download proofread .docx**: your document with the corrections made.
+- **Download the corrected document**: your document with the corrections made.
+- **Include comments about the changes in the document**: turn this on before
+  downloading to get a Word comment on each paragraph that was changed, saying
+  what was changed and why. The file name then ends in `_with_comments.docx`.
+  Delete the comments once you have read them.
 - **Download change log**: every change made, pass by pass, with the
   paragraph it is in. Review it before using the document. *No changes.*
   means the proofreader found nothing to correct.

@@ -2,6 +2,7 @@ import streamlit as st
 
 from src.i18n import t
 from src.proofreader import DEFAULT_MAX_ITERATIONS
+from src.views.disabled_reason import disabled_because
 
 # What the Proofread and Translate pages share for a proofreading run.
 
@@ -9,7 +10,8 @@ from src.proofreader import DEFAULT_MAX_ITERATIONS
 # Low data mode always makes one pass, so the box is locked at 1 and says why.
 def proofread_passes(key, low_data, running):
     if low_data:
-        st.number_input(t("proofread.max_iterations_label"), value=1, key=f"{key}_low_data", disabled=True)
+        with disabled_because(key, t("low_data.passes_locked")):
+            st.number_input(t("proofread.max_iterations_label"), value=1, key=f"{key}_low_data", disabled=True)
         st.caption(t("low_data.one_pass"))
         return 1
     return st.number_input(

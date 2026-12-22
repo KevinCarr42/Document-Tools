@@ -12,6 +12,7 @@ from src.repositories import AppSettingRepository
 from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import page_header
+from src.views.document_info import show_document
 
 
 # One fingerprint per image in the document, to count the images the shrinker changed.
@@ -59,7 +60,7 @@ with col:
     
     if uploaded is not None:
         original_size = uploaded.size
-        st.write(f"**{uploaded.name}** — {mb(original_size)}")
+        show_document(uploaded)
         
         if st.session_state.shrunk_bytes is None:
             if st.button(t("shrink.button"), type="primary", disabled=running):
@@ -67,7 +68,7 @@ with col:
         
         if running:
             target_bytes = int(target_mb) * 1024 * 1024
-            with st.spinner(t("shrink.spinner")):
+            with st.spinner(t("shrink.spinner"), show_time=True):
                 # Read before shrinking, since shrinking frees the upload.
                 original_images = _image_digests(uploaded)
                 uploaded.seek(0)
@@ -103,6 +104,7 @@ with col:
                 st.error(t("shrink.over_target", before=mb(st.session_state.shrunk_original_size), after=mb(new_size)))
             else:
                 st.success(t("shrink.complete", before=mb(st.session_state.shrunk_original_size), after=mb(new_size)))
+            page_state.show_job_time()
             images_changed = st.session_state.get("shrunk_images_changed")
             if images_changed:
                 st.caption(t("shrink.images_changed", count=images_changed))

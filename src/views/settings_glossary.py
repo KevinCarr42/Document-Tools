@@ -444,6 +444,7 @@ def _render_category(category):
                 width="stretch",
                 key=f"glossary_save_{category}",
                 disabled=not has_changes,
+                help=None if has_changes else t("settings.glossary.nothing_to_save"),
         ):
             pending = _count_pending_deletes(
                 st.session_state[snapshot_key], edited,

@@ -1,3 +1,4 @@
+from io import BytesIO
 from pathlib import Path
 
 import streamlit as st
@@ -6,9 +7,11 @@ from src.doc_finalizer import finalize_document_bytes
 from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes, available_templates
-from src.formatting.comments import add_comments
+from src.formatting.changes import text_changes
+from src.formatting.comments import add_change_comments, add_comments, has_comments
 from src.formatting.definitions import top_level_stages
 from src.formatting.report import pick, render_text
+from src.formatting.snapshot import body_texts
 from src.i18n import get_lang, t
 from src.page_state import PageState
 from src.pipeline import Step, run_pipeline
@@ -16,15 +19,15 @@ from src.proofreader import DEFAULT_DB_PATH
 from src import dmapps
 from src.repositories import AppSettingRepository, CombinationRepository
 from src.subprocess_helpers import run_shrink
-from src.utils import mb
 from src.views import page_header
+from src.views.document_download import render_document_download
+from src.views.document_info import show_document
 from src.views.format_check import (
     can_run_together, choice_stages, combination_parts, combined_workflow, has_ai_items, missing_help, offered_workflows,
     render_fact_choices, render_result, render_saved_runs, render_stage_choices, run_check,
 )
 
 DB_PATH = str(DEFAULT_DB_PATH)
-DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 # The choice in the workflow box that is not a workflow: the page's own
 # clean-up options.
 CLEANUP = "cleanup"
@@ -107,6 +110,11 @@ def _render_finalize(summary, t):
 def _render_report(results):
     sections = [step.render(summary, t) for step, summary in results]
     return "\n\n".join("\n".join(section) for section in sections) + "\n"
+
+
+def _comment_cleanup(formatted_bytes, original_texts, summary_text, language):
+    _, changes = text_changes(original_texts, body_texts(BytesIO(formatted_bytes)))
+    return add_change_comments(formatted_bytes, changes, language, general=[summary_text.strip()])[0]
 
 
 def _build_steps(format_template, localize_target):
@@ -194,7 +202,7 @@ def _render_cleanup(page_state, running):
     page_state.reset_if_new_upload(uploaded, "formatted_file_id")
     
     if uploaded is not None:
-        st.write(f"**{uploaded.name}** — {mb(uploaded.size)}")
+        show_document(uploaded)
         
         if st.session_state.formatted_bytes is None:
             if st.button(t("format.button"), type="primary", disabled=running):
@@ -204,6 +212,7 @@ def _render_cleanup(page_state, running):
             cleaned = None
             results = None
             target_bytes = int(target_mb) * 1024 * 1024 if reduce_images else None
+            original_texts = body_texts(uploaded)
             with st.spinner(t("format.spinner"), show_time=True):
                 try:
                     document_bytes = run_shrink(uploaded, uploaded.name, target_bytes=target_bytes) if reduce_images else uploaded.getvalue()
@@ -218,6 +227,7 @@ def _render_cleanup(page_state, running):
                 st.session_state.formatted_name = f"{stem}_formatted.docx"
                 st.session_state.formatted_file_id = uploaded.file_id
                 st.session_state.formatted_pipeline_results = results
+                st.session_state.formatted_original_texts = original_texts
                 st.session_state.pop("format_uploader", None)
             page_state.finish_job()
     
@@ -226,13 +236,15 @@ def _render_cleanup(page_state, running):
     if st.session_state.formatted_bytes is not None:
         with st.container(border=True):
             st.success(t("format.complete"))
-            st.download_button(
-                label=t("common.download", filename=st.session_state.formatted_name),
-                data=st.session_state.formatted_bytes,
-                file_name=st.session_state.formatted_name,
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                type="primary",
-                icon=":material/download:",
+            page_state.show_job_time()
+            language = get_lang()
+            formatted_bytes = st.session_state.formatted_bytes
+            original_texts = st.session_state.formatted_original_texts
+            summary_text = _render_report(st.session_state.formatted_pipeline_results or [])
+            render_document_download(
+                "format_cleanup", formatted_bytes,
+                lambda: _comment_cleanup(formatted_bytes, original_texts, summary_text, language),
+                Path(st.session_state.formatted_name).stem, disabled=running,
             )
             if st.session_state.formatted_pipeline_results is not None:
                 report_name = f"{Path(st.session_state.formatted_name).stem}_report.txt"
@@ -434,7 +446,7 @@ def _render_workflow(page_state, running, workflow):
     if uploaded is None:
         return
 
-    st.write(f"**{uploaded.name}** — {mb(uploaded.size)}")
+    show_document(uploaded)
     stem = Path(uploaded.name).stem
 
     also_missing = []
@@ -473,7 +485,6 @@ def _render_workflow(page_state, running, workflow):
             checked["file_id"] = uploaded.file_id
             checked["second_id"] = second_id
             checked["reduced"] = reduce_images
-            checked["apply_fixes"] = apply_fixes
             st.session_state.format_result = checked
         page_state.finish_job()
 
@@ -486,36 +497,20 @@ def _render_workflow(page_state, running, workflow):
             st.caption(t("format.metadata_ok", document_id=looked_up["document_id"]))
         elif looked_up is not None:
             st.warning(t(f"format.metadata_{looked_up['status']}", document_id=looked_up["document_id"]))
+        page_state.show_job_time("check")
         outcomes = render_result(workflow, result)
 
         st.divider()
         with st.container(border=True):
             corrected = result.get("reduced") or any(outcome.status == "fixed" for outcome in outcomes)
-            if result.get("apply_fixes") and not corrected:
-                st.caption(t("format.no_fixes"))
-            if corrected:
-                st.download_button(
-                    label=t("format.download_document", filename=f"{stem}_checked.docx"),
-                    data=result["docx"],
-                    file_name=f"{stem}_checked.docx",
-                    mime=DOCX_MIME,
-                    type="primary",
-                    icon=":material/download:",
-                    key="format_download_document",
-                    disabled=running,
-                )
-            if any(outcome.status in ("problem", "check_this") for outcome in outcomes):
-                # Built when the button is clicked, not on every redraw.
-                st.download_button(
-                    label=t("format.download_commented", filename=f"{stem}_comments.docx"),
-                    data=lambda: add_comments(result["docx"], outcomes, language)[0],
-                    file_name=f"{stem}_comments.docx",
-                    mime=DOCX_MIME,
-                    type="tertiary",
-                    help=t("format.download_commented_help"),
-                    key="format_download_commented",
-                    disabled=running,
-                )
+            unchanged = None
+            if not corrected:
+                unchanged = t("format.no_fixes" if result["apply_fixes"] else "format.fixes_off")
+            render_document_download(
+                "format", result["docx"],
+                lambda: add_comments(result["docx"], outcomes, language)[0],
+                f"{stem}_checked", has_comments(outcomes), unchanged, disabled=running,
+            )
             st.download_button(
                 label=t("format.download_report", filename=f"{stem}_report.txt"),
                 data=(uploaded.name + "\n" + render_text(definition, outcomes, language)).encode("utf-8"),

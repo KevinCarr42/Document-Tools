@@ -1,3 +1,4 @@
+from io import BytesIO
 from pathlib import Path
 
 import streamlit as st
@@ -10,12 +11,17 @@ from src.helpers import (
     low_data_mode,
     translate_document_bytes,
 )
-from src.i18n import t
+from src.formatting.snapshot import body_texts
+from src.i18n import get_lang, t
 from src.page_state import PageState
+from src.proofread_comments import comment_proofread
 from src.proofreader import DEFAULT_DB_PATH
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
 from src.views import page_header
+from src.views.disabled_reason import disabled_because
+from src.views.document_download import render_document_download
+from src.views.document_info import show_document
 from src.views.proofread_options import proofread_passes, proofread_progress
 from src.views.translate_format import render_format_check
 
@@ -50,14 +56,16 @@ with col:
     
     if uploaded is not None:
         original_size = uploaded.size
-        st.write(f"**{uploaded.name}** — {mb(original_size)}")
+        show_document(uploaded)
         
-        max_reduction = st.checkbox(
-            t("translate.max_reduction"),
-            value=False,
-            help=t("translate.max_reduction_help"),
-            disabled=running or st.session_state.translated_bytes is not None,
-        )
+        already_translated = st.session_state.translated_bytes is not None
+        with disabled_because("max_reduction", t("translate.already_translated")) if already_translated else st.container():
+            max_reduction = st.checkbox(
+                t("translate.max_reduction"),
+                value=False,
+                help=t("translate.max_reduction_help"),
+                disabled=running or already_translated,
+            )
         
         needs_shrink = original_size > MAX_BYTES
         if needs_shrink:
@@ -120,12 +128,13 @@ with col:
                     st.session_state.translated_file_id = uploaded.file_id
                     st.session_state.translate_source_bytes = ready_bytes
                     st.session_state.translate_proofread_result = None
-                    st.session_state.pop("translate_uploader", None)
             page_state.finish_job()
     
     if st.session_state.translated_bytes is not None:
         with st.container(border=True):
             st.success(t("translate.complete"))
+            page_state.show_job_time("translate")
+            st.warning(t("translate.disclaimer"), icon=":material/smart_toy:")
             st.download_button(
                 label=t("common.download", filename=st.session_state.translated_name),
                 data=st.session_state.translated_bytes,
@@ -203,19 +212,20 @@ with col:
         else:
             with st.container(border=True):
                 st.success(t("proofread.complete"))
+                page_state.show_job_time("proofread")
                 if "Warnings" in proofread_result["changes_text"]:
                     st.warning(t("proofread.skipped_warnings"))
                 elif proofread_result["changes_text"].strip() == "No changes.":
                     st.info(t("proofread.no_changes"))
-                st.download_button(
-                    label=t("proofread.download_docx", filename=proofread_result["docx_name"]),
-                    data=proofread_result["docx_bytes"],
-                    file_name=proofread_result["docx_name"],
-                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    type="primary",
-                    icon=":material/download:",
-                    key="translate_proofread_download_docx",
-                    on_click="ignore",
+                translated_bytes = st.session_state.translated_bytes
+                language = get_lang()
+                render_document_download(
+                    "translate_proofread", proofread_result["docx_bytes"],
+                    lambda: comment_proofread(
+                        proofread_result["docx_bytes"], body_texts(BytesIO(translated_bytes)),
+                        proofread_result["changes_text"], language,
+                    ),
+                    Path(proofread_result["docx_name"]).stem, disabled=running,
                 )
                 st.download_button(
                     label=t("proofread.download_changes", filename=proofread_result["changes_name"]),

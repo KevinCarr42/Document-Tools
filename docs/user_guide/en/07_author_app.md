@@ -7,6 +7,11 @@ and share that link with authors.
 
 ## What authors see
 
+The page has two tabs: **Check my document's formatting** and **Download a
+template**.
+
+To check a document:
+
 1. They choose a **Checklist**. These are the formatting workflows marked as
    shown to authors (see
    [Building formatting workflows](help?topic=formatting_workflows)).
@@ -18,13 +23,17 @@ and share that link with authors.
    can download. Their own file is never changed.
 6. **Check my document** runs the check and shows the same kind of report as
    the Format page.
-7. They download the corrected document (if anything was fixed) and the
-   **completed checklist**.
+7. They download the document and the **completed checklist**. The document has
+   Word comments saying what was corrected and what to check, unless they turn
+   off **Include comments about the changes in the document**. If nothing was
+   corrected, the page says so, and only the copy with comments is offered.
 
-Under the checklist, **Word templates** lists the templates in use for that
-kind of document, from Settings › Formatting › Templates, to download and start
-from. A new template appears there once it is put into use. The list is hidden
-when there are none.
+Most items in the authors' checklists are for the author to correct. Only a few
+are corrected automatically, so it is common that nothing was.
+
+**Download a template** lists the templates in use, from Settings › Formatting ›
+Templates, to download and start from. A new template appears there once it is
+put into use.
 
 The app opens in French when the author's browser is set to French, and has the
 same **Français** / **English** button in the top-right corner.

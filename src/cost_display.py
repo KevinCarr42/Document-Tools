@@ -1,7 +1,8 @@
 import streamlit as st
 
-from src.helpers import COST_WARNING_THRESHOLD, MODEL_MODES, count_docx_words, estimate_cost
+from src.helpers import COST_WARNING_THRESHOLD, MODEL_MODES, estimate_cost
 from src.i18n import get_lang, t
+from src.views.document_info import document_counts
 
 
 def money(amount):
@@ -11,21 +12,13 @@ def money(amount):
     return t("cost.money", amount=formatted)
 
 
-def _word_count(upload):
-    # Streamlit reruns the page on every interaction, so each upload is counted once.
-    counts = st.session_state.setdefault("_upload_word_counts", {})
-    if upload.file_id not in counts:
-        counts[upload.file_id] = count_docx_words(upload)
-    return counts[upload.file_id]
-
-
 # Captions and alerts render Markdown, where two dollar signs make LaTeX math.
 def _escape_dollars(text):
     return text.replace("$", "\\$")
 
 
 def show_cost_estimate(run_task, assignment, model_mode, upload, passes=None):
-    words = _word_count(upload)
+    words, _ = document_counts(upload)
     if words is None:
         return
     models_by_label = {t(f"settings.models.mode.{mode}"): assignment[f"{mode}_model"] for mode in MODEL_MODES}

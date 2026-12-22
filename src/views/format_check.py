@@ -239,6 +239,7 @@ def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes,
         "records": results["records"],
         "metadata": results.get("metadata"),
         "run_id": run_id,
+        "apply_fixes": apply_fixes,
     }
 
 

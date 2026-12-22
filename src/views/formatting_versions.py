@@ -90,12 +90,14 @@ def _render_history(definitions, kind, slug, key_prefix, language):
                 key=f"{key_prefix}_compare_{definition.version}",
                 type="tertiary",
                 disabled=definition.status == "draft",
+                help=t("fmt.already_draft") if definition.status == "draft" else None,
         ):
             st.session_state[f"{key_prefix}_compared"] = definition.version
         if restore_column.button(
                 t("fmt.restore"),
                 key=f"{key_prefix}_restore_{definition.version}",
                 disabled=definition.status == "draft",
+                help=t("fmt.already_draft") if definition.status == "draft" else None,
         ):
             save_working(definitions, kind, slug, definition.body, AUTHOR)
             st.rerun()
@@ -157,6 +159,7 @@ def render_versions(db_path, kind, slug, key_prefix):
             publish_column, discard_column, _ = st.columns([2, 4, 4])
             publish_clicked = publish_column.form_submit_button(
                 t("fmt.publish"), type="primary", disabled=bool(problems),
+                help=t("fmt.publish_blocked") if problems else None,
             )
             discard_clicked = discard_column.form_submit_button(t("fmt.discard"))
         if publish_clicked and not note.strip():

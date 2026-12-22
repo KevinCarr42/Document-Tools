@@ -53,7 +53,7 @@ class TestComments:
         commented, placed, unplaced = add_comments(_document(), outcomes, "en")
         assert (placed, unplaced) == (1, 0)
         assert _comments(commented) == [
-            (AUTHOR, "Problem — No punctuation after headings\nThis heading ends with punctuation."),
+            (AUTHOR, "Problem — Not met: No punctuation after headings\nThis heading ends with punctuation."),
         ]
         document = Document(io.BytesIO(commented))
         marked = [
@@ -84,13 +84,12 @@ class TestComments:
         assert (placed, unplaced) == (0, 3)
         (author, text), = _comments(commented)
         assert text.startswith(TRANSLATIONS["en"]["formatting.comments_unplaced"])
-        assert "Problem — No watermark\nThe document has a watermark." in text
+        assert "Problem — Not met: No watermark\nThe document has a watermark." in text
         assert "Found: Nowhere to be found" in text
 
-    def test_passes_fixes_and_ticks_are_not_comments(self):
+    def test_passes_and_ticks_are_not_comments(self):
         outcomes = [
             _outcome("pass", "Fine", []),
-            _outcome("fixed", "Fixed", [Finding("formatting.replaced", {"count": 1, "replace": "x", "region": "y"}, None)]),
             _outcome("manual", "Tick me", []),
             _outcome("skipped", "Skipped", [Finding("formatting.needs_second_document", {}, None)]),
         ]
@@ -238,5 +237,5 @@ class TestTranslatePage:
 
     def test_wording_exists_in_both_languages(self):
         for key in ("translate.format_before", "translate.format_before_help", "translate.format_after",
-                    "translate.format_after_help", "format.download_commented", "format.saved_runs"):
+                    "translate.format_after_help", "document.include_comments", "format.saved_runs"):
             assert key in TRANSLATIONS["en"] and key in TRANSLATIONS["fr"]

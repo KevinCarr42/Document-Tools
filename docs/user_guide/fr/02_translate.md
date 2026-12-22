@@ -13,6 +13,16 @@ conservant sa mise en forme.
 4. Quand *Traduction terminée.* s'affiche, téléchargez le fichier traduit. Son
    nom se termine par `_translated.docx`.
 
+Une fois le document téléversé, la page indique sa taille, son nombre de mots
+et son nombre approximatif de pages. Le nombre de pages est celui que Word a
+enregistré dans le fichier; il est omis quand le fichier n'en contient pas ou
+qu'il n'est plus à jour. Une fois la traduction terminée, la page indique le
+temps qu'elle a pris. Les autres pages font de même.
+
+La traduction est produite par une IA, et personne ne l'a révisée. Relisez-la en
+entier en la comparant à l'original, et corrigez-la au besoin, avant de la
+communiquer ou de la publier.
+
 ## Les gros documents
 
 Le service de traduction accepte les fichiers d'au plus 10 Mo. Les fichiers plus
@@ -37,8 +47,8 @@ corrections soient faites, utilisez la page **Mise en forme**.
 Quand la traduction est prête, la page demande *Souhaitez-vous réviser cette
 traduction par rapport au document source ?* Choisissez le modèle (voir
 [Réviser un document](help?topic=proofread)) et sélectionnez **Réviser**. Vous
-obtenez le document révisé et un journal des corrections, comme dans la page
-Réviser.
+obtenez le document révisé, avec ou sans commentaires sur les changements, et un
+journal des corrections, comme dans la page Réviser.
 
 ## Comparer les deux versions (facultatif)
 

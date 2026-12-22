@@ -1,14 +1,19 @@
 from collections import namedtuple
 
+from docx.oxml.ns import qn
+
+from src.formatting.changes import Change, text_changes
 from src.formatting.methods import find_facts, find_regions
 from src.formatting.rule_types import (
     RULE_TYPES, Context, Finding, RuleResult, rule_problems, save_document,
 )
 from src.formatting.snapshot import build_snapshot
+from src.ooxml import iter_header_footer_roots
 
 # stage and rule are the dicts from the workflow definition.
 # status — "pass" | "problem" | "check_this" | "fixed" | "manual" | "skipped"
-Outcome = namedtuple("Outcome", ["stage", "rule", "status", "findings"])
+# changes — for "fixed": what the fix changed and where (see changes.py).
+Outcome = namedtuple("Outcome", ["stage", "rule", "status", "findings", "changes"], defaults=((),))
 
 SEVERITIES = ("problem", "check_this")
 
@@ -125,6 +130,37 @@ def _status(rule, result):
     return severity if severity in SEVERITIES else "problem"
 
 
+_P = qn("w:p")
+_T = qn("w:t")
+
+
+# Read before a fix runs: it may edit the document in place.
+def _header_footer_texts(context):
+    return [
+        "".join(node.text or "" for node in paragraph.iter(_T))
+        for root in iter_header_footer_roots(context.snapshot.document)
+        for paragraph in root.iter(_P)
+    ]
+
+
+# What a fix changed, with the changes of the fixes before it moved to where
+# their paragraphs are now.
+def _record_changes(changes, rule, result, before, after, headers_before):
+    moved, found = text_changes(
+        [block.text for block in before.snapshot.blocks], [block.text for block in after.snapshot.blocks],
+    )
+    for earlier, items in changes.items():
+        changes[earlier] = [
+            item._replace(paragraph=moved.get(item.paragraph)) if item.paragraph is not None else item
+            for item in items
+        ]
+    _, in_headers = text_changes(headers_before, _header_footer_texts(after))
+    found.extend(change._replace(paragraph=None) for change in in_headers)
+    if not found:
+        found = [Change(place, None, None) for place in result.places]
+    changes[id(rule)] = found
+
+
 # Fixes run first, across every selected stage, and the document is read again
 # after each one that changed it. Everything else then runs against the fixed
 # document, so the report describes what the user will download.
@@ -132,12 +168,16 @@ def run_workflow(definition, layout, docx_bytes, lists=None, inputs=None, metada
                  stage_keys=None, apply_fixes=True, second_bytes=None, templates=None, ai=None):
     context = build_context(docx_bytes, layout, lists, inputs, metadata, second_bytes, templates, ai)
     results = {}
+    changes = {}
     if apply_fixes:
         for stage, rule in _selected_rules(definition, stage_keys, ("fix",)):
+            headers_before = _header_footer_texts(context)
             result, changed_bytes = _run_rule(stage, rule, context)
             results[id(rule)] = result
             if changed_bytes is not None:
+                before = context
                 context = build_context(changed_bytes, layout, lists, inputs, metadata, second_bytes, templates, ai)
+                _record_changes(changes, rule, result, before, context, headers_before)
 
     for stage, rule in _selected_rules(definition, stage_keys, ("check", "ai", "manual")):
         results[id(rule)], _ = _run_rule(stage, rule, context)
@@ -146,5 +186,5 @@ def run_workflow(definition, layout, docx_bytes, lists=None, inputs=None, metada
     for stage, rule in _selected_rules(definition, stage_keys, ("fix", "check", "ai", "manual")):
         result = results.get(id(rule))
         if result is not None:
-            outcomes.append(Outcome(stage, rule, _status(rule, result), result.findings))
+            outcomes.append(Outcome(stage, rule, _status(rule, result), result.findings, changes.get(id(rule), ())))
     return context.docx_bytes, outcomes, context

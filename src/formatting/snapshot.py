@@ -2,9 +2,11 @@ import io
 import itertools
 import re
 import unicodedata
+import zipfile
 from collections import namedtuple
 
 from docx import Document
+from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 
 # One paragraph of the document, in reading order. Table cells are flattened
@@ -263,6 +265,22 @@ def story_blocks(document, root, page=None, section=0):
         style_name, alignment = _style_and_alignment(paragraph, styles)
         blocks.append(Block(-1, text, style_name, None, alignment, page, section, table, row, paragraph))
     return blocks
+
+
+# The text of each paragraph, in the order of Snapshot.blocks. Reads only the
+# body, so it stays cheap for a document full of images. source is a file-like
+# object.
+def body_texts(source):
+    if not zipfile.is_zipfile(source):
+        return []
+    with zipfile.ZipFile(source) as archive:
+        if "word/document.xml" not in archive.namelist():
+            return []
+        body = parse_xml(archive.read("word/document.xml")).body
+    return [
+        "".join(token for token, _ in text_pieces(paragraph))
+        for paragraph, _, _ in _iter_paragraphs(body, itertools.count(1))
+    ]
 
 
 def build_snapshot(docx_bytes):

@@ -521,6 +521,25 @@ def count_docx_words(source):
     return len(text.split())
 
 
+# The page count Word stored when it last saved the document, or None. Another
+# program can leave an old count behind, so it is only trusted when the word
+# count stored with it is close to the real one.
+def count_docx_pages(source, words):
+    if not words or not zipfile.is_zipfile(source):
+        return None
+    with zipfile.ZipFile(source) as archive:
+        if "docProps/app.xml" not in archive.namelist():
+            return None
+        properties = archive.read("docProps/app.xml").decode("utf-8")
+    stored_pages = re.search(r"<Pages>(\d+)</Pages>", properties)
+    stored_words = re.search(r"<Words>(\d+)</Words>", properties)
+    if stored_pages is None or stored_words is None or int(stored_pages.group(1)) == 0:
+        return None
+    if abs(int(stored_words.group(1)) - words) > 0.25 * words:
+        return None
+    return int(stored_pages.group(1))
+
+
 def chat_with(name, msg, system=None, max_output_tokens=None):
     config = MODELS[name]
     with llm_log_context(model_key=name):

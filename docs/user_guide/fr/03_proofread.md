@@ -40,7 +40,12 @@ documents prennent plusieurs minutes.
 
 ## Les résultats
 
-- **Télécharger le .docx révisé** : votre document, corrections faites.
+- **Télécharger le document corrigé** : votre document, corrections faites.
+- **Inclure des commentaires sur les changements dans le document** : activez
+  cette option avant de télécharger pour obtenir un commentaire Word sur chaque
+  paragraphe modifié, qui indique ce qui a changé et pourquoi. Le nom du fichier
+  se termine alors par `_with_comments.docx`. Supprimez les commentaires après
+  les avoir lus.
 - **Télécharger le journal des corrections** : chaque correction, passe par
   passe, avec le paragraphe où elle se trouve. Passez-le en revue avant
   d'utiliser le document. *No changes.* signifie que le correcteur n'a rien

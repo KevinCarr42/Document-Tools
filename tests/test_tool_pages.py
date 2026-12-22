@@ -44,6 +44,23 @@ class TestTranslate:
         assert page.session_state["translated_name"] == "report_translated.docx"
         assert page.success[0].value == "Translation complete."
         assert page.number_input[0].label == "Maximum proofreading passes"
+        assert "produced by AI" in page.warning[0].value
+        assert any("Completed in" in caption.value for caption in page.caption)
+
+    def test_a_proofread_translation_is_offered_with_comments(self, app_db, make_docx, monkeypatch):
+        monkeypatch.setattr("src.helpers.translate_document_bytes", lambda data, source_language, filename: data)
+        monkeypatch.setattr(
+            "src.subprocess_helpers.run_proofread", lambda **options: (make_docx(["Hello there."]), "=== P ===\n1. [1] a\n"),
+        )
+        page = _page("translate.py")
+        page.file_uploader[0].upload("report.docx", make_docx(["Hello."]), DOCX_MIME).run()
+        _button(page, "Translate").click().run()
+        page.session_state["translate_proofread_with_comments"] = True
+        page.button(key="translate_proofread_btn").click().run()
+        assert not page.exception
+        assert len([caption for caption in page.caption if "Completed in" in caption.value]) == 2
+        labels = [button.proto.label for button in page.get("download_button")]
+        assert "Download the corrected document with comments: report_translated_proofread_with_comments.docx" in labels
 
     def test_an_error_is_shown(self, app_db, make_docx, monkeypatch):
         def translate(data, source_language, filename):
@@ -66,6 +83,24 @@ class TestShrink:
         _button(page, "Shrink").click().run()
         assert not page.exception
         assert page.session_state["shrunk_bytes"] == b"small"
+
+
+class TestProofread:
+    def test_the_result_says_how_long_it_took_and_offers_comments(self, app_db, make_docx, monkeypatch):
+        monkeypatch.setattr(
+            "src.subprocess_helpers.run_proofread", lambda **options: (make_docx(["Hello there."]), "=== P ===\n1. [1] a\n"),
+        )
+        page = _page("proofread.py")
+        page.selectbox(key="proofread_workflow_slug").select("target_only").run()
+        page.file_uploader[0].upload("report.docx", make_docx(["Hello."]), DOCX_MIME).run()
+        assert "1 words" in "".join(element.value for element in page.markdown)
+        _button(page, "Proofread").click().run()
+        assert not page.exception
+        assert page.session_state["proofread_result"]["original_texts"] == ["Hello."]
+        assert any("Completed in" in caption.value for caption in page.caption)
+        page.toggle(key="proofread_with_comments").set_value(True).run()
+        assert not page.exception
+        assert "with_comments.docx" in page.get("download_button")[0].proto.label
 
 
 class TestProofreadingPasses:

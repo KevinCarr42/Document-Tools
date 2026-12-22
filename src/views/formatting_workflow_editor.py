@@ -1,5 +1,6 @@
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -20,6 +21,7 @@ from src.formatting.methods import compile_pattern
 from src.formatting.report import confirm_choices, outcomes_from_records, pick
 from src.formatting.rule_types import RULE_TYPES, SETTING_CHOICES
 from src.i18n import TRANSLATIONS, get_lang, t
+from src.page_state import show_seconds
 from src.repositories import PromptRepository, WorkflowRepository
 from src.subprocess_helpers import run_format
 from src.views.format_report import render_report
@@ -502,7 +504,8 @@ def _render_delete(db_path, header, language):
             return
         st.caption(t("fmt.wf.delete_caption"))
         confirmed = st.checkbox(t("fmt.wf.delete_confirm"), key=f"fmt_delete_confirm_{header.slug}")
-        if st.button(t("fmt.wf.delete_button"), disabled=not confirmed, key=f"fmt_delete_{header.slug}"):
+        if st.button(t("fmt.wf.delete_button"), disabled=not confirmed, key=f"fmt_delete_{header.slug}",
+                     help=None if confirmed else t("fmt.wf.delete_tick_first")):
             WorkflowRepository(db_path).soft_delete(header.id)
             flash("success", t("fmt.wf.deleted"))
             st.rerun()
@@ -536,12 +539,12 @@ def _render_order(db_path, headers, labels):
         name_column.markdown(f"{labels[slug]}  \n:gray[{audience_labels.get(headers[slug].audience, '')}]")
         moved = None
         if up_column.button(
-                " ", icon=":material/arrow_upward:", help=t("fmt.wf.order_up"),
+                " ", icon=":material/arrow_upward:", help=t("fmt.wf.order_up" if position else "fmt.wf.order_first"),
                 key=f"fmt_order_up_{slug}", disabled=position == 0,
         ):
             moved = position - 1
         if down_column.button(
-                " ", icon=":material/arrow_downward:", help=t("fmt.wf.order_down"),
+                " ", icon=":material/arrow_downward:", help=t("fmt.wf.order_down" if position < len(slugs) - 1 else "fmt.wf.order_last"),
                 key=f"fmt_order_down_{slug}", disabled=position == len(slugs) - 1,
         ):
             moved = position + 1
@@ -710,7 +713,8 @@ def _render_try_rule(db_path, slug, body, stage_key, rule, language):
             for item in body.get("inputs") or []
         }
         result = None
-        with st.spinner(t("fmt.wf.test_running")):
+        started = time.time()
+        with st.spinner(t("fmt.wf.test_running"), show_time=True):
             try:
                 result = run_format(
                     uploaded.getvalue(), uploaded.name, slug, db_path,
@@ -720,7 +724,9 @@ def _render_try_rule(db_path, slug, body, stage_key, rule, language):
             except Exception as error:
                 st.error(t("fmt.wf.test_failed", error=str(error)))
         if result is not None:
-            st.session_state[state_key] = {"token": token, "records": result[1]["records"]}
+            st.session_state[state_key] = {
+                "token": token, "records": result[1]["records"], "seconds": time.time() - started,
+            }
 
     result = st.session_state.get(state_key)
     if result is None or result["token"] != token:
@@ -730,6 +736,7 @@ def _render_try_rule(db_path, slug, body, stage_key, rule, language):
     if not outcomes:
         st.caption(t("fmt.wf.try_not_run"))
         return
+    show_seconds(result["seconds"])
     render_report(outcomes)
 
 
@@ -836,7 +843,8 @@ def _render_test(db_path, slug, body, language):
     uploaded = st.file_uploader(t("fmt.wf.test_uploader"), type=["docx"], key=f"fmt_test_upload_{slug}")
     if uploaded is not None and st.button(t("fmt.wf.test_button"), key=f"fmt_test_run_{slug}"):
         result = None
-        with st.spinner(t("fmt.wf.test_running")):
+        started = time.time()
+        with st.spinner(t("fmt.wf.test_running"), show_time=True):
             try:
                 result = run_format(
                     uploaded.getvalue(), uploaded.name, slug, db_path,
@@ -848,7 +856,7 @@ def _render_test(db_path, slug, body, language):
         if result is not None:
             st.session_state[state_key] = {
                 "token": _token(body), "name": uploaded.name,
-                "docx": result[0], "records": result[1]["records"],
+                "docx": result[0], "records": result[1]["records"], "seconds": time.time() - started,
             }
 
     result = st.session_state.get(state_key)
@@ -858,6 +866,7 @@ def _render_test(db_path, slug, body, language):
         st.warning(t("fmt.wf.test_stale"))
         return
     st.markdown(f"**{t('fmt.wf.test_result', name=result['name'])}**")
+    show_seconds(result["seconds"])
     definition = expanded(db_path, body)
     outcomes = outcomes_from_records(definition, result["records"])
     render_report(outcomes, definition)

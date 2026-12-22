@@ -4,9 +4,11 @@ import streamlit as st
 
 from src.cost_display import show_cost_estimate, show_words_cost_estimate
 from src.helpers import MODEL_MODES, REFINE_ESCALATION_MODEL, active_task_assignment, low_data_mode
-from src.i18n import t
+from src.formatting.snapshot import body_texts
+from src.i18n import get_lang, t
 from src.nlp import detect_language
 from src.page_state import PageState
+from src.proofread_comments import comment_proofread
 from src.proofreader import (
     DEFAULT_DB_PATH,
     REFINE_MAX_ITERATIONS,
@@ -19,8 +21,9 @@ from src.proofreader import (
 )
 from src.repositories import TERM_REPOS, WorkflowRepository
 from src.subprocess_helpers import run_proofread, run_refine
-from src.utils import mb
 from src.views import page_header
+from src.views.document_download import render_document_download
+from src.views.document_info import show_document
 from src.views.proofread_options import proofread_passes, proofread_progress
 
 # "max" is the explicit escalation to REFINE_ESCALATION_MODEL; high is the default.
@@ -103,7 +106,11 @@ def _show_glossary_shortcut(terms, result, running):
             t("proofread.refine.glossary_fr"), value=fr_default,
             key=f"proofread_glossary_fr__{pair_key}", disabled=running,
         ).strip()
-        if st.button(t("proofread.refine.glossary_add"), disabled=running or not en_term or not fr_term):
+        terms_missing = not en_term or not fr_term
+        if st.button(
+                t("proofread.refine.glossary_add"), disabled=running or terms_missing,
+                help=t("proofread.refine.glossary_need_both") if terms_missing else None,
+        ):
             repo = TERM_REPOS[category](str(DEFAULT_DB_PATH))
             existing = [entry for entry in repo.search(en_term) if entry.en_term.lower() == en_term.lower()]
             if existing:
@@ -193,9 +200,9 @@ with col:
             st.session_state.proofread_result = None
             result = None
         
-        st.write(f"**{target.name}** — {mb(target.size)}")
+        show_document(target)
         if source is not None:
-            st.write(f"**{source.name}** — {mb(source.size)}")
+            show_document(source)
         
         if result is None:
             show_cost_estimate("proofread", assignment, model_mode, target, int(max_iterations))
@@ -212,6 +219,9 @@ with col:
             progress, _on_chunk = proofread_progress()
             # Kept with the result so a refinement can show the model the source.
             source_bytes = source.getvalue() if source is not None else None
+            # Read now, since the run frees the upload: what changed is told
+            # from these when the document is downloaded with comments.
+            original_texts = body_texts(target)
             with st.spinner(t("proofread.spinner"), show_time=True):
                 try:
                     docx_bytes, changes_text = run_proofread(
@@ -249,6 +259,7 @@ with col:
                     "workflow_slug": selected_slug,
                     "prompt_task": prompt_task,
                     "source_bytes": source_bytes,
+                    "original_texts": original_texts,
                     "paragraphs": None,
                     "source_paragraphs": None,
                     "previous": None,
@@ -263,17 +274,18 @@ with col:
         result = st.session_state.proofread_result
         with st.container(border=True):
             st.success(t("proofread.complete"))
+            page_state.show_job_time()
             if "Warnings" in result["changes_text"]:
                 st.warning(t("proofread.skipped_warnings"))
             elif result["changes_text"].strip() == "No changes.":
                 st.info(t("proofread.no_changes"))
-            st.download_button(
-                label=t("proofread.download_docx", filename=result["docx_name"]),
-                data=result["docx_bytes"],
-                file_name=result["docx_name"],
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                type="primary",
-                icon=":material/download:",
+            language = get_lang()
+            docx_bytes = result["docx_bytes"]
+            changes_text = result["changes_text"]
+            render_document_download(
+                "proofread", docx_bytes,
+                lambda: comment_proofread(docx_bytes, result["original_texts"], changes_text, language),
+                Path(result["docx_name"]).stem, disabled=running,
             )
             st.download_button(
                 label=t("proofread.download_changes", filename=result["changes_name"]),
@@ -400,5 +412,8 @@ with col:
                 else:
                     page_state.report("success", t("proofread.refine.complete"))
             page_state.finish_job()
+
+        if result["previous"] is not None:
+            page_state.show_job_time("refine")
 
 page_state.finish_job()

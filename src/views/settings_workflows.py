@@ -10,6 +10,7 @@ from src.repositories import (
 )
 from src.views import back_to_settings
 from src.styles import _SETTINGS_VIEWS_CSS
+from src.views.disabled_reason import disabled_because
 
 DB_PATH = str(DEFAULT_DB_PATH)
 
@@ -69,7 +70,11 @@ def _render_steps(workflow_repo, workflow, prompt_names):
             prompt_options.index(step.prompt_name)
             if step.prompt_name in prompt_options else 0
         )
-        prompt_input = cols[2].selectbox(
+        prompt_box = cols[2]
+        if kind_input != "prompt":
+            with cols[2]:
+                prompt_box = disabled_because(f"step_prompt_{step.id}", t("settings.workflows.prompt_not_used"))
+        prompt_input = prompt_box.selectbox(
             t("settings.workflows.prompt"),
             options=prompt_options,
             index=current_prompt_idx,
@@ -93,14 +98,16 @@ def _render_steps(workflow_repo, workflow, prompt_names):
         can_move_up = above is not None and not step.locked_order and not above.locked_order
         if cols[4].button(
                 "", icon=":material/arrow_upward:", key=f"step_up__{step.id}",
-                help=t("settings.workflows.step_up"), disabled=not can_move_up,
+                help=t("settings.workflows.step_up" if can_move_up else "settings.workflows.cannot_move"),
+                disabled=not can_move_up,
         ):
             workflow_repo.swap_steps(step.id, above.id)
             st.rerun()
         can_move_down = below is not None and not step.locked_order and not below.locked_order
         if cols[5].button(
                 "", icon=":material/arrow_downward:", key=f"step_down__{step.id}",
-                help=t("settings.workflows.step_down"), disabled=not can_move_down,
+                help=t("settings.workflows.step_down" if can_move_down else "settings.workflows.cannot_move"),
+                disabled=not can_move_down,
         ):
             workflow_repo.swap_steps(step.id, below.id)
             st.rerun()
@@ -108,6 +115,7 @@ def _render_steps(workflow_repo, workflow, prompt_names):
                 t("settings.workflows.delete"),
                 key=f"step_delete__{step.id}",
                 disabled=bool(step.locked_order),
+                help=t("settings.workflows.step_locked") if step.locked_order else None,
                 width='stretch',
         ):
             workflow_repo.delete_step(step.id)
@@ -236,6 +244,7 @@ def render():
             delete_clicked = cols[1].form_submit_button(
                 t("settings.workflows.delete_workflow"),
                 disabled=bool(workflow.locked),
+                help=t("settings.workflows.workflow_locked") if workflow.locked else None,
                 width='stretch',
             )
             if saved:

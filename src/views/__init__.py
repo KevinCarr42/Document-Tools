@@ -1,6 +1,7 @@
 import streamlit as st
 
 from src.i18n import t, toggle_lang
+from src.views.disabled_reason import explain_all_disabled
 
 
 def back_to_settings():
@@ -38,8 +39,11 @@ header [data-testid="stStatusWidget"] {
 """
 
 
+# disabled while a job runs, like everything else on the page.
 def language_button(disabled=False):
     st.markdown(LANGUAGE_CORNER_CSS, unsafe_allow_html=True)
+    if disabled:
+        explain_all_disabled(t("common.disabled_while_running"))
     with st.container(key="language_corner"):
         if st.button(t("lang.toggle_label"), key="lang_toggle", icon=":material/language:", disabled=disabled):
             toggle_lang()

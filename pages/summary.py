@@ -11,8 +11,8 @@ from src.page_state import PageState
 from src.repositories import PromptRepository
 from src.summarizer import DEFAULT_DB_PATH
 from src.subprocess_helpers import run_summarize
-from src.utils import mb
 from src.views import page_header
+from src.views.document_info import show_document
 
 
 def _dedupe_key(prompt_name, model_mode, target):
@@ -90,7 +90,7 @@ with col:
             st.session_state.summary_result = None
             result = None
         
-        st.write(f"**{target.name}** — {mb(target.size)}")
+        show_document(target)
         
         if result is None:
             show_cost_estimate("summary", assignment, model_mode, target)
@@ -105,7 +105,7 @@ with col:
                 progress.progress(done / total, text=t("summary.progress", done=done, total=total))
             
             
-            with st.spinner(t("summary.spinner")):
+            with st.spinner(t("summary.spinner"), show_time=True):
                 try:
                     summary_text = run_summarize(
                         target_source=target,
@@ -143,6 +143,7 @@ with col:
         result = st.session_state.summary_result
         with st.container(border=True):
             st.success(t("summary.complete"))
+            page_state.show_job_time()
             st.text_area(
                 t("summary.result_label"),
                 value=result["summary_text"],

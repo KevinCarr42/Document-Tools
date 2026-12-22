@@ -24,7 +24,13 @@ personnes qui gèrent l'application.
 Dans la page Mise en forme, le document corrigé n'apparaît que si quelque chose
 a été corrigé. Quand rien n'était à corriger, la page indique *Aucune
 correction automatique n'était nécessaire* : votre fichier d'origine est déjà
-aussi correct que l'application peut le rendre.
+aussi correct que l'application peut le rendre. L'application pour les auteurs
+l'indique aussi.
+
+## Quelque chose est grisé
+
+Placez la souris dessus. Une courte note dit pourquoi, par exemple qu'un
+traitement est en cours ou que le mode économie de données est activé.
 
 ## Les éléments d'IA restent à confirmer à la main
 

@@ -103,7 +103,10 @@ def _render_waiting(db_path, language):
         problems = draft_problems(definitions, kind, definitions.draft(kind, slug).body)
         name_column, button_column = st.columns([7, 2], vertical_alignment="center")
         name_column.markdown(f"{t(f'fmt.io.kind_{kind}')}: **{item_name(db_path, kind, slug, language)}**")
-        if button_column.button(t("fmt.publish"), key=f"fmt_waiting_publish_{kind}_{slug}", disabled=bool(problems)):
+        if button_column.button(
+                t("fmt.publish"), key=f"fmt_waiting_publish_{kind}_{slug}", disabled=bool(problems),
+                help=t("fmt.publish_blocked") if problems else None,
+        ):
             publish(db_path, kind, slug, t("fmt.io.publish_note"))
             st.rerun()
         if problems:

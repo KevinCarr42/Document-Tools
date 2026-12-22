@@ -28,6 +28,11 @@ def filled_bytes():
     return _fill(_template("en"), FILL_EN, CITATION_EN)
 
 
+@pytest.fixture(scope="module")
+def unaccented_bytes():
+    return _fill(_template("en"), [*FILL_EN, ("RÉSUMÉ (required)", "RESUME", True)], CITATION_EN)
+
+
 @pytest.fixture
 def author_db(tmp_path, monkeypatch):
     db_path = tmp_path / "author.db"
@@ -190,7 +195,7 @@ class TestAuthorPage:
         assert not page.exception
         text = _text(page)
         assert "45 passed · 4 to check · 1 problems · 12 to confirm by hand" in text
-        assert "The ISBN is a complete, valid number" in text
+        assert "The ISBN is not a complete, valid number" in text
         assert "978-0-660-12345-6" in text
         assert "Colophon page" in text
         confirm = {box.label: box.value for box in page.selectbox}
@@ -205,7 +210,7 @@ class TestAuthorPage:
         _button(page, "Vérifier mon document").click().run()
         text = _text(page)
         assert "Page colophon" in text
-        assert "L'ISBN est un numéro complet et valide" in text
+        assert "L'ISBN n'est pas un numéro complet et valide" in text
 
     def test_chosen_sections_only(self, author_db, filled_bytes):
         page = _page()
@@ -276,6 +281,39 @@ class TestAuthorPage:
         _button(page, "Check my document").click().run()
         assert not page.success
         assert "Return to author" not in _text(page)
+
+
+# The author checklist corrects one thing by itself: the accents of "RÉSUMÉ".
+class TestCorrectedDocument:
+    def _check(self, docx_bytes, **state):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", docx_bytes, DOCX_MIME).run()
+        _choose(page)
+        _button(page, "Check my document").click().run()
+        assert not page.exception
+        return page
+
+    def _downloads(self, page):
+        return [button.proto.label for button in page.tabs[0].get("download_button")]
+
+    def test_a_correction_gives_a_download(self, author_db, unaccented_bytes):
+        page = self._check(unaccented_bytes)
+        statuses = {record["rule"]: record["status"] for record in page.session_state["author_result"]["records"]}
+        assert statuses["resume_accents_fix"] == "fixed"
+        assert "No changes were made" not in _text(page)
+        assert self._downloads(page)[0].endswith("with comments: report_checked_with_comments.docx")
+        page.toggle(key="author_with_comments").set_value(False).run()
+        assert self._downloads(page)[0].endswith("corrected document: report_checked.docx")
+        assert "Completed in" in _text(page)
+        assert "words" in _text(page)
+
+    def test_no_correction_is_said(self, author_db, filled_bytes):
+        page = self._check(filled_bytes)
+        assert "No changes were made to your document" in _text(page)
+        # What was found can still be read in the document itself.
+        assert "comments on what to check: report_checked_with_comments.docx" in self._downloads(page)[0]
+        page.toggle(key="author_with_comments").set_value(False).run()
+        assert [label for label in self._downloads(page) if ".docx" in label] == []
 
 
 class TestEntryPoint:
@@ -367,10 +405,10 @@ class TestSizePrompt:
 
 
 class TestTemplateDownloads:
-    def test_no_templates_no_list(self, author_db):
+    def test_the_tab_says_when_there_are_none(self, author_db):
         page = _page()
         assert not page.exception
-        assert not [expander for expander in page.expander if expander.label.startswith("Word templates")]
+        assert "No templates are available yet" in page.tabs[1].info[0].value
 
     def test_the_templates_in_use_are_offered(self, author_db):
         from src.repositories import TemplateRepository
@@ -383,14 +421,10 @@ class TestTemplateDownloads:
         templates.add("secondary", "data_fish", "en", "data-eng.docx", b"new", {"regions": {}}, "user")
         page = _page()
         assert not page.exception
-        assert [expander.label for expander in page.expander if expander.label.startswith("Word")] == [
-            "Word templates (2)",
-        ]
-        buttons = [element for element in page.get("download_button")]
-        labels = [button.proto.label for button in buttons]
-        assert len(labels) == 2
-        assert labels[0].endswith("English (tech-eng.docx)")
-        assert labels[1].endswith("French (tech-fra.docx)")
+        assert ["Check my document" in tab.label for tab in page.tabs] == [True, False]
+        assert not page.tabs[0].get("download_button")
+        labels = [button.proto.label for button in page.tabs[1].get("download_button")]
+        assert labels == ["English (tech-eng.docx)", "French (tech-fra.docx)"]
 
     # Streamlit reads the file when the button is clicked, in a thread other
     # than the page's.

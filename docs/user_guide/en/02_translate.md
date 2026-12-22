@@ -11,6 +11,16 @@ with a translation service (Azure AI Translator), keeping its formatting.
 4. When *Translation complete.* appears, download the translated file. Its
    name ends in `_translated.docx`.
 
+Once a document is uploaded, the page shows its size, its number of words, and
+about how many pages it has. The page count is the one Word saved in the file,
+so it is left out when the file has none or it is out of date. When the
+translation is done, the page shows how long it took. The other pages do the
+same.
+
+The translation is produced by AI, and nobody has reviewed it. Read all of it
+against the original, and correct it where needed, before you share or publish
+it.
+
 ## Large documents
 
 The translation service accepts files up to 10 MB. Larger files are fine: the
@@ -33,7 +43,8 @@ made, use the **Format** page.
 When the translation is ready, the page asks *Would you like to proofread this
 translation against the source?* Choose the model (see
 [Proofread a document](help?topic=proofread)) and select **Proofread**. You
-get the proofread document and a change log, just as on the Proofread page.
+get the proofread document, with or without comments about the changes, and a
+change log, just as on the Proofread page.
 
 ## Comparing the two versions (optional)
 
