@@ -17,6 +17,13 @@ Word. Il rétablit les couleurs appliquées à la main, fusionne le texte
 fragmenté et peut appliquer un modèle du SCAS et le format des nombres anglais
 ou français.
 
+Il peut aussi **Enlever les polices et les tailles définies à la main**, une
+option désactivée au départ. Le texte reprend la police et la taille de son
+style; l'option donne donc de meilleurs résultats avec un modèle. Le gras,
+l'italique et les symboles restent, et le texte des tableaux garde sa taille. Les
+notes réduites à la main reprennent leur pleine taille; vérifiez-les.
+L'alignement et l'espacement définis à la main ne changent pas.
+
 ## Exécuter plusieurs flux de travail à la fois
 
 **Exécuter aussi**, sous la liste des flux de travail, ajoute d'autres flux à
@@ -98,6 +105,26 @@ trouver l'endroit.
 
 Le rapport couvre ce que l'application peut voir dans le fichier Word. Elle ne
 voit pas la mise en page ni l'apparence du PDF final.
+
+## Le document correspond-il à son modèle ?
+
+Les listes de vérification du SCAS ont une section, **Mise en forme conforme au
+modèle**, qui compare le document au modèle en usage pour son type et sa langue,
+tiré de Paramètres › Mise en forme › Modèles. Elle porte sur :
+
+- le format de page et les marges;
+- l'apparence de chaque style : police, taille, couleur, alignement, retraits et
+  espacement;
+- le texte dans un style que le modèle n'a pas, ou dans le style *Normal*;
+- les polices, tailles et couleurs définies à la main dans le texte;
+- l'alignement, les retraits et l'espacement définis à la main sur les
+  paragraphes.
+
+Ces points sont toujours présentés comme **À vérifier**, car un rapport publié
+comporte souvent de petites différences voulues. Une même différence est
+énumérée une seule fois, avec le nombre de paragraphes où elle se trouve. Les
+en-têtes, les pieds de page et la taille du texte des tableaux ne sont pas
+comparés.
 
 ## Téléchargements
 

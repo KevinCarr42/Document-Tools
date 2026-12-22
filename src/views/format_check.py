@@ -148,6 +148,26 @@ def choice_stages(definition):
     return {stage: items[0] for stage, items in found.items() if len(items) == 1}
 
 
+def choice_key(key_prefix, workflow, item):
+    return f"{key_prefix}_input_{workflow.slug}_{item['key']}"
+
+
+# Returns the chosen value, or "" for the choice that changes nothing.
+def render_choice(key_prefix, workflow, item, disabled):
+    language = get_lang()
+    choice_labels = {"": pick(item.get("empty_label"), language)}
+    for choice in item.get("choices") or []:
+        choice_labels[choice["value"]] = pick(choice.get("label"), language)
+    return st.radio(
+        pick(item.get("label"), language),
+        options=list(choice_labels),
+        format_func=lambda value: choice_labels[value],
+        help=pick(item.get("help"), language) or None,
+        key=choice_key(key_prefix, workflow, item),
+        disabled=disabled,
+    )
+
+
 def _choice_label(labels, value):
     if value in LANGUAGES:
         return t(f"author.language_{value}")

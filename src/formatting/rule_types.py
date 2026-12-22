@@ -12,9 +12,10 @@ from src.doc_finalizer import finalize_document_bytes
 from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
 from src.doc_styler import apply_format_spec_bytes
-from src.formatting import elements
+from src.formatting import document_look, elements
 from src.formatting.ai import build_message, parse_reply
 from src.formatting.elements import list_item
+from src.formatting.hand_set import clear_hand_set_bytes
 from src.formatting.methods import heading_key, is_heading_like
 from src.formatting.snapshot import clean, fold, unaccent
 
@@ -756,6 +757,11 @@ def _pass_template_styles(context, settings):
     return docx_bytes, summary["styles_created"] + summary["styles_updated"] + summary["sections_adjusted"]
 
 
+def _pass_hand_set(context, settings):
+    docx_bytes, summary = clear_hand_set_bytes(context.docx_bytes)
+    return docx_bytes, len(summary["places"]), summary["places"]
+
+
 def _pass_localize(context, settings):
     docx_bytes, summary = localize_document_bytes(
         context.docx_bytes, _chosen(context, settings, "language") or _language(context),
@@ -768,9 +774,12 @@ def _pass_finalize(context, settings):
     return docx_bytes, summary["languages_set"] + int(bool(summary["fields_flagged"]))
 
 
+# pass -> function(context, settings) -> (docx_bytes, how many changes), and
+# the paragraphs changed (see RuleResult.places) when the pass knows them.
 PASSES = {
     "cleanup": _pass_cleanup,
     "template_styles": _pass_template_styles,
+    "hand_set": _pass_hand_set,
     "localize": _pass_localize,
     "finalize": _pass_finalize,
 }
@@ -780,10 +789,11 @@ def fix_run_pass(context, settings):
     run = PASSES.get(settings.get("pass"))
     if run is None:
         return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "pass"}, None)]), None
-    docx_bytes, changes = run(context, settings)
+    docx_bytes, changes, *places = run(context, settings)
     if changes == 0:
         return _passed(), None
-    return RuleResult("fixed", [Finding("formatting.pass_changes", {"count": changes}, None)]), docx_bytes
+    finding = Finding("formatting.pass_changes", {"count": changes}, None)
+    return RuleResult("fixed", [finding], places[0] if places else ()), docx_bytes
 
 
 def _set_paragraph_text(paragraph, text):
@@ -1226,6 +1236,169 @@ def check_image_matches(context, settings):
     return _failed([Finding(message, {"region": label, "expected": len(expected), "found": len(found)}, None)])
 
 
+# What the messages call each part of the formatting, and how they write it.
+_FORMAT_NAMES = {
+    "font": {"en": "font", "fr": "police"},
+    "size": {"en": "size", "fr": "taille"},
+    "bold": {"en": "bold", "fr": "gras"},
+    "italic": {"en": "italic", "fr": "italique"},
+    "colour": {"en": "colour", "fr": "couleur"},
+    "alignment": {"en": "alignment", "fr": "alignement"},
+    "before": {"en": "space before", "fr": "espace avant"},
+    "after": {"en": "space after", "fr": "espace après"},
+    "line": {"en": "line spacing", "fr": "interligne"},
+    "left": {"en": "left indent", "fr": "retrait à gauche"},
+    "right": {"en": "right indent", "fr": "retrait à droite"},
+    "first_line": {"en": "first line indent", "fr": "retrait de première ligne"},
+}
+_FORMAT_WORDS = {
+    True: {"en": "yes", "fr": "oui"},
+    False: {"en": "no", "fr": "non"},
+    "auto": {"en": "black", "fr": "noir"},
+    "left": {"en": "left", "fr": "à gauche"},
+    "right": {"en": "right", "fr": "à droite"},
+    "center": {"en": "centred", "fr": "centré"},
+    "both": {"en": "justified", "fr": "justifié"},
+}
+
+
+def _format_value(what, value, language):
+    if isinstance(value, (bool, str)):
+        words = _FORMAT_WORDS.get(value)
+        if words is not None:
+            return words[language]
+        return f"#{value}" if what == "colour" else value
+    number = f"{value:g}" if value is not None else "?"
+    if language == "fr":
+        number = number.replace(".", ",")
+    return number if what == "line" else f"{number} pt"
+
+
+# "font Calibri (template: Arial), size 9 pt (template: 11 pt)", in each
+# language. different is [(what, in the template, in the document)].
+def _format_details(different):
+    words = {"en": "template: ", "fr": "modèle : "}
+    return {
+        language: ", ".join(
+            f"{_FORMAT_NAMES[what][language]} {_format_value(what, found, language)} "
+            f"({word}{_format_value(what, expected, language)})"
+            for what, expected, found in different
+        )
+        for language, word in words.items()
+    }
+
+
+# One finding for each difference, the most common first, with the number of
+# paragraphs that have it. found is [(what, in the template, in the document, text)].
+def _by_hand_findings(found):
+    texts = {}
+    for what, expected, value, text in found:
+        texts.setdefault((what, expected, value), []).append(text)
+    return [
+        Finding("formatting.template_by_hand", {
+            "count": len(places), "details": _format_details([difference]),
+        }, _excerpt(places[0]))
+        for difference, places in sorted(texts.items(), key=lambda item: -len(item[1]))
+    ]
+
+
+def _inches(points):
+    return f"{points / 72:.3g}"
+
+
+def _template_pages(context, template):
+    expected = template["pages"][0]
+    findings = []
+    for number, setup in enumerate(document_look.page_setups(context.snapshot.document), start=1):
+        if not document_look.size_matches(setup, template["pages"]):
+            findings.append(Finding("formatting.template_page_size", {
+                "section": number,
+                "found": " × ".join(_inches(length) for length in setup["size"]),
+                "expected": " × ".join(_inches(length) for length in expected["size"]),
+            }, None))
+        if not document_look.margins_match(setup, template["pages"]):
+            findings.append(Finding("formatting.template_margins", {
+                "section": number,
+                "found": ", ".join(_inches(margin) for margin in setup["margins"]),
+                "expected": ", ".join(_inches(margin) for margin in expected["margins"]),
+            }, None))
+    return findings
+
+
+def _template_style_look(context, template):
+    snapshot = context.snapshot
+    differences = document_look.style_differences(
+        snapshot.blocks, document_look.style_formats(snapshot.document), template["styles"],
+    )
+    return [
+        Finding("formatting.template_style_differs", {
+            "style": difference.style, "count": len(difference.places), "details": _format_details(difference.values),
+        }, _excerpt(difference.places[0].text))
+        for difference in differences
+    ]
+
+
+def _template_style_use(context, template):
+    foreign = document_look.foreign_styles(context.snapshot.blocks, template["styles"])
+    return [
+        Finding("formatting.template_style_unknown", {"style": style, "count": len(blocks)}, _excerpt(blocks[0].text))
+        for style, blocks in foreign.items()
+    ]
+
+
+# Text in a style the template doesn't have is left to _template_style_use.
+def _template_text_by_hand(context, template):
+    theme = document_look.theme_fonts(context.snapshot.document)
+    found = []
+    for block in context.snapshot.blocks:
+        style = template["styles"].get(document_look.style_key(block.style))
+        if style is not None:
+            # Text with one font in several places counts once a paragraph.
+            by_hand = document_look.text_set_by_hand(block, style["values"], theme)
+            found.extend({item[:3]: item for item in reversed(by_hand)}.values())
+    return _by_hand_findings(found)
+
+
+def _template_paragraphs_by_hand(context, template):
+    normal = document_look.style_key(document_look.DEFAULT_STYLE)
+    found = []
+    for block in context.snapshot.blocks:
+        key = document_look.style_key(block.style)
+        if block.text.strip() and key != normal and key in template["styles"]:
+            differences = document_look.paragraph_set_by_hand(block, template["styles"][key]["values"])
+            found.extend((*difference, block.text) for difference in differences)
+    return _by_hand_findings(found)
+
+
+TEMPLATE_CHECKS = {
+    "template_pages": _template_pages,
+    "template_style_look": _template_style_look,
+    "template_style_use": _template_style_use,
+    "template_text_by_hand": _template_text_by_hand,
+    "template_paragraphs_by_hand": _template_paragraphs_by_hand,
+}
+
+
+def check_matches_template(context, settings):
+    check = TEMPLATE_CHECKS.get(settings.get("check"))
+    if check is None:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "check"}, None)])
+    template_key = _fact_value(context, settings.get("template"))
+    if template_key is None:
+        return _facts_missing([settings.get("template")])
+    languages = context.templates.get(template_key) or {}
+    own = (languages.get(_language(context)) or {}).get("formatting")
+    if own is None:
+        return RuleResult("skipped", [Finding("formatting.no_template_formatting", {}, None)])
+    # The two language versions name a few styles differently, and either is right.
+    styles = {}
+    for derived in languages.values():
+        styles.update((derived.get("formatting") or {}).get("styles") or {})
+    styles.update(own["styles"])
+    findings = check(context, {"pages": own["pages"], "styles": styles})
+    return _failed(findings) if findings else _passed()
+
+
 def _core_property_set(name):
     def holds(document):
         return bool((getattr(document.core_properties, name) or "").strip())
@@ -1570,6 +1743,11 @@ RULE_TYPES = {
         ],
         {"template"}, check_image_matches,
     ),
+    "matches_template": RuleType(
+        "matches_template", ("check",),
+        [Setting("check", "choice", True, None), Setting("template", "fact", True, None)],
+        {"template"}, check_matches_template,
+    ),
     "document_property": RuleType(
         "document_property", ("check",),
         [
@@ -1644,6 +1822,7 @@ SETTING_CHOICES = {
     ("insert_value", "format"): tuple(_FORMATS),
     ("element_property", "check"): tuple(ELEMENT_CHECKS),
     ("set_property", "change"): tuple(ELEMENT_CHANGES),
+    ("matches_template", "check"): tuple(TEMPLATE_CHECKS),
     ("document_property", "check"): tuple(DOCUMENT_CHECKS) + tuple(_PROPERTY_MATCHES),
     ("set_document_property", "property"): tuple(DOCUMENT_PROPERTIES),
     ("cross_document", "count"): tuple(_COUNTS),

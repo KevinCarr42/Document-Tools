@@ -21,15 +21,26 @@ To check a document:
 4. **Choose sections** lets them skip parts of the checklist.
 5. **Correct what can be corrected automatically** makes fixes in a copy they
    can download. Their own file is never changed.
-6. **Check my document** runs the check and shows the same kind of report as
+6. **Clean up and apply a template** can be ticked to run before the checklist.
+   It removes leftover manual formatting, and can apply a CSAS template's styles
+   and English or French number formatting. It is also in the **Checklist** box,
+   to run on its own. It appears when it is shown to authors under Settings ›
+   Formatting.
+7. **Check my document** runs the check and shows the same kind of report as
    the Format page.
-7. They download the document and the **completed checklist**. The document has
+8. They download the document and the **completed checklist**. The document has
    Word comments saying what was corrected and what to check, unless they turn
    off **Include comments about the changes in the document**. If nothing was
    corrected, the page says so, and only the copy with comments is offered.
 
 Most items in the authors' checklists are for the author to correct. Only a few
 are corrected automatically, so it is common that nothing was.
+
+For CSAS publications, **Formatting matches its template** compares the document
+with the template (see [Check and fix formatting](help?topic=format)). Applying
+the template corrects the margins and the look of the styles. Fonts and sizes
+set by hand on the text stay unless **Remove fonts and sizes set by hand**,
+under the clean-up option, is ticked too.
 
 **Download a template** lists the templates in use, from Settings › Formatting ›
 Templates, to download and start from. A new template appears there once it is

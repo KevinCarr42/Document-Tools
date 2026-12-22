@@ -4,7 +4,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.formatting.comments import add_comments, has_comments
-from src.formatting.definitions import DefinitionRepository
+from src.formatting.definitions import ANY_DOCUMENT, DefinitionRepository, top_level_stages
 from src.formatting.report import pick, render_text
 from src.formatting.templates import template_labels
 from src.i18n import get_lang, t
@@ -17,7 +17,8 @@ from src.views import language_button
 from src.views.document_download import DOCX_MIME, render_document_download
 from src.views.document_info import show_document
 from src.views.format_check import (
-    missing_help, offered_workflows, render_fact_choices, render_result, render_stage_choices, run_check,
+    choice_stages, combined_workflow, missing_help, offered_workflows, render_choice, render_fact_choices, render_result,
+    render_stage_choices, run_check,
 )
 
 logger = logging.getLogger("doc_tools.author")
@@ -70,6 +71,41 @@ def _render_templates(workflows, language):
 # thread, and a database connection only works in the thread that opened it.
 def _template_docx(template_id):
     return TemplateRepository(DB_PATH).get_docx(template_id)
+
+
+# The workflows for any document, such as the clean-up, can run before a
+# checklist. Returns what to run, its stages, and what was chosen for them.
+def _render_run_before(workflows, workflow, stage_keys, running, language):
+    chosen = []
+    for other in workflows.values():
+        if other.publication_type == ANY_DOCUMENT and st.checkbox(
+                pick(other.definition.get("name"), language),
+                help=pick(other.definition.get("description"), language) or None,
+                key=f"author_before_{other.slug}",
+                disabled=running,
+        ):
+            chosen.append(other)
+    if not chosen:
+        return workflow, stage_keys, {}
+    combined = combined_workflow([*chosen, workflow])
+    folded = choice_stages(combined.definition)
+    all_keys = []
+    typed = {}
+    for key, name, on_by_default in top_level_stages(combined.definition):
+        if key.startswith(f"{workflow.slug}/"):
+            continue
+        if key in folded:
+            item = folded[key]
+            typed[item["key"]] = render_choice("author", combined, item, running)
+            on_by_default = typed[item["key"]] != ""
+        elif not on_by_default:
+            on_by_default = st.checkbox(
+                pick(name, language), key=f"author_before_{combined.slug}_{key}", disabled=running,
+            )
+        if on_by_default:
+            all_keys.append(key)
+    all_keys.extend(f"{workflow.slug}/{key}" for key in stage_keys)
+    return combined, all_keys, typed
 
 
 def _render_check(page_state, workflows, language, running):
@@ -134,26 +170,42 @@ def _render_check(page_state, workflows, language, running):
             if st.button(t("author.shrink_button"), disabled=running):
                 page_state.start_job("shrink")
 
-        with st.expander(t("author.choose_sections")):
-            stage_keys = render_stage_choices(definition, f"author_stage_{slug}", running)
-        apply_fixes = st.checkbox(
-            t("author.apply_fixes"),
-            value=(definition.get("options") or {}).get("apply_fixes_default", True),
-            help=t("author.apply_fixes_help"),
-            disabled=running,
-        )
+        folded = choice_stages(definition)
+        typed = {}
+
+        def render_folded(stage_key):
+            item = folded[stage_key]
+            typed[item["key"]] = render_choice("author", workflow, item, running)
+
+        with st.expander(t("author.choose_sections"), expanded=bool(folded)):
+            stage_keys = render_stage_choices(definition, f"author_stage_{slug}", running, folded, render_folded)
+        stage_keys.extend(stage_key for stage_key, item in folded.items() if typed[item["key"]])
+        # A workflow that only makes corrections, such as the clean-up, would do nothing without them.
+        apply_fixes = True
+        if any(rule.get("mode") != "fix" for stage in definition["stages"] for rule in stage.get("rules") or []):
+            apply_fixes = st.checkbox(
+                t("author.apply_fixes"),
+                value=(definition.get("options") or {}).get("apply_fixes_default", True),
+                help=t("author.apply_fixes_help"),
+                disabled=running,
+            )
+        sections_chosen = bool(stage_keys)
+        if apply_fixes and workflow.publication_type != ANY_DOCUMENT:
+            workflow, stage_keys, typed_before = _render_run_before(workflows, workflow, stage_keys, running, language)
+            definition = workflow.definition
+            typed.update(typed_before)
 
         result = st.session_state.author_result
-        if result is not None and result["slug"] != slug:
+        if result is not None and result["slug"] != workflow.slug:
             result = None
 
         if st.button(
                 t("author.check_button") if result is None else t("author.check_again"),
                 type="primary",
-                help=missing_help(workflow, facts, [] if stage_keys else [t("author.missing_sections")]),
-                disabled=running or not stage_keys or not facts_chosen,
+                help=missing_help(workflow, facts, [] if sections_chosen else [t("author.missing_sections")]),
+                disabled=running or not sections_chosen or not facts_chosen,
         ):
-            st.session_state.author_inputs = dict(facts)
+            st.session_state.author_inputs = {**facts, **typed}
             page_state.start_job("check")
 
         if page_state.job_running("shrink"):
@@ -225,7 +277,11 @@ with col:
     language_button(disabled=running)
     st.title(t("author.title"))
 
-    workflows = offered_workflows(DB_PATH, ("author", "both"))
+    # The checklists come before the workflows for any document.
+    workflows = dict(sorted(
+        offered_workflows(DB_PATH, ("author", "both")).items(),
+        key=lambda offered: offered[1].publication_type == ANY_DOCUMENT,
+    ))
     if not workflows:
         st.info(t("author.no_checklists"))
         st.stop()

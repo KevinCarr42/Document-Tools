@@ -4,9 +4,11 @@ import zipfile
 
 import pytest
 from docx import Document
+from docx.shared import Pt
 
 from src.formatting.changes import Change, only_spacing, replacements, text_changes
 from src.formatting.comments import add_comments
+from src.formatting.hand_set import clear_hand_set_bytes
 from src.formatting.report import outcome_title, outcomes_from_records, to_records
 from src.formatting.rule_types import Finding
 from src.formatting.runner import Outcome, run_workflow
@@ -150,6 +152,48 @@ class TestRunChanges:
         assert "Only the spacing was adjusted in 2 paragraph(s)" in _placed_comments(commented)[0][1]
 
 
+class TestHandSet:
+    def _document(self):
+        document = Document()
+        document.styles["Normal"].font.name = "Arial"
+        document.styles["Normal"].font.size = Pt(11)
+        paragraph = document.add_paragraph()
+        run = paragraph.add_run("By hand")
+        run.font.name, run.font.size, run.bold, run.italic = "Calibri", Pt(9), True, True
+        paragraph.add_run("a").font.name = "Symbol"
+        same = document.add_paragraph().add_run("Same as the style")
+        same.font.name, same.font.size = "Arial", Pt(11)
+        document.add_paragraph().add_run("Bold font").font.name = "Arial Bold"
+        cell = document.add_table(rows=1, cols=1).rows[0].cells[0].paragraphs[0].add_run("Cell")
+        cell.font.name, cell.font.size = "Calibri", Pt(8)
+        header = document.sections[0].header.paragraphs[0].add_run("Header")
+        header.font.name = "Calibri"
+        return _save(document)
+
+    def test_fonts_and_sizes_go_and_the_rest_stays(self):
+        docx_bytes, summary = clear_hand_set_bytes(self._document())
+        document = Document(io.BytesIO(docx_bytes))
+        run, symbol = document.paragraphs[0].runs
+        assert (run.font.name, run.font.size, run.bold, run.italic) == (None, None, True, True)
+        assert symbol.font.name == "Symbol"
+        bold = document.paragraphs[2].runs[0]
+        assert (bold.font.name, bold.bold) == (None, True)
+        cell = document.tables[0].rows[0].cells[0].paragraphs[0].runs[0]
+        assert (cell.font.name, cell.font.size) == (None, Pt(8))
+        assert document.sections[0].header.paragraphs[0].runs[0].font.name == "Calibri"
+        # Text already like its style is not counted as changed.
+        assert summary["places"] == [0, 3]
+        assert clear_hand_set_bytes(docx_bytes)[1]["places"] == []
+
+    def test_each_paragraph_gets_a_comment(self):
+        definition = _workflow([_fix("a", "run_pass", {"pass": "hand_set"}, "Fonts and sizes set by hand are removed")])
+        docx_bytes, outcomes, _ = run_workflow(definition, LAYOUT, self._document())
+        assert outcomes[0].status == "fixed"
+        commented, placed, _ = add_comments(docx_bytes, outcomes, "en")
+        assert placed == 2
+        assert [text for text, _ in _placed_comments(commented)] == ["By handa", "Cell"]
+
+
 CHANGES = """=== Translation - Iteration 1 ===
 1. 1. [2] "stock" -> "stocks" - plural
 2. [4] "x" -> "y" - undone later
@@ -257,6 +301,10 @@ class TestPageCount:
     @pytest.mark.parametrize("stored_words, expected", [(1000, 12), (900, 12), (0, None), (300, None)])
     def test_a_stale_count_is_not_used(self, stored_words, expected):
         assert self._document(1000, 12, stored_words) == expected
+
+    def test_too_many_words_for_the_pages(self):
+        assert self._document(2477, 1, 2535) is None
+        assert self._document(2477, 11, 2535) == 11
 
     def test_no_count(self, make_docx):
         assert count_docx_pages(io.BytesIO(b"x"), 10) is None

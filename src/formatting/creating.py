@@ -22,7 +22,7 @@ RULE_STARTS = {
     "match": ["values_equal", "value_is"],
     "list": ["lookup_match"],
     "numbering": ["page_numbering"],
-    "parts": ["region_present", "order", "reference_authors", "word_count", "toc", "heading_structure", "list_structure", "document_property"],
+    "parts": ["region_present", "order", "reference_authors", "word_count", "toc", "heading_structure", "list_structure", "document_property", "matches_template"],
     "tables_figures": ["element_property", "image_matches"],
     "two_documents": ["cross_document"],
     "ai": ["ai_check"],

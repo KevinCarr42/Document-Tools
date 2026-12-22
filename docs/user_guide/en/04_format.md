@@ -15,6 +15,12 @@ are listed and in what order.
 document. It resets manual colours, merges fragmented text, and can apply a
 CSAS template and English or French number formatting.
 
+It can also **Remove fonts and sizes set by hand**, which is off until you tick
+it. The text goes back to the font and size of its style, so it works best
+together with a template. Bold, italics, and symbols stay, and text in tables
+keeps its size. Notes made smaller by hand go back to full size, so look at
+those. Alignment and spacing set by hand are not changed.
+
 ## Running several workflows at once
 
 **Also run** under the workflow box adds more workflows to the same check, for
@@ -88,6 +94,23 @@ find the spot.
 
 The report covers what the app can see in the Word file. It can't see how pages
 fall or what the final PDF looks like.
+
+## Does it match its template?
+
+The CSAS checklists have a section, **Formatting matches its template**, that
+compares the document with the template in use for its document type and
+language, from Settings › Formatting › Templates. It looks at:
+
+- the page size and margins;
+- what each style looks like: font, size, colour, alignment, indents, and spacing;
+- text in a style the template doesn't have, or in *Normal*;
+- fonts, sizes, and colours set by hand on the text;
+- alignment, indents, and spacing set by hand on paragraphs.
+
+These are always shown as **Check this**, because a published report often has
+small differences on purpose. The same difference is listed once, with the
+number of paragraphs that have it. Headers, footers, and the size of text in
+tables are not compared.
 
 ## Downloads
 

@@ -26,7 +26,7 @@
   "workflows": [
     {
       "slug": "cleanup",
-      "audience": "staff",
+      "audience": "both",
       "publication_type": "any_document",
       "sort_order": 10,
       "body": {
@@ -151,6 +151,32 @@
                   "template": "{template}"
                 },
                 "skip_without": "template"
+              }
+            ]
+          },
+          {
+            "key": "hand_set",
+            "name": {
+              "en": "Remove fonts and sizes set by hand",
+              "fr": "Enlever les polices et les tailles définies à la main"
+            },
+            "on_by_default": false,
+            "rules": [
+              {
+                "key": "hand_set_pass",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Fonts and sizes set by hand are removed",
+                  "fr": "Les polices et les tailles définies à la main sont enlevées"
+                },
+                "settings": {
+                  "pass": "hand_set"
+                },
+                "help": {
+                  "en": "The text goes back to the font and size of its style. Bold, italics, and symbols stay, and text in tables keeps its size. Notes made smaller by hand go back to full size, so look at those.",
+                  "fr": "Le texte reprend la police et la taille de son style. Le gras, l'italique et les symboles restent, et le texte des tableaux garde sa taille. Les notes réduites à la main reprennent leur pleine taille; vérifiez-les."
+                }
               }
             ]
           },

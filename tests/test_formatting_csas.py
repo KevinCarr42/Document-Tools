@@ -10,8 +10,9 @@ import pytest
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches
+from docx.shared import Inches, Pt, RGBColor
 
+from src.doc_styler import apply_format_spec_bytes
 from src.formatting import elements
 from src.formatting.creating import RULE_STARTS
 from src.formatting.definitions import load_workflow, seed_bundle, validate
@@ -461,7 +462,7 @@ class TestSeed:
         from src.i18n import TRANSLATIONS
         offered = {rule_type for rule_types in RULE_STARTS.values() for rule_type in rule_types}
         for key in ("heading_structure", "list_structure", "element_property", "set_property",
-                    "image_matches", "document_property", "cross_document"):
+                    "image_matches", "document_property", "cross_document", "matches_template"):
             assert key in offered
             assert f"fmt.rule.{key}" in TRANSLATIONS["fr"]
 
@@ -562,6 +563,121 @@ class TestOnTheTemplates:
         assert statuses["pt_roman_abstract"] == "pass"
         _, statuses, _ = _statuses("csas_pre_translation", document, tmp_path)
         assert statuses["pt_foreword"] == "check_this"
+
+    @pytest.mark.parametrize("key,language", sorted(TEMPLATE_FILES))
+    def test_each_template_matches_itself(self, tmp_path, key, language):
+        document = (TEMPLATE_DIR / TEMPLATE_FILES[(key, language)]).read_bytes()
+        _, statuses, _ = _statuses(
+            "csas_regional_copyedit", document, tmp_path, templates=_templates(), stage_keys=["template_format"],
+        )
+        assert statuses["rc_template_pages"] == "pass"
+        assert statuses["rc_template_style_look"] == "pass"
+
+    def _template_outcomes(self, tmp_path, docx_bytes, slug="csas_regional_copyedit", templates=None):
+        db_path = str(tmp_path / "csas.db")
+        seed_bundle(db_path, SEED)
+        definition, layout, lists = load_workflow(db_path, slug)
+        _, outcomes, _ = run_workflow(
+            definition, layout, docx_bytes, lists=lists, stage_keys=["template_format"],
+            templates=_templates() if templates is None else templates, inputs={"document_type": "sar", "language": "en"},
+        )
+        return {outcome.rule["settings"]["check"]: outcome for outcome in outcomes}
+
+    def _details(self, outcome):
+        return [finding.params["details"]["en"] for finding in outcome.findings]
+
+    def _edited(self, edit):
+        document = Document(io.BytesIO((TEMPLATE_DIR / TEMPLATE_FILES[("sar", "en")]).read_bytes()))
+        edit(document)
+        return _save(document)
+
+    def test_a_document_that_ignores_the_template(self, tmp_path):
+        def edit(document):
+            style = document.styles["Body Text"]
+            style.font.name = "Comic Sans MS"
+            style.font.size = Pt(9)
+            document.sections[0].left_margin = Pt(20)
+            document.sections[0].page_width = Pt(500)
+            document.add_paragraph("Plain text")
+            document.add_paragraph("Text in a style of its own", style=document.styles.add_style("My style", 1))
+
+        outcomes = self._template_outcomes(tmp_path, self._edited(edit))
+        assert [finding.message for finding in outcomes["template_pages"].findings] == [
+            "formatting.template_page_size", "formatting.template_margins",
+        ]
+        assert outcomes["template_pages"].findings[0].params["found"] == "6.94 × 11"
+        look = outcomes["template_style_look"]
+        assert look.status == "check_this"
+        assert "font Comic Sans MS (template: Arial), size 9 pt (template: 11 pt)" in self._details(look)
+        assert look.findings[0].params["details"]["fr"].startswith("police Comic Sans MS (modèle : Arial)")
+        used = {finding.params["style"] for finding in outcomes["template_style_use"].findings}
+        assert used == {"Normal", "My style"}
+
+    def test_formatting_set_by_hand(self, tmp_path):
+        def edit(document):
+            for text in ("First by hand", "Second by hand"):
+                paragraph = document.add_paragraph(text, style="Body Text")
+                paragraph.runs[0].font.name = "Courier New"
+                paragraph.alignment = 1
+            # The same as the template, black, a near-black, a link, and a symbol are all fine.
+            paragraph = document.add_paragraph("", style="Body Text")
+            paragraph.add_run("same").font.name = "ArialMT"
+            paragraph.add_run("near black").font.color.rgb = RGBColor(0x21, 0x25, 0x29)
+            link = paragraph.add_run("link")
+            link.font.color.rgb = RGBColor(0, 0, 0xFF)
+            link.font.underline = True
+            paragraph.add_run("a").font.name = "Symbol"
+
+        outcomes = self._template_outcomes(tmp_path, self._edited(edit))
+        fonts = [
+            (finding.params["count"], finding.params["details"]["en"], finding.excerpt)
+            for finding in outcomes["template_text_by_hand"].findings if finding.params["details"]["en"].startswith("font")
+        ]
+        assert fonts == [(2, "font Courier New (template: Arial)", "First by hand")]
+        assert not [text for text in self._details(outcomes["template_text_by_hand"]) if "0000FF" in text or "212529" in text]
+        assert (2, "alignment centred (template: left)") in [
+            (finding.params["count"], finding.params["details"]["en"])
+            for finding in outcomes["template_paragraphs_by_hand"].findings
+        ]
+
+    def test_a_landscape_page_is_the_same_paper(self, tmp_path):
+        def edit(document):
+            section = document.add_section()
+            section.page_width, section.page_height = section.page_height, section.page_width
+
+        assert self._template_outcomes(tmp_path, self._edited(edit))["template_pages"].status == "pass"
+
+    def test_applying_the_template_makes_the_styles_match(self, tmp_path):
+        def edit(document):
+            document.styles["Body Text"].font.name = "Comic Sans MS"
+            document.styles["Heading 2"].font.size = Pt(20)
+            document.sections[0].left_margin = Pt(20)
+
+        edited = self._edited(edit)
+        assert self._template_outcomes(tmp_path, edited)["template_style_look"].status == "check_this"
+        applied, _ = apply_format_spec_bytes(edited, "advisory_response_report")
+        outcomes = self._template_outcomes(tmp_path, applied)
+        assert outcomes["template_style_look"].status == "pass", outcomes["template_style_look"].findings
+        assert outcomes["template_pages"].status == "pass"
+
+    def test_every_csas_checklist_has_the_section(self, tmp_path):
+        document = self._edited(lambda document: None)
+        assert len(self._template_outcomes(tmp_path, document, "csas_final")) == 5
+        _, statuses, _ = _statuses("csas_pre_translation", document, tmp_path, templates=_templates())
+        assert statuses["rc_template_pages"] == "pass"
+
+    def test_no_template_in_use_is_said(self, tmp_path):
+        outcomes = self._template_outcomes(tmp_path, self._edited(lambda document: None), templates={})
+        assert {outcome.status for outcome in outcomes.values()} == {"skipped"}
+        assert outcomes["template_pages"].findings[0].message == "formatting.no_template_formatting"
+
+    def test_a_template_read_before_its_formatting_was_kept_is_read_again(self, tmp_path):
+        db_path = str(tmp_path / "csas.db")
+        seed_bundle(db_path, SEED)
+        repository = TemplateRepository(db_path)
+        docx_bytes = (TEMPLATE_DIR / TEMPLATE_FILES[("sar", "en")]).read_bytes()
+        repository.set_active(repository.add("csas", "sar", "en", "sar.docx", docx_bytes, {"layout_version": 1}, "test"), True)
+        assert load_templates(db_path, "csas")["sar"]["en"]["formatting"]["styles"]["bodytext"]["values"]["font"] == "Arial"
 
     def test_without_a_template_the_pictures_need_a_look(self, tmp_path):
         english = (TEMPLATE_DIR / TEMPLATE_FILES[("sar", "en")]).read_bytes()

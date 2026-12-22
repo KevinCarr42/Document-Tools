@@ -4,6 +4,7 @@ import io
 from docx import Document
 
 from src.formatting.definitions import DefinitionRepository
+from src.formatting.document_look import read_template
 from src.formatting.elements import image_fingerprints
 from src.formatting.methods import find_regions
 from src.formatting.report import confirm_choices
@@ -52,6 +53,8 @@ def derive(docx_bytes, layout):
         },
         "styles": sorted({block.style for block in snapshot.blocks if block.style}),
         "images": [{"name": name.rsplit("/", 1)[-1], "sha256": digest} for name, digest in images],
+        # The page setup and the look of each style, for matches_template.
+        "formatting": read_template(snapshot.document),
     }
 
 
@@ -92,8 +95,9 @@ def load_templates(db_path, publication_type):
             continue
         derived = template.derived
         # What is kept depends on the layout, so a template read under an
-        # earlier one is read again from its stored file, once.
-        if layout is not None and derived.get("layout_version") != layout.version:
+        # earlier one is read again from its stored file, once. So is one read
+        # before its formatting was kept.
+        if layout is not None and (derived.get("layout_version") != layout.version or "formatting" not in derived):
             derived = dict(derive(repository.get_docx(template.id), layout.body), layout_version=layout.version)
             repository.set_derived(template.id, derived)
         templates.setdefault(template.template_key, {})[template.language] = derived

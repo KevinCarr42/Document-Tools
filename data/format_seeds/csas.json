@@ -875,6 +875,102 @@
             ]
           },
           {
+            "key": "template_format",
+            "name": {
+              "en": "Formatting matches its template",
+              "fr": "Mise en forme conforme au modèle"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_template_pages",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "Page size and margins match the template",
+                  "fr": "Le format de page et les marges correspondent au modèle"
+                },
+                "settings": {
+                  "check": "template_pages",
+                  "template": "template"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "rc_template_style_look",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "Styles look the same as in the template",
+                  "fr": "Les styles ont la même apparence que dans le modèle"
+                },
+                "settings": {
+                  "check": "template_style_look",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Import the template's styles into the document to correct this.",
+                  "fr": "Importez les styles du modèle dans le document pour corriger ce point."
+                }
+              },
+              {
+                "key": "rc_template_style_use",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "The text uses the template's styles",
+                  "fr": "Le texte utilise les styles du modèle"
+                },
+                "settings": {
+                  "check": "template_style_use",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Select the paragraph and choose the matching style from the template, such as Body Text.",
+                  "fr": "Sélectionnez le paragraphe et choisissez le style correspondant du modèle, par exemple Body Text."
+                }
+              },
+              {
+                "key": "rc_template_text_by_hand",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "No fonts, sizes, or colours are set by hand",
+                  "fr": "Aucune police, taille ou couleur n'est définie à la main"
+                },
+                "settings": {
+                  "check": "template_text_by_hand",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Select the text and press Ctrl+Space to go back to the style's formatting. This also removes bold and italics.",
+                  "fr": "Sélectionnez le texte et appuyez sur Ctrl+Espace pour revenir à la mise en forme du style. Le gras et l'italique sont aussi enlevés."
+                }
+              },
+              {
+                "key": "rc_template_paragraphs_by_hand",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "No alignment, indents, or spacing are set by hand",
+                  "fr": "Aucun alignement, retrait ou espacement n'est défini à la main"
+                },
+                "settings": {
+                  "check": "template_paragraphs_by_hand",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Select the paragraph and press Ctrl+Q to go back to the style's formatting.",
+                  "fr": "Sélectionnez le paragraphe et appuyez sur Ctrl+Q pour revenir à la mise en forme du style."
+                }
+              }
+            ]
+          },
+          {
             "key": "title",
             "name": {
               "en": "Title (RES only)",
@@ -2875,6 +2971,102 @@
                 "help": {
                   "en": "If you are unsure whether something should be corrected, leave a comment in the document, highlight the area, and say so in a comment on the SharePoint task. If the document needs extensive edits, contact the Web and Publications Coordinator, who will return it to the Region.",
                   "fr": "En cas de doute sur une correction, laissez un commentaire dans le document, surlignez le passage et indiquez-le dans un commentaire sur la tâche SharePoint. Si le document exige des modifications importantes, communiquez avec le coordonnateur ou la coordonnatrice du Web et des publications, qui le renverra à la région."
+                }
+              }
+            ]
+          },
+          {
+            "key": "template_format",
+            "name": {
+              "en": "Formatting matches its template",
+              "fr": "Mise en forme conforme au modèle"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "ft_template_pages",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "Page size and margins match the template",
+                  "fr": "Le format de page et les marges correspondent au modèle"
+                },
+                "settings": {
+                  "check": "template_pages",
+                  "template": "template"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "ft_template_style_look",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "Styles look the same as in the template",
+                  "fr": "Les styles ont la même apparence que dans le modèle"
+                },
+                "settings": {
+                  "check": "template_style_look",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Import the template's styles into the document to correct this.",
+                  "fr": "Importez les styles du modèle dans le document pour corriger ce point."
+                }
+              },
+              {
+                "key": "ft_template_style_use",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "The text uses the template's styles",
+                  "fr": "Le texte utilise les styles du modèle"
+                },
+                "settings": {
+                  "check": "template_style_use",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Select the paragraph and choose the matching style from the template, such as Body Text.",
+                  "fr": "Sélectionnez le paragraphe et choisissez le style correspondant du modèle, par exemple Body Text."
+                }
+              },
+              {
+                "key": "ft_template_text_by_hand",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "No fonts, sizes, or colours are set by hand",
+                  "fr": "Aucune police, taille ou couleur n'est définie à la main"
+                },
+                "settings": {
+                  "check": "template_text_by_hand",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Select the text and press Ctrl+Space to go back to the style's formatting. This also removes bold and italics.",
+                  "fr": "Sélectionnez le texte et appuyez sur Ctrl+Espace pour revenir à la mise en forme du style. Le gras et l'italique sont aussi enlevés."
+                }
+              },
+              {
+                "key": "ft_template_paragraphs_by_hand",
+                "type": "matches_template",
+                "mode": "check",
+                "title": {
+                  "en": "No alignment, indents, or spacing are set by hand",
+                  "fr": "Aucun alignement, retrait ou espacement n'est défini à la main"
+                },
+                "settings": {
+                  "check": "template_paragraphs_by_hand",
+                  "template": "template"
+                },
+                "severity": "check_this",
+                "help": {
+                  "en": "Select the paragraph and press Ctrl+Q to go back to the style's formatting.",
+                  "fr": "Sélectionnez le paragraphe et appuyez sur Ctrl+Q pour revenir à la mise en forme du style."
                 }
               }
             ]

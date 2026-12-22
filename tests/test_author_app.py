@@ -10,7 +10,7 @@ from src.formatting.report import (
     confirm_choices, outcomes_from_records, render_text, to_records,
 )
 from src.formatting.runner import build_context, run_workflow
-from src.repositories import AppSettingRepository, FormatRunRepository
+from src.repositories import AppSettingRepository, FormatRunRepository, WorkflowRepository
 from src.subprocess_helpers import run_format
 from tests.test_formatting_layout import (
     CITATION_EN, FILL_EN, LAYOUT, LISTS, ROOT, SEED, _fill, _template,
@@ -314,6 +314,67 @@ class TestCorrectedDocument:
         assert "comments on what to check: report_checked_with_comments.docx" in self._downloads(page)[0]
         page.toggle(key="author_with_comments").set_value(False).run()
         assert [label for label in self._downloads(page) if ".docx" in label] == []
+
+
+@pytest.fixture
+def author_cleanup_db(author_db):
+    seed_bundle(author_db, json.loads((ROOT / "data" / "format_seeds" / "cleanup.json").read_text(encoding="utf-8")))
+    return author_db
+
+
+class TestCleanUp:
+    def _radio(self, page, label):
+        return next(radio for radio in page.radio if radio.label == label)
+
+    def test_it_runs_before_the_checklist(self, author_cleanup_db, filled_bytes):
+        page = _page()
+        # The checklist stays the first choice.
+        assert page.selectbox(key="author_workflow").value == "secondary_author"
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        _choose(page)
+        assert not page.radio
+        page.checkbox(key="author_before_cleanup").check().run()
+        hand_set = next(box for box in page.checkbox if box.label == "Remove fonts and sizes set by hand")
+        assert hand_set.value is False
+        hand_set.check().run()
+        self._radio(page, "Apply a CSAS formatting template").set_value("research_document").run()
+        _button(page, "Check my document").click().run()
+        assert not page.exception
+        ran = {record["rule"]: record["status"] for record in page.session_state["author_result"]["records"]}
+        assert ran["cleanup/template_styles_pass"] == "fixed"
+        assert "cleanup/localize_pass" not in ran
+        assert "cleanup/hand_set_pass" in ran
+        assert any(rule.startswith("secondary_author/") for rule in ran)
+        run = FormatRunRepository(author_cleanup_db).recent()[0]
+        assert (run.app, run.parts) == ("author", [["cleanup", 1], ["secondary_author", 1]])
+        assert page.get("download_button")
+
+    def test_it_is_not_offered_without_corrections(self, author_cleanup_db, filled_bytes):
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        next(box for box in page.checkbox if box.label.startswith("Correct what")).uncheck().run()
+        assert not page.exception
+        assert "Clean up and apply a template" not in [box.label for box in page.checkbox]
+
+    def test_it_runs_alone(self, author_cleanup_db, filled_bytes):
+        page = _page()
+        page.selectbox(key="author_workflow").select("cleanup").run()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        assert not [box for box in page.checkbox if box.label.startswith("Correct what")]
+        self._radio(page, "Localize numbers and punctuation").set_value("en").run()
+        _button(page, "Check my document").click().run()
+        assert not page.exception
+        result = page.session_state["author_result"]
+        assert result["slug"] == "cleanup"
+        rules = [record["rule"] for record in result["records"]]
+        assert "localize_pass" in rules and "template_styles_pass" not in rules
+
+    def test_it_is_hidden_when_only_for_staff(self, author_cleanup_db, filled_bytes):
+        WorkflowRepository(author_cleanup_db).set_audience("cleanup", "staff")
+        page = _page()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        assert not page.exception
+        assert "Clean up and apply a template" not in [box.label for box in page.checkbox]
 
 
 class TestEntryPoint:

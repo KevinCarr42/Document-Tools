@@ -521,9 +521,14 @@ def count_docx_words(source):
     return len(text.split())
 
 
+MAX_WORDS_PER_PAGE = 1000
+
+
 # The page count Word stored when it last saved the document, or None. Another
 # program can leave an old count behind, so it is only trusted when the word
-# count stored with it is close to the real one.
+# count stored with it is close to the real one. Word itself sometimes saves
+# "1 page" for a long document, so a count with too many words a page is not
+# used either.
 def count_docx_pages(source, words):
     if not words or not zipfile.is_zipfile(source):
         return None
@@ -536,6 +541,8 @@ def count_docx_pages(source, words):
     if stored_pages is None or stored_words is None or int(stored_pages.group(1)) == 0:
         return None
     if abs(int(stored_words.group(1)) - words) > 0.25 * words:
+        return None
+    if words / int(stored_pages.group(1)) > MAX_WORDS_PER_PAGE:
         return None
     return int(stored_pages.group(1))
 

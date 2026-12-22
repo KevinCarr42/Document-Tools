@@ -6,6 +6,21 @@
 # the document doesn't meet it, (English, French). An item with another title
 # is introduced with "Not met:".
 PROBLEM_TITLES = {
+    "Page size and margins match the template": (
+        "The page size or margins do not match the template",
+        "Le format de page ou les marges ne correspondent pas au modèle"),
+    "Styles look the same as in the template": (
+        "Some styles do not look the same as in the template",
+        "Des styles n'ont pas la même apparence que dans le modèle"),
+    "The text uses the template's styles": (
+        "Some text does not use the template's styles",
+        "Du texte n'utilise pas les styles du modèle"),
+    "No fonts, sizes, or colours are set by hand": (
+        "Some fonts, sizes, or colours are set by hand",
+        "Des polices, des tailles ou des couleurs sont définies à la main"),
+    "No alignment, indents, or spacing are set by hand": (
+        "Some alignment, indents, or spacing are set by hand",
+        "Des alignements, des retraits ou des espacements sont définis à la main"),
     # General and body
     "There are no comments in the document": (
         "The document still has comments", "Le document contient encore des commentaires"),
@@ -384,6 +399,7 @@ SENTENCE_TITLES = frozenset((
     "The address of the issuing establishment appears first",
     "Leftover formatting is cleaned up",
     "The chosen template's styles are applied",
+    "Fonts and sizes set by hand are removed",
     "Numbers and punctuation follow the chosen language",
     "Proofing language is set and fields are flagged to update",
     "Header rows are set to repeat on every page",

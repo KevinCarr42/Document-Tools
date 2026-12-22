@@ -10,6 +10,7 @@ from src.doc_styler import apply_format_spec_bytes, available_templates
 from src.formatting.changes import text_changes
 from src.formatting.comments import add_change_comments, add_comments, has_comments
 from src.formatting.definitions import top_level_stages
+from src.formatting.hand_set import clear_hand_set_bytes
 from src.formatting.report import pick, render_text
 from src.formatting.snapshot import body_texts
 from src.i18n import get_lang, t
@@ -23,8 +24,8 @@ from src.views import page_header
 from src.views.document_download import render_document_download
 from src.views.document_info import show_document
 from src.views.format_check import (
-    can_run_together, choice_stages, combination_parts, combined_workflow, has_ai_items, missing_help, offered_workflows,
-    render_fact_choices, render_result, render_saved_runs, render_stage_choices, run_check,
+    can_run_together, choice_key, choice_stages, combination_parts, combined_workflow, has_ai_items, missing_help,
+    offered_workflows, render_choice, render_fact_choices, render_result, render_saved_runs, render_stage_choices, run_check,
 )
 
 DB_PATH = str(DEFAULT_DB_PATH)
@@ -82,6 +83,10 @@ def _render_spec(summary, t):
     ]
 
 
+def _render_hand_set(summary, t):
+    return [t("format.report_hand_set_title"), t("format.report_hand_set", count=len(summary["places"]))]
+
+
 def _render_localize(summary, t):
     lines = [
         t("format.report_localize_title"),
@@ -117,9 +122,9 @@ def _comment_cleanup(formatted_bytes, original_texts, summary_text, language):
     return add_change_comments(formatted_bytes, changes, language, general=[summary_text.strip()])[0]
 
 
-def _build_steps(format_template, localize_target):
-    # format and finalize always run; spec and localize only when the UI
-    # selects them. Order is fixed: format -> spec -> localize -> finalize.
+def _build_steps(format_template, clear_hand_set, localize_target):
+    # format and finalize always run; spec, hand_set, and localize only when the UI
+    # selects them. Order is fixed: format -> spec -> hand_set -> localize -> finalize.
     steps = [Step("format", format_document_bytes, _render_format)]
     if format_template != "off":
         steps.append(Step(
@@ -127,6 +132,8 @@ def _build_steps(format_template, localize_target):
             lambda docx_bytes: apply_format_spec_bytes(docx_bytes, format_template),
             _render_spec,
         ))
+    if clear_hand_set:
+        steps.append(Step("hand_set", clear_hand_set_bytes, _render_hand_set))
     if localize_target != "off":
         steps.append(Step(
             "localize",
@@ -178,6 +185,10 @@ def _render_cleanup(page_state, running):
         disabled=running,
     )
     
+    clear_hand_set = st.checkbox(
+        t("format.clear_hand_set"), help=t("format.clear_hand_set_help"), key="format_clear_hand_set", disabled=running,
+    )
+    
     _LOCALIZE_LABELS = {
         "off": "format.localize_off",
         "en": "format.localize_en",
@@ -216,7 +227,7 @@ def _render_cleanup(page_state, running):
             with st.spinner(t("format.spinner"), show_time=True):
                 try:
                     document_bytes = run_shrink(uploaded, uploaded.name, target_bytes=target_bytes) if reduce_images else uploaded.getvalue()
-                    steps = _build_steps(format_template, localize_target)
+                    steps = _build_steps(format_template, clear_hand_set, localize_target)
                     cleaned, results = run_pipeline(document_bytes, steps)
                 except Exception as e:
                     page_state.report("error", t("format.failed", error=str(e)))
@@ -255,24 +266,6 @@ def _render_cleanup(page_state, running):
                     mime="text/plain",
                     type="tertiary",
                 )
-
-
-def _choice_key(workflow, item):
-    return f"format_input_{workflow.slug}_{item['key']}"
-
-
-def _render_choice(workflow, item, language, running):
-    choice_labels = {"": pick(item.get("empty_label"), language)}
-    for choice in item.get("choices") or []:
-        choice_labels[choice["value"]] = pick(choice.get("label"), language)
-    return st.radio(
-        pick(item.get("label"), language),
-        options=list(choice_labels),
-        format_func=lambda value: choice_labels[value],
-        help=pick(item.get("help"), language) or None,
-        key=_choice_key(workflow, item),
-        disabled=running,
-    )
 
 
 def _workflow_name(workflow, language):
@@ -353,7 +346,7 @@ def _render_workflow(page_state, running, workflow):
     # The count in the heading is read from the boxes as they were last left.
     chosen_count = sum(
         1 for key, _, on_by_default in stages
-        if (st.session_state.get(_choice_key(workflow, folded[key]), "") != "" if key in folded
+        if (st.session_state.get(choice_key("format", workflow, folded[key]), "") != "" if key in folded
             else st.session_state.get(f"{stage_prefix}_{key}", on_by_default))
     )
     stages_heading = t("format.stages_count", label=t("format.stages_label"), chosen=chosen_count, total=len(stages))
@@ -362,7 +355,7 @@ def _render_workflow(page_state, running, workflow):
     with st.expander(stages_heading, expanded=bool(folded)):
         def render_folded(stage_key):
             item = folded[stage_key]
-            typed[item["key"]] = _render_choice(workflow, item, language, running)
+            typed[item["key"]] = render_choice("format", workflow, item, running)
 
         stage_keys = render_stage_choices(definition, stage_prefix, running, folded, render_folded)
     stage_keys.extend(stage_key for stage_key, item in folded.items() if typed[item["key"]])
@@ -393,7 +386,7 @@ def _render_workflow(page_state, running, workflow):
         if item.get("needs") == "dmapps" and not dmapps.is_configured():
             continue
         if item.get("widget") == "choice":
-            typed[item["key"]] = _render_choice(workflow, item, language, running)
+            typed[item["key"]] = render_choice("format", workflow, item, running)
         else:
             typed[item["key"]] = st.text_input(
                 pick(item.get("label"), language),
