@@ -88,6 +88,35 @@ _SETTINGS_VIEWS_CSS = """
 </style>
 """
 
+# The whole card reacts to the mouse and opens on a click anywhere: the card's
+# button (or link) gets an invisible layer stretched over the card. The
+# wrappers between the two must not be positioned, or the layer stops at them.
+CARD_CSS = """
+<style>
+[class*="st-key-card_"] {
+    position: relative;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+[class*="st-key-card_"]:hover {
+    border-color: #2563EB;
+    background-color: rgba(37, 99, 235, 0.06);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+[class*="st-key-card_"] [data-testid="stElementContainer"],
+[class*="st-key-card_"] .stButton,
+[class*="st-key-card_"] [data-testid="stLinkButton"] {
+    position: static;
+}
+[class*="st-key-card_"] button::after,
+[class*="st-key-card_"] a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+</style>
+"""
+
 
 def _build_theme_css(palette):
     return f"""

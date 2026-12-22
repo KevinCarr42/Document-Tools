@@ -730,7 +730,7 @@ def _render_try_rule(db_path, slug, body, stage_key, rule, language):
     if not outcomes:
         st.caption(t("fmt.wf.try_not_run"))
         return
-    render_report(outcomes, f"fmt_try_report_{slug}_{token}")
+    render_report(outcomes)
 
 
 def _read_checklist(uploaded, name_en, name_fr):
@@ -860,7 +860,7 @@ def _render_test(db_path, slug, body, language):
     st.markdown(f"**{t('fmt.wf.test_result', name=result['name'])}**")
     definition = expanded(db_path, body)
     outcomes = outcomes_from_records(definition, result["records"])
-    render_report(outcomes, f"fmt_test_report_{slug}_{result['token']}", definition)
+    render_report(outcomes, definition)
     if any(outcome.status == "fixed" for outcome in outcomes):
         file_name = f"{Path(result['name']).stem}_checked.docx"
         st.download_button(

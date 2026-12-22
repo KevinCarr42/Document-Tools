@@ -42,5 +42,5 @@ the file name, and the result of each item, so the team can see which items
 authors get wrong most often. Whether the record also keeps the words found in
 the document is a setting; see [Advanced settings](help?topic=advanced_settings).
 
-By default the author app doesn't use AI: AI items become boxes the author
-ticks by hand. This is also a setting.
+By default the author app doesn't use AI: AI items are listed in the
+checklist for the author to confirm by hand. This is also a setting.

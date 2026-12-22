@@ -48,5 +48,5 @@ plus souvent. L'enregistrement des mots relevés dans le document est un
 paramètre; voir [Paramètres avancés](help?topic=advanced_settings).
 
 Par défaut, l'application pour les auteurs n'utilise pas l'IA : les éléments
-d'IA deviennent des cases que l'auteur coche à la main. C'est aussi un
+d'IA figurent dans la liste, à confirmer à la main. C'est aussi un
 paramètre.

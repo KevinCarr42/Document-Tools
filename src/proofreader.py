@@ -640,7 +640,7 @@ def _safe_chat(user_msg, system_prompt, model_name=DEFAULT_MODEL):
 
 
 def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iterations,
-                     user_msg_suffix=None, model_name=DEFAULT_MODEL):
+                     user_msg_suffix=None, model_name=DEFAULT_MODEL, on_pass=None):
     current = list(chunk_paragraphs)
     changes_per_iteration = []
     previous_changes = None
@@ -673,6 +673,8 @@ def _proofread_chunk(chunk_paragraphs, source_slice, system_prompt, max_iteratio
         previous_changes = changes
         if oscillating:
             break
+        if on_pass is not None and iteration < max_iterations:
+            on_pass(iteration)
     
     return current, changes_per_iteration, filtered
 
@@ -690,6 +692,11 @@ def _run_chunked_pass(state, prompt_body, label, max_iterations,
                       progress_callback, user_msg_suffix=None):
     chunks = _chunk_target_paragraphs(state["paragraphs"])
     total_chunks = len(chunks)
+    # Counted in passes, so a short document's bar moves too. A chunk that needs
+    # fewer passes jumps ahead when it is done.
+    total_passes = total_chunks * max_iterations
+    if progress_callback is not None:
+        progress_callback(0, total_passes)
     
     for chunk_idx, (global_start, chunk_paragraphs) in enumerate(chunks):
         chunk_end = global_start + len(chunk_paragraphs)
@@ -697,10 +704,14 @@ def _run_chunked_pass(state, prompt_body, label, max_iterations,
             state["source_paragraphs"], global_start, chunk_end,
             len(state["paragraphs"]),
         )
+        on_pass = None
+        if progress_callback is not None:
+            on_pass = lambda done, earlier=chunk_idx * max_iterations: progress_callback(earlier + done, total_passes)
         with llm_log_context(chunk=chunk_idx + 1, chunks=total_chunks):
             updated_chunk, chunk_changes_per_iter, filtered = _proofread_chunk(
                 chunk_paragraphs, source_slice, prompt_body, max_iterations,
                 user_msg_suffix=user_msg_suffix, model_name=state["models"]["prompt"],
+                on_pass=on_pass,
             )
         for k, new_text in enumerate(updated_chunk):
             state["paragraphs"][global_start + k] = new_text
@@ -723,7 +734,7 @@ def _run_chunked_pass(state, prompt_body, label, max_iterations,
             state["iteration_blocks"].append((header, global_changes))
         
         if progress_callback is not None:
-            progress_callback(chunk_idx + 1, total_chunks)
+            progress_callback((chunk_idx + 1) * max_iterations, total_passes)
 
 
 def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callback):
@@ -755,7 +766,7 @@ def _batch_checklist_paragraphs(paragraph_indices, paragraphs):
 
 
 def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number,
-                        source_texts, target_texts, label):
+                        source_texts, target_texts, label, on_batch=None):
     # One sweep over the pending checklist items: batch them by paragraph, ask
     # the model to fix/confirm/keep each, apply edits to target_texts, and report
     # which items it addressed. `source_texts`/`target_texts` are the index-aligned
@@ -768,6 +779,8 @@ def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number
     
     dispositioned = set()
     for batch_number, batch in enumerate(batches, start=1):
+        if on_batch is not None:
+            on_batch(batch_number - 1, len(batches))
         user_msg = build_checklist_message(
             batch, items_by_para, source_texts, target_texts, source_lang,
         )
@@ -853,9 +866,14 @@ def _lexical_track(state, prompt_body, located, source_texts, target_texts,
         if not editable:
             break
         before = {instance.item_id for instance in editable}
+        on_batch = None
+        if progress_callback is not None:
+            on_batch = lambda done, total, earlier=iteration - 1: progress_callback(
+                earlier * total + done, max_iterations * total,
+            )
         resolved |= _run_checklist_pass(
             state, prompt_body, editable, source_lang, iteration,
-            source_texts, target_texts, label,
+            source_texts, target_texts, label, on_batch=on_batch,
         )
         if progress_callback is not None:
             progress_callback(iteration, max_iterations)
@@ -953,6 +971,14 @@ def prompt_task_for(workflow):
     if workflow.requires_source:
         return "proofread_translation"
     return "proofread_target_only"
+
+
+# Each step reports its own progress; this places it within the whole run, so
+# the bar doesn't start over at every step.
+def _step_progress(progress_callback, step_index, step_count):
+    if progress_callback is None:
+        return None
+    return lambda done, total: progress_callback(step_index * total + done, step_count * total)
 
 
 STEP_HANDLERS = {
@@ -1081,7 +1107,7 @@ def proofread_bytes(
         "models": _step_models(model_name, workflow, db_path, model_mode),
     }
 
-    for step in steps:
+    for step_index, step in enumerate(steps):
         handler = STEP_HANDLERS.get(step.step_kind)
         if handler is None:
             raise ValueError(f"unknown step_kind {step.step_kind!r}")
@@ -1094,7 +1120,10 @@ def proofread_bytes(
             "step": step.step_kind, "prompt": step.prompt_name,
         }
         with llm_log_context(**step_log_fields):
-            handler(state, step, prompt_repo, max_iterations, progress_callback)
+            handler(
+                state, step, prompt_repo, max_iterations,
+                _step_progress(progress_callback, step_index, len(steps)),
+            )
     
     output_buffer = io.BytesIO()
     warnings = state["warnings"] + apply_corrections(target_bytes, state["paragraphs"], output_buffer)

@@ -44,10 +44,10 @@ def _render_copy_value(finding, translate, language):
 
 
 # Draws the results of a run, grouped by stage: what needs attention first,
-# then the items to confirm by hand as tick boxes, then the passes folded
-# away. A workflow that reviews a checklist opens with what to do next (see
-# review_outcome). Returns the keys of the manual items that are ticked.
-def render_report(outcomes, key_prefix, definition=None):
+# then the passes folded away. Items to confirm by hand are left to the report
+# to download, except those with values to copy. A workflow that reviews a
+# checklist opens with what to do next (see review_outcome).
+def render_report(outcomes, definition=None):
     language = get_lang()
     translate = translator(language)
     decision, problems = review_outcome(definition or {}, outcomes)
@@ -65,17 +65,20 @@ def render_report(outcomes, key_prefix, definition=None):
         problems=totals["problem"], manual=totals["manual"],
     ) + "**")
     st.caption(translate("formatting.legend"))
+    if totals["manual"]:
+        st.info(translate("formatting.manual_in_download", count=totals["manual"]), icon=":material/checklist:")
     essential = essential_problems(outcomes)
     if essential and decision != "essential":
         st.error(translate("formatting.essential_problems", count=len(essential)))
 
     stages = []
     for outcome in outcomes:
+        if outcome.status == "manual" and not outcome.findings:
+            continue
         if not stages or stages[-1][0] is not outcome.stage:
             stages.append((outcome.stage, []))
         stages[-1][1].append(outcome)
 
-    ticked = set()
     # Workflows run together each get a heading of their own.
     workflow_name = None
     for stage, stage_outcomes in stages:
@@ -91,13 +94,9 @@ def render_report(outcomes, key_prefix, definition=None):
                 _render_outcome(outcome, translate, language)
         for outcome in stage_outcomes:
             if outcome.status == "manual":
-                is_ticked = st.checkbox(
-                    pick(outcome.rule.get("title"), language),
-                    help=pick(outcome.rule.get("help"), language) or None,
-                    key=f"{key_prefix}_tick_{outcome.rule.get('key')}",
+                st.markdown(
+                    pick(outcome.rule.get("title"), language), help=pick(outcome.rule.get("help"), language) or None,
                 )
-                if is_ticked:
-                    ticked.add(outcome.rule.get("key"))
                 for finding in outcome.findings:
                     _render_copy_value(finding, translate, language)
         passed = [outcome for outcome in stage_outcomes if outcome.status == "pass"]
@@ -109,4 +108,3 @@ def render_report(outcomes, key_prefix, definition=None):
                 ))
 
     st.caption(translate("formatting.not_a_guarantee"))
-    return ticked

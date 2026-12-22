@@ -860,7 +860,30 @@ class TestProofreadBytes:
             progress_callback=lambda done, total: progress.append((done, total)),
             db_path=seeded_db,
         )
-        assert progress == [(1, 1)]
+        assert progress == [(0, 1), (1, 1)]
+    
+    def test_progress_moves_with_each_pass_of_a_short_document(self, make_docx, monkeypatch, seeded_db):
+        replies = iter(["CHANGED\n[1] one\nCHANGES\n- [1] a\n", "CHANGED\n[1] two\nCHANGES\n- [1] b\n", "CHANGED\nNONE\nCHANGES\nNONE\n"])
+        monkeypatch.setattr(proofreader, "chat_with", lambda *args, **kwargs: next(replies))
+        
+        progress = []
+        proofread_bytes(
+            make_docx(["text"]),
+            workflow_slug="target_only",
+            max_iterations=3,
+            progress_callback=lambda done, total: progress.append((done, total)),
+            db_path=seeded_db,
+        )
+        assert progress == [(0, 3), (1, 3), (2, 3), (3, 3)]
+    
+    def test_progress_does_not_start_over_at_the_next_step(self):
+        progress = []
+        for step_index in range(2):
+            step_progress = proofreader._step_progress(lambda done, total: progress.append(done / total), step_index, 2)
+            step_progress(0, 4)
+            step_progress(4, 4)
+        assert progress == [0, 0.5, 0.5, 1]
+        assert proofreader._step_progress(None, 0, 2) is None
     
     def test_oversized_document_is_rejected(self, make_docx, monkeypatch, seeded_db):
         fake = FakeLLM("CHANGED\nNONE\nCHANGES\nNONE\n")

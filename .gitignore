@@ -11,6 +11,7 @@
 TODO.txt
 scripts/ram_timeline.csv
 temp*
+!src/formatting/templates.py
 *BACKUP/
 data/document_tools.db*
 scripts/queries.sql

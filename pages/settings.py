@@ -4,6 +4,7 @@ import streamlit as st
 
 from src.access import is_admin, remember_admin
 from src.i18n import t
+from src.styles import CARD_CSS
 from src.views.low_data import render_settings_toggle
 from src.views import open_view, settings_costs, settings_formatting, settings_glossary, settings_models, settings_prompts, settings_workflows
 
@@ -52,37 +53,6 @@ ADVANCED_CARDS = {
     ],
 }
 SECTION_ORDER = ("proofreading", "formatting", "summarizing", "app")
-CARDS_PER_ROW = 2
-
-# The whole card reacts to the mouse and opens on a click anywhere: the card's
-# button (or link) gets an invisible layer stretched over the card. The
-# wrappers between the two must not be positioned, or the layer stops at them.
-CARD_CSS = """
-<style>
-[class*="st-key-card_"] {
-    position: relative;
-    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
-}
-[class*="st-key-card_"]:hover {
-    border-color: #2563EB;
-    background-color: rgba(37, 99, 235, 0.06);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
-}
-[class*="st-key-card_"] [data-testid="stElementContainer"],
-[class*="st-key-card_"] .stButton,
-[class*="st-key-card_"] [data-testid="stLinkButton"] {
-    position: static;
-}
-[class*="st-key-card_"] button::after,
-[class*="st-key-card_"] a::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-}
-</style>
-"""
-
 
 # The session key each view with sections reads, before it draws them, to
 # open on the section a card asked for.
@@ -100,7 +70,7 @@ def _open(target):
 
 def _render_card(card):
     key, label_key, icon, description_key, target = card
-    with st.container(border=True, height="stretch", key=f"card_{key}"):
+    with st.container(border=True, key=f"card_{key}"):
         if target == "author_app":
             st.link_button(
                 t(label_key), os.getenv("AUTHOR_APP_URL") or "http://localhost:8502",
@@ -118,11 +88,8 @@ def _render_section(section):
     if not cards:
         return
     st.markdown(f"### {t(f'settings.section.{section}')}")
-    for row_start in range(0, len(cards), CARDS_PER_ROW):
-        columns = st.columns(CARDS_PER_ROW)
-        for column, card in zip(columns, cards[row_start:row_start + CARDS_PER_ROW]):
-            with column:
-                _render_card(card)
+    for card in cards:
+        _render_card(card)
     st.write("")
 
 

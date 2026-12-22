@@ -55,5 +55,5 @@ read-only.
   button that reduces its images.
 - **Keep what was found in authors' documents**: with this on, the record of
   each author check also keeps the words found in the document.
-- **Let the author app use AI**: with this off, AI items are boxes the author
-  ticks by hand, and nothing is sent to the model.
+- **Let the author app use AI**: with this off, AI items are left for the
+  author to confirm by hand, and nothing is sent to the model.

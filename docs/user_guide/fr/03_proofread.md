@@ -23,18 +23,20 @@ travail décrit le flux choisi.
 
 1. Choisissez le flux de travail et téléversez le document (et le document
    source, s'il est demandé).
-2. Sous **Plus d'options**, au besoin, choisissez le **Modèle** :
+2. Au besoin, choisissez le **Modèle** :
    - **Rapide** est plus rapide et moins coûteux, et convient à la plupart des
      documents.
    - **Haute qualité** est plus lent et fait des corrections plus soignées.
-3. Toujours sous **Plus d'options**, **Nombre maximal de passes de révision** :
+3. **Nombre maximal de passes de révision** :
    le correcteur relit le document jusqu'à ce qu'il ne trouve plus rien à
    changer, au plus ce nombre de fois. La valeur par défaut convient à la
-   plupart des documents.
+   plupart des documents. En mode économie de données, une seule passe est
+   permise.
 4. Vérifiez le **coût estimé**, puis sélectionnez **Réviser**.
 
-La barre de progression montre l'avancement. Les longs documents prennent
-plusieurs minutes.
+La barre de progression montre l'avancement, et la minuterie à côté indique le
+temps écoulé. La barre peut prendre une minute avant de bouger. Les longs
+documents prennent plusieurs minutes.
 
 ## Les résultats
 

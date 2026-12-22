@@ -25,7 +25,8 @@ Names**, **Species Names**, and **Table Variables**.
 If you leave the page with unsaved changes, the app asks first.
 
 Table variables hold mathematical notation (LaTeX), such as `x_{i}` for a
-subscript. A preview below the table shows how they will look.
+subscript. A preview beside the table shows how they will
+look, and follows the row you are editing.
 
 You can also add a term while proofreading: see *Fixing something specific*
 in [Proofread a document](help?topic=proofread).

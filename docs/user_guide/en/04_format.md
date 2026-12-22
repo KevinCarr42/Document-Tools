@@ -18,8 +18,10 @@ CSAS template and English or French number formatting.
 ## Running several workflows at once
 
 **Also run** under the workflow box adds more workflows to the same check, for
-example *CSAS: final formatting* after *CSAS: pre-translation formatting*. Only
-workflows for the same kind of document are offered. They run in the order of
+example *CSAS: final formatting* after *CSAS: pre-translation formatting*. Workflows
+for the same kind of document are offered, and so are those for any document:
+*Clean up and apply a template* can run with any other workflow, and runs before
+it. They run in the order of
 the list, with one report and one corrected document: **What to check** and the
 report show each workflow's name over its sections.
 
@@ -56,7 +58,7 @@ not change* or *Leave as-is*.
 - **Use AI for the items that need it**: some items (a title, the authors, a
   cover page) are checked by asking an AI about short parts of the document.
   What it finds is always shown as something to check. With this off, those
-  items become boxes to tick by hand.
+  items are listed in the report to confirm by hand.
 - Some workflows ask for more, such as a **DM Apps document ID** or a second
   document (the other language version).
 
@@ -74,8 +76,9 @@ the kinds:
 - **Problem**: the document doesn't meet the item. Fix it.
 - **Check this**: something may be wrong; look and decide.
 - **Corrected**: fixed automatically in the downloadable copy.
-- **To confirm by hand**: the app can't check this item. Look yourself, and
-  tick the box when it's done.
+- **To confirm by hand**: the app can't check this item. These are listed, each
+  with an empty `[ ]`, in the report you download. Only the ones with a value to
+  copy are also shown on the page.
 - **Passed** items are collapsed under each section.
 
 *Found:* shows the words in the document where the item applies, to help you
@@ -90,11 +93,11 @@ fall or what the final PDF looks like.
 - **Download … (what was found, as Word comments)**: a copy of the document
   with each problem written as a comment on its paragraph. Delete the comments
   before the document goes any further.
-- **Download the report**: the full report as a text file, including your
-  ticks.
+- **Download the report**: the full checklist as a text file: what was found, and
+  the items to confirm by hand.
 
 ## Earlier checks
 
 **Earlier checks** at the bottom of the page lists the checks made from this
-browser. Documents are never kept, so an earlier check is its report and its
-tick boxes, which you can go on ticking.
+browser. Documents are never kept, so an earlier check is its report
+only.

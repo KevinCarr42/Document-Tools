@@ -21,8 +21,9 @@ ou français.
 
 **Exécuter aussi**, sous la liste des flux de travail, ajoute d'autres flux à
 la même vérification, par exemple *SCAS : mise en forme finale* après *SCAS :
-mise en forme avant la traduction*. Seuls les flux pour le même type de
-document sont offerts. Ils s'exécutent dans l'ordre de la liste, avec un seul
+mise en forme avant la traduction*. Sont offerts les flux pour le même
+type de document et ceux pour tout document : *Nettoyer et appliquer un modèle*
+peut accompagner n'importe quel autre flux, et s'exécute avant lui. Ils s'exécutent dans l'ordre de la liste, avec un seul
 rapport et un seul document corrigé : **Éléments à vérifier** et le rapport
 indiquent le nom de chaque flux au-dessus de ses sections.
 
@@ -64,8 +65,8 @@ d'une case à cocher, et ne s'exécutent que si vous choisissez autre chose que
 - **Utiliser l'IA pour les éléments qui en ont besoin** : certains éléments (un
   titre, les auteurs, une page couverture) sont vérifiés en interrogeant une IA
   sur de courts passages du document. Ce qu'elle relève est toujours présenté
-  comme un point à vérifier. Sans cette option, ces éléments deviennent des
-  cases à cocher à la main.
+  comme un point à vérifier. Sans cette option, ces éléments figurent dans
+  le rapport, à confirmer à la main.
 - Certains flux de travail demandent plus, comme un **numéro de document DM
   Apps** ou un deuxième document (l'autre version linguistique).
 
@@ -85,7 +86,8 @@ dessous explique chaque type :
 - **À vérifier** : quelque chose est peut-être fautif; regardez et décidez.
 - **Corrigé** : corrigé automatiquement dans la copie à télécharger.
 - **À confirmer à la main** : l'application ne peut pas vérifier cet élément.
-  Vérifiez vous-même, puis cochez la case une fois fait.
+  Ces éléments figurent, avec un `[ ]` vide, dans le rapport à télécharger. Seuls
+  ceux qui ont une valeur à copier s'affichent aussi dans la page.
 - Les éléments **réussis** sont regroupés et fermés sous chaque section.
 
 *Trouvé :* montre les mots du document visés par l'élément, pour vous aider à
@@ -101,12 +103,11 @@ voit pas la mise en page ni l'apparence du PDF final.
 - **Télécharger … (ce qui a été relevé, en commentaires Word)** : une copie du
   document où chaque problème est inscrit en commentaire sur son paragraphe.
   Supprimez les commentaires avant que le document aille plus loin.
-- **Télécharger le rapport** : le rapport complet en fichier texte, y compris
-  vos cases cochées.
+- **Télécharger le rapport** : la liste complète en fichier texte : ce qui a été
+  relevé et les éléments à confirmer à la main.
 
 ## Vérifications antérieures
 
 **Vérifications antérieures**, au bas de la page, énumère les vérifications
 faites dans ce navigateur. Les documents ne sont jamais conservés; une
-vérification antérieure, c'est donc son rapport et ses cases à cocher, que vous
-pouvez continuer de cocher.
+vérification antérieure, c'est donc seulement son rapport.

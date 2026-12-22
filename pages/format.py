@@ -19,7 +19,7 @@ from src.subprocess_helpers import run_shrink
 from src.utils import mb
 from src.views import page_header
 from src.views.format_check import (
-    choice_stages, combination_parts, combined_workflow, has_ai_items, missing_help, offered_workflows,
+    can_run_together, choice_stages, combination_parts, combined_workflow, has_ai_items, missing_help, offered_workflows,
     render_fact_choices, render_result, render_saved_runs, render_stage_choices, run_check,
 )
 
@@ -204,7 +204,7 @@ def _render_cleanup(page_state, running):
             cleaned = None
             results = None
             target_bytes = int(target_mb) * 1024 * 1024 if reduce_images else None
-            with st.spinner(t("format.spinner")):
+            with st.spinner(t("format.spinner"), show_time=True):
                 try:
                     document_bytes = run_shrink(uploaded, uploaded.name, target_bytes=target_bytes) if reduce_images else uploaded.getvalue()
                     steps = _build_steps(format_template, localize_target)
@@ -267,14 +267,14 @@ def _workflow_name(workflow, language):
     return pick(workflow.definition.get("name"), language)
 
 
-# Other workflows for the same kind of document can run in the same pass.
-# Returns what to run: the chosen workflow, or it and the others combined, in
-# the order of the list.
+# Other workflows that fit the same document can run in the same pass. Returns
+# what to run: the chosen workflow, or it and the others combined, in the
+# order of the list; None when the ones chosen don't fit together.
 def _render_also_run(workflows, choice, running, language):
     workflow = workflows[choice]
     others = [
         slug for slug, other in workflows.items()
-        if slug != choice and other.publication_type == workflow.publication_type
+        if slug != choice and can_run_together([workflow, other])
     ]
     if not others:
         return workflow
@@ -290,6 +290,9 @@ def _render_also_run(workflows, choice, running, language):
     if not extra:
         return workflow
     slugs = [slug for slug in workflows if slug == choice or slug in extra]
+    if not can_run_together([workflows[slug] for slug in slugs]):
+        st.warning(t("format.also_run_mixed"))
+        return None
     _render_save_combination(slugs, running)
     return combined_workflow([workflows[slug] for slug in slugs])
 
@@ -345,11 +348,12 @@ def _render_workflow(page_state, running, workflow):
     typed = {}
     # Collapsed unless a stage needs a choice, which the user should see.
     with st.expander(stages_heading, expanded=bool(folded)):
-        stage_keys = render_stage_choices(definition, stage_prefix, running, leave_out=folded)
-        for stage_key, item in folded.items():
+        def render_folded(stage_key):
+            item = folded[stage_key]
             typed[item["key"]] = _render_choice(workflow, item, language, running)
-            if typed[item["key"]]:
-                stage_keys.append(stage_key)
+
+        stage_keys = render_stage_choices(definition, stage_prefix, running, folded, render_folded)
+    stage_keys.extend(stage_key for stage_key, item in folded.items() if typed[item["key"]])
     st.markdown(f"**{t('format.options_label')}**")
     apply_fixes = st.checkbox(
         t("format.apply_fixes"),
@@ -432,7 +436,6 @@ def _render_workflow(page_state, running, workflow):
 
     st.write(f"**{uploaded.name}** — {mb(uploaded.size)}")
     stem = Path(uploaded.name).stem
-    key_prefix = f"format_{uploaded.file_id}"
 
     also_missing = []
     if not stage_keys:
@@ -453,7 +456,7 @@ def _render_workflow(page_state, running, workflow):
     if page_state.job_running("check"):
         checked = None
         inputs = {key: value for key, value in (st.session_state.format_inputs or {}).items() if value}
-        with st.spinner(t("format.checking")):
+        with st.spinner(t("format.checking"), show_time=True):
             try:
                 document_bytes = uploaded.getvalue()
                 if reduce_images:
@@ -483,7 +486,7 @@ def _render_workflow(page_state, running, workflow):
             st.caption(t("format.metadata_ok", document_id=looked_up["document_id"]))
         elif looked_up is not None:
             st.warning(t(f"format.metadata_{looked_up['status']}", document_id=looked_up["document_id"]))
-        outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
+        outcomes = render_result(workflow, result)
 
         st.divider()
         with st.container(border=True):
@@ -515,7 +518,7 @@ def _render_workflow(page_state, running, workflow):
                 )
             st.download_button(
                 label=t("format.download_report", filename=f"{stem}_report.txt"),
-                data=(uploaded.name + "\n" + render_text(definition, outcomes, language, ticked)).encode("utf-8"),
+                data=(uploaded.name + "\n" + render_text(definition, outcomes, language)).encode("utf-8"),
                 file_name=f"{stem}_report.txt",
                 mime="text/plain",
                 type="tertiary",
@@ -570,7 +573,9 @@ with col:
     elif choice not in workflows:
         _render_cleanup(page_state, running)
     else:
-        _render_workflow(page_state, running, _render_also_run(workflows, choice, running, language))
+        workflow = _render_also_run(workflows, choice, running, language)
+        if workflow is not None:
+            _render_workflow(page_state, running, workflow)
     if workflows:
         render_saved_runs(DB_PATH, "staff", running)
 

@@ -601,8 +601,8 @@ class AppSettingRepository:
 
 
 # One row per formatting run. results is JSON: {"records": [...], "ticked":
-# [...]} — what each rule reported and which manual items were ticked. The
-# document itself is never stored. parts is [[slug, version], ...] for
+# [...]} — what each rule reported and, for older runs, which manual items were
+# ticked on the page. The document itself is never stored. parts is [[slug, version], ...] for
 # workflows run together, else None.
 FormatRun = namedtuple("FormatRun", [
     "id", "workflow_slug", "workflow_version", "app", "stages",
@@ -706,17 +706,6 @@ class FormatRunRepository:
         )
         self._conn.commit()
         return cursor.lastrowid
-
-    def set_ticked(self, run_id, ticked):
-        run = self.get(run_id)
-        if run is None:
-            return
-        results = dict(run.results, ticked=sorted(ticked))
-        self._conn.execute(
-            "UPDATE format_runs SET results = ? WHERE id = ?",
-            (json.dumps(results, ensure_ascii=False), run_id),
-        )
-        self._conn.commit()
 
     def get(self, run_id):
         row = self._conn.execute(

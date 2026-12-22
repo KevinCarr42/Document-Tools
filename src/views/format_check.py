@@ -3,7 +3,9 @@ from collections import namedtuple
 import streamlit as st
 
 from src.dmapps import DmAppsError, fetch_publication_metadata
-from src.formatting.definitions import DefinitionRepository, combine_workflows, load_workflow, top_level_stages
+from src.formatting.definitions import (
+    ANY_DOCUMENT, DefinitionRepository, combine_workflows, load_workflow, top_level_stages, with_own_choices,
+)
 from src.formatting.editing import expanded
 from src.formatting.report import confirm_choices, outcomes_from_records, pick, render_text, run_record
 from src.i18n import get_lang, t
@@ -18,10 +20,11 @@ LANGUAGES = ("en", "fr")
 
 # definition has its includes expanded; version is the live version of the
 # workflow itself, which is what a run record names. parts is set for
-# workflows run together: [(slug, version)] in the order they run.
+# workflows run together: [(slug, version)] in the order they run, and
+# filed_under is the one whose kind of document they all check.
 OfferedWorkflow = namedtuple(
-    "OfferedWorkflow", ["slug", "definition", "layout", "lists", "version", "publication_type", "parts"],
-    defaults=(None, None),
+    "OfferedWorkflow", ["slug", "definition", "layout", "lists", "version", "publication_type", "parts", "filed_under"],
+    defaults=(None, None, None),
 )
 
 
@@ -40,36 +43,53 @@ def offered_workflows(db_path, audiences):
 
 
 # Several offered workflows run as one, in the order given. name, when given,
-# is a saved combination's name.
+# is a saved combination's name. The kind of document comes from the first
+# workflow that has a particular one; a workflow for any document adds only
+# the choices its own items use.
 def combined_workflow(parts, name=None):
-    definition = combine_workflows([(part.slug, part.definition) for part in parts])
+    main = next((part for part in parts if part.publication_type != ANY_DOCUMENT), parts[0])
+    layout = main.layout
+    bodies = []
+    for part in parts:
+        body = part.definition
+        if part.publication_type == ANY_DOCUMENT and part is not main:
+            body, facts = with_own_choices(part.slug, body, part.layout)
+            layout = dict(layout, facts=(layout.get("facts") or []) + facts)
+        bodies.append((part.slug, body))
+    definition = combine_workflows(bodies)
     if name:
         definition["name"] = name
     return OfferedWorkflow(
-        "+".join(part.slug for part in parts), definition, parts[0].layout, parts[0].lists, 0,
-        parts[0].publication_type, [(part.slug, part.version) for part in parts],
+        "+".join(part.slug for part in parts), definition, layout, main.lists, 0,
+        main.publication_type, [(part.slug, part.version) for part in parts], main.slug,
     )
+
+
+# Workflows can run together when they check the same kind of document. One for
+# any document, such as the clean-up, goes with all of them.
+def can_run_together(parts):
+    return len({part.publication_type for part in parts} - {ANY_DOCUMENT}) <= 1
 
 
 # The workflows of a saved combination, from those on offer, or None. A
 # combination can only run when every one of its workflows is offered and they
-# all check the same kind of document.
+# can run together.
 def combination_parts(combination, offered):
     if any(slug not in offered for slug in combination.workflows):
         return None
     parts = [offered[slug] for slug in combination.workflows]
-    if len({part.publication_type for part in parts}) > 1:
+    if not can_run_together(parts):
         return None
     return parts
 
 
 # The bundle a combined run takes in place of a stored workflow. It is filed
-# under the first workflow's slug, so the run reads the templates of the kind
-# of document they all check.
+# under a workflow of the kind of document they all check, so the run reads
+# the templates of that kind.
 def _combined_bundle(workflow):
     return {
         "workflows": [{
-            "slug": workflow.parts[0][0], "body": workflow.definition, "publication_type": workflow.publication_type,
+            "slug": workflow.filed_under, "body": workflow.definition, "publication_type": workflow.publication_type,
         }],
         "publication_types": [{"slug": workflow.publication_type, "body": workflow.layout}],
         "reference_lists": [{"slug": slug, "body": body} for slug, body in workflow.lists.items()],
@@ -86,24 +106,32 @@ def has_ai_items(definition, stage_keys):
     )
 
 
-# One tick box per stage, except the stages in leave_out. Returns the keys of
-# the ticked stages. For workflows run together, each workflow's stages come
-# under its name.
-def render_stage_choices(definition, key_prefix, disabled, leave_out=()):
+# One tick box per stage. The stages in choices (see choice_stages) are drawn
+# by render_choice(stage key) instead, after the tick boxes of their workflow.
+# Returns the keys of the ticked stages. For workflows run together, each
+# workflow's stages come under its name.
+def render_stage_choices(definition, key_prefix, disabled, choices=(), render_choice=None):
     language = get_lang()
     workflow_names = {
         stage.get("parent") or stage.get("key"): stage.get("workflow_name") for stage in definition.get("stages") or []
     }
     shown_name = None
     chosen = []
+    waiting = []
     for key, name, on_by_default in top_level_stages(definition):
-        if key in leave_out:
-            continue
         if workflow_names.get(key) and workflow_names[key] != shown_name:
+            for waiting_key in waiting:
+                render_choice(waiting_key)
+            waiting = []
             shown_name = workflow_names[key]
             st.markdown(f"**{pick(shown_name, language)}**")
+        if key in choices:
+            waiting.append(key)
+            continue
         if st.checkbox(pick(name, language), value=on_by_default, key=f"{key_prefix}_{key}", disabled=disabled):
             chosen.append(key)
+    for waiting_key in waiting:
+        render_choice(waiting_key)
     return chosen
 
 
@@ -194,7 +222,7 @@ def _cached_metadata(workflow, inputs):
 def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes, inputs, second=None, ai=False):
     combined = workflow.parts is not None
     checked_bytes, results = run_format(
-        docx_bytes, name, workflow.parts[0][0] if combined else workflow.slug, db_path,
+        docx_bytes, name, workflow.filed_under if combined else workflow.slug, db_path,
         stage_keys=stage_keys, apply_fixes=apply_fixes, inputs=inputs, second=second,
         bundle=_combined_bundle(workflow) if combined else None,
         ai=ai, usage_id=st.session_state.get("usage_id"), metadata=_cached_metadata(workflow, inputs),
@@ -211,23 +239,18 @@ def run_check(db_path, app, workflow, docx_bytes, name, stage_keys, apply_fixes,
         "records": results["records"],
         "metadata": results.get("metadata"),
         "run_id": run_id,
-        "ticked": set(),
     }
 
 
-# Draws the report, and keeps the run record's ticked items up to date.
-# Returns (outcomes, ticked).
-def render_result(db_path, workflow, result, key_prefix, disabled):
+# Draws the report and returns its outcomes.
+def render_result(workflow, result):
     outcomes = outcomes_from_records(workflow.definition, result["records"])
-    ticked = render_report(outcomes, key_prefix, workflow.definition)
-    if ticked != result["ticked"]:
-        FormatRunRepository(db_path).set_ticked(result["run_id"], ticked)
-        result["ticked"] = ticked
-    return outcomes, ticked
+    render_report(outcomes, workflow.definition)
+    return outcomes
 
 
 # The earlier runs made from this browser, newest first. The document of a
-# run is never kept, so a reopened run is its report and its tick boxes.
+# run is never kept, so a reopened run is its report.
 def render_saved_runs(db_path, app, disabled):
     usage_id = st.session_state.get("usage_id")
     if not usage_id:
@@ -261,13 +284,9 @@ def render_saved_runs(db_path, app, disabled):
             st.info(t("format.saved_run_gone"))
             return
         outcomes = outcomes_from_records(definition, run.results["records"])
-        saved_ticks = set(run.results.get("ticked") or [])
-        key_prefix = f"format_saved_{run_id}"
-        for rule_key in saved_ticks:
-            st.session_state.setdefault(f"{key_prefix}_tick_{rule_key}", True)
-        ticked = render_report(outcomes, key_prefix, definition)
-        if ticked != saved_ticks:
-            FormatRunRepository(db_path).set_ticked(run_id, ticked)
+        render_report(outcomes, definition)
+        # Runs from when items were ticked on the page keep their ticks.
+        ticked = run.results.get("ticked")
         report_name = f"{(run.document_name or 'document').rsplit('.', 1)[0]}_report.txt"
         st.download_button(
             label=t("format.download_report", filename=report_name),
@@ -275,7 +294,7 @@ def render_saved_runs(db_path, app, disabled):
             file_name=report_name,
             mime="text/plain",
             type="tertiary",
-            key=f"{key_prefix}_download",
+            key=f"format_saved_{run_id}_download",
             disabled=disabled,
         )
 

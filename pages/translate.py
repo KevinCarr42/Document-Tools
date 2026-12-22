@@ -12,10 +12,11 @@ from src.helpers import (
 )
 from src.i18n import t
 from src.page_state import PageState
-from src.proofreader import DEFAULT_DB_PATH, DEFAULT_MAX_ITERATIONS
+from src.proofreader import DEFAULT_DB_PATH
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
 from src.views import page_header
+from src.views.proofread_options import proofread_passes, proofread_progress
 from src.views.translate_format import render_format_check
 
 MAX_BYTES = SYNC_DOCUMENT_TRANSLATION_MAX_BYTES
@@ -72,7 +73,7 @@ with col:
             ready = True
             
             if max_reduction or needs_shrink:
-                with st.spinner(t("translate.shrink_spinner")):
+                with st.spinner(t("translate.shrink_spinner"), show_time=True):
                     try:
                         if max_reduction:
                             shrunk = run_shrink(uploaded, uploaded.name, target_bytes=MAX_BYTES, extreme_only=True)
@@ -95,7 +96,7 @@ with col:
                 ready_bytes = uploaded.getvalue()
             
             if ready:
-                with st.spinner(t("translate.spinner")):
+                with st.spinner(t("translate.spinner"), show_time=True):
                     try:
                         translated = translate_document_bytes(
                             ready_bytes,
@@ -159,31 +160,13 @@ with col:
                     key="translate_proofread_model_mode",
                     disabled=running,
                 )
-            if low_data:
-                proofread_iterations = 1
-                st.caption(t("low_data.one_pass"))
-            else:
-                proofread_iterations = st.number_input(
-                    t("proofread.max_iterations_label"),
-                    min_value=1,
-                    max_value=10,
-                    value=DEFAULT_MAX_ITERATIONS,
-                    step=1,
-                    key="translate_proofread_iterations",
-                    disabled=running,
-                )
+            proofread_iterations = proofread_passes("translate_proofread_iterations", low_data, running)
             if st.button(t("proofread.button"), type="secondary", key="translate_proofread_btn", disabled=running):
                 page_state.start_job("proofread")
             
             if page_state.job_running("proofread"):
-                progress = st.progress(0.0, text=t("proofread.spinner"))
-                
-                
-                def _on_chunk(done, total):
-                    progress.progress(done / total, text=t("proofread.progress", done=done, total=total))
-                
-                
-                with st.spinner(t("proofread.spinner")):
+                progress, _on_chunk = proofread_progress()
+                with st.spinner(t("proofread.spinner"), show_time=True):
                     try:
                         proofread_docx, proofread_changes = run_proofread(
                             target_source=st.session_state.translated_bytes,

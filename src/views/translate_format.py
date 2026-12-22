@@ -67,7 +67,7 @@ def render_format_check(page_state, running, job, read_document, name, second=No
             checked = None
             stage_keys = [key for key, _, on_by_default in top_level_stages(workflow.definition) if on_by_default]
             inputs = {key: value for key, value in (st.session_state.get(f"translate_{job}_inputs") or {}).items() if value}
-            with st.spinner(t("format.checking")):
+            with st.spinner(t("format.checking"), show_time=True):
                 try:
                     checked = run_check(
                         DB_PATH, "staff", workflow, read_document(), name, stage_keys, False, inputs, second=second,
@@ -79,11 +79,11 @@ def render_format_check(page_state, running, job, read_document, name, second=No
             page_state.finish_job()
 
         if result is not None:
-            outcomes, ticked = render_result(DB_PATH, workflow, result, f"translate_{job}", running)
+            outcomes = render_result(workflow, result)
             report_name = f"{Path(name).stem}_report.txt"
             st.download_button(
                 label=t("format.download_report", filename=report_name),
-                data=(name + "\n" + render_text(workflow.definition, outcomes, language, ticked)).encode("utf-8"),
+                data=(name + "\n" + render_text(workflow.definition, outcomes, language)).encode("utf-8"),
                 file_name=report_name,
                 mime="text/plain",
                 type="tertiary",

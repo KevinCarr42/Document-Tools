@@ -195,8 +195,8 @@ class TestAuthorPage:
         assert "Colophon page" in text
         confirm = {box.label: box.value for box in page.selectbox}
         assert (confirm["Series"], confirm["Report language"]) == ("tech_fish", "en")
-        manual = [box for box in page.checkbox if box.key and "_tick_" in box.key]
-        assert len(manual) == 12
+        assert "12 item(s) to confirm by hand are in the report" in "\n".join(note.value for note in page.info)
+        assert not [box for box in page.checkbox if "_tick_" in (box.key or "")]
         assert _button(page, "Check again")
 
     def test_report_follows_the_language(self, author_db, filled_bytes):
@@ -269,13 +269,6 @@ class TestAuthorPage:
         run = FormatRunRepository(author_db).recent()[0]
         isbn = next(record for record in run.results["records"] if record["rule"] == "isbn_valid")
         assert isbn["findings"][0]["excerpt"] == "978-0-660-12345-6"
-
-    def test_ticked_items_are_saved_with_the_run(self, author_db, filled_bytes):
-        page = _page()
-        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
-        _button(page, "Check my document").click().run()
-        next(box for box in page.checkbox if box.key and box.key.endswith("_tick_isbn_unique")).check().run()
-        assert FormatRunRepository(author_db).recent()[0].results["ticked"] == ["isbn_unique"]
 
     def test_checklist_has_no_outcome_banner(self, author_db, filled_bytes):
         page = _page()

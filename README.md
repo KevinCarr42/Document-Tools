@@ -354,7 +354,7 @@ Lemmas and part-of-speech tags are **not** persisted. The lexical proofreader st
 uv run streamlit run streamlit_app.py
 ```
 
-Open <http://localhost:8501> in a browser. Tabs across the top — **Translate**, **Proofread**, **Shrink**, **Format**, **Summarize**, **Settings** — switch between tools, with a language toggle on the right.
+Open <http://localhost:8501> in a browser. The app opens on **Home**, which lists the tools. Tabs across the top — **Translate**, **Proofread**, **Format**, **Summarize**, **Shrink**, **Settings**, **Help** — switch between them, with a language toggle on the right.
 
 ## Run the author app
 
@@ -408,6 +408,29 @@ format_document("messy.docx")
 # writes messy_formatted.docx
 ```
 
+## Develop in WSL (faster on managed Windows machines)
+
+Security software scans every file Python opens on Windows, and each proofread or format run starts a new Python process. Inside WSL that scanning doesn't apply: loading the proofreading process takes about 0.4 s instead of 3.5 s, and the test suite runs about four times faster. There is nothing to rebuild after a code change.
+
+Keep the repository in the Linux home folder. Under `/mnt/c` it is still on the Windows disk, and just as slow.
+
+```bash
+# once, in an Ubuntu terminal; stop the app on Windows first
+curl -LsSf https://astral.sh/uv/install.sh | sh
+git clone <this repo> ~/Document-Tools
+cd ~/Document-Tools
+WINDOWS_COPY=/mnt/c/Users/<you>/Documents/Repositories/Document-Tools
+cp $WINDOWS_COPY/.env .
+cp $WINDOWS_COPY/data/document_tools.db* data/
+cp -r $WINDOWS_COPY/data/Templates2026 data/
+uv sync
+
+# every day
+uv run python scripts/run_apps.py
+```
+
+Open <http://localhost:8501> in the Windows browser as usual. PyCharm and VS Code can both open a project that is in WSL.
+
 ## Run in Docker
 
 ```bash
@@ -423,6 +446,7 @@ The image does **not** bake in `.env` — credentials must be injected at runtim
 Document-Tools/
 ├── streamlit_app.py            # Web UI entry point + page router
 ├── pages/
+│   ├── home.py                 # Landing page: a card for each tool
 │   ├── translate.py            # Translate tab
 │   ├── proofread.py            # Proofread tab (workflow picker + uploader)
 │   ├── shrink.py               # Shrink tab

@@ -3,11 +3,13 @@ import sqlite3
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src.formatting.definitions import combine_workflows, load_workflow, top_level_stages
+from src.formatting.definitions import combine_workflows, load_workflow, seed_bundle, top_level_stages
 from src.formatting.report import render_text
 from src.formatting.runner import run_workflow
 from src.repositories import CombinationRepository, FormatRunRepository, _connect
-from tests.test_formatting_processing import DOCX_MIME, PAGE, good_bytes, staff_db  # noqa: F401
+from src.views.format_check import can_run_together, combined_workflow, offered_workflows
+from tests.test_formatting_csas import SEED as CSAS_SEED
+from tests.test_formatting_processing import DOCX_MIME, PAGE, cleanup_db, good_bytes, staff_db  # noqa: F401
 
 AUTHOR_NAME = "Secondary publications: author formatting checklist"
 PROCESSING_NAME = "Secondary publications: processing"
@@ -224,6 +226,74 @@ class TestFormatPage:
         assert not page.exception
         assert "This combination can't run" in page.warning[0].value
         assert not page.file_uploader
+
+
+@pytest.fixture
+def csas_db(cleanup_db):
+    seed_bundle(cleanup_db, CSAS_SEED)
+    return cleanup_db
+
+
+class TestWithTheCleanUp:
+    def test_the_clean_up_goes_with_one_kind_of_document(self, csas_db):
+        offered = offered_workflows(csas_db, ("staff", "both"))
+        cleanup, csas, secondary = (offered[slug] for slug in ("cleanup", "csas_pre_translation", "secondary_author"))
+        assert can_run_together([cleanup, csas])
+        assert can_run_together([cleanup, secondary])
+        assert not can_run_together([cleanup, csas, secondary])
+        assert not can_run_together([csas, secondary])
+
+    def test_its_choices_are_kept_apart_from_the_other_layout(self, csas_db):
+        offered = offered_workflows(csas_db, ("staff", "both"))
+        workflow = combined_workflow([offered["cleanup"], offered["csas_pre_translation"]])
+        assert (workflow.publication_type, workflow.filed_under) == ("csas", "csas_pre_translation")
+        assert [item["key"] for item in workflow.definition["inputs"]] == [
+            "cleanup_template", "cleanup_locale", "document_id",
+        ]
+        facts = {fact["key"]: fact for fact in workflow.layout["facts"]}
+        # CSAS reads its own template from the document; the clean-up's is chosen.
+        assert facts["template"]["method"] == "lookup"
+        assert facts["cleanup_template"]["method"] == "user_input"
+        rules = {rule["key"]: rule for stage in workflow.definition["stages"] for rule in stage["rules"]}
+        styles = rules["cleanup/template_styles_pass"]
+        assert styles["settings"]["template"] == "{cleanup_template}"
+        assert styles["skip_without"] == "cleanup_template"
+        # What is on offer is not changed by combining it.
+        assert offered["cleanup"].definition["inputs"][0]["key"] == "template"
+
+    def test_the_clean_up_runs_first_and_applies_the_chosen_template(self, cleanup_db, good_bytes):
+        page = _page(format_workflow="secondary_author")
+        also = page.multiselect(key="format_also_secondary_author")
+        assert "Clean up and apply a template" in also.options
+        also.select("cleanup").run()
+        assert not page.exception
+        template = next(radio for radio in page.radio if radio.label == "Apply a CSAS formatting template")
+        template.set_value("research_document").run()
+        page = _choose_facts(page)
+        page.file_uploader[0].upload("report.docx", good_bytes, DOCX_MIME).run()
+        _button(page, "Check document").click().run()
+        assert not page.exception
+        records = page.session_state["format_result"]["records"]
+        ran = {record["rule"]: record["status"] for record in records if record["stage"].startswith("cleanup/")}
+        assert ran["cleanup/template_styles_pass"] == "fixed"
+        assert "cleanup/localize_pass" not in ran
+        assert any(record["stage"].startswith("secondary_author/") for record in records)
+        assert records[0]["rule"] == "cleanup/cleanup_pass"
+        assert FormatRunRepository(cleanup_db).recent()[0].parts == [["cleanup", 1], ["secondary_author", 1]]
+
+    def test_two_kinds_of_document_do_not_run_together(self, csas_db):
+        page = _page(format_workflow="cleanup")
+        page.multiselect(key="format_also_cleanup").set_value(["csas_pre_translation", "secondary_author"]).run()
+        assert not page.exception
+        assert "can't run together" in page.warning[0].value
+        assert not page.file_uploader
+
+    def test_a_saved_combination_can_have_the_clean_up(self, csas_db):
+        combination_id = CombinationRepository(csas_db).add({"en": "Prepare", "fr": ""}, ["cleanup", "csas_pre_translation"])
+        page = _page(format_workflow=f"combination:{combination_id}")
+        assert not page.exception
+        assert not page.warning
+        assert page.file_uploader
 
 
 def _settings():

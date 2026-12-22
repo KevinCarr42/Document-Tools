@@ -530,6 +530,54 @@ def top_level_stages(body):
     return list(stages.values())
 
 
+# The kind of document of a workflow that fits every Word document.
+ANY_DOCUMENT = "any_document"
+
+
+# Writes other names in place of the fact names a rule uses: "{template}" in
+# its settings, and the names listed under its conditions.
+def _rename_facts(value, names):
+    if isinstance(value, dict):
+        return {key: _rename_facts(item, names) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_rename_facts(item, names) for item in value]
+    if isinstance(value, str):
+        for old, new in names.items():
+            value = value.replace("{" + old + "}", "{" + new + "}")
+    return value
+
+
+def _rename_conditions(rule, names):
+    renamed = dict(rule, settings=_rename_facts(rule.get("settings") or {}, names))
+    for condition in ("skip_without", "skip_with"):
+        keys = rule.get(condition)
+        if isinstance(keys, list):
+            renamed[condition] = [names.get(key, key) for key in keys]
+        elif keys:
+            renamed[condition] = names.get(keys, keys)
+    if rule.get("applies_when"):
+        renamed["applies_when"] = {names.get(key, key): wanted for key, wanted in rule["applies_when"].items()}
+    return renamed
+
+
+# A workflow for any document, made ready to run beside one for a particular
+# kind. What the user chooses for it gets a name of its own, because the other
+# layout can use the same name for something else: "template" is a style set
+# for the clean-up, and the publication's own template for CSAS. Returns
+# (body, the facts to add to the other layout).
+def with_own_choices(slug, body, layout):
+    facts = [fact for fact in (layout or {}).get("facts") or [] if fact.get("method") == "user_input"]
+    names = {fact["key"]: f"{slug}_{fact['key']}" for fact in facts}
+    input_names = {fact.get("input"): f"{slug}_{fact.get('input')}" for fact in facts}
+    stages = [
+        dict(stage, rules=[_rename_conditions(rule, names) for rule in stage.get("rules") or []])
+        for stage in body.get("stages") or []
+    ]
+    inputs = [dict(item, key=input_names.get(item["key"], item["key"])) for item in body.get("inputs") or []]
+    own_facts = [dict(fact, key=names[fact["key"]], input=input_names[fact.get("input")]) for fact in facts]
+    return dict(body, stages=stages, inputs=inputs), own_facts
+
+
 SECOND_DOCUMENT_RANK = ("none", "optional", "required")
 
 

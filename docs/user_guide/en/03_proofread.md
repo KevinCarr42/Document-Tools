@@ -19,16 +19,17 @@ what the chosen workflow does.
 
 1. Choose the workflow and upload the document (and the source document, if
    asked).
-2. Under **More options**, if you need to, choose the **Model**:
+2. Choose the **Model**, if you need to:
    - **Fast** is quicker and cheaper, and right for most documents.
    - **High quality** is slower and makes more careful edits.
-3. Also under **More options**, **Maximum proofreading passes**: the proofreader reads the document again
+3. **Maximum proofreading passes**: the proofreader reads the document again
    until it finds nothing more to change, up to this many times. The default
-   suits most documents.
+   suits most documents. In low data mode this is locked at one pass.
 4. Check the **Estimated cost**, then select **Proofread**.
 
-The progress bar shows how far it has got. Long documents take several
-minutes.
+The progress bar shows how far it has got, and the timer beside it shows how
+long it has been running. The bar can take a minute to move at first. Long
+documents take several minutes.
 
 ## The results
 

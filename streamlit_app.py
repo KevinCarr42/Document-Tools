@@ -22,19 +22,9 @@ if "lang" not in st.session_state:
 is_admin()
 track_usage()
 
-# The default page's address is "/", so "/translate" would be "Page not found".
-# A hidden page holds that address and sends it on. The default page's
-# url_path only names it internally; it must differ from "translate".
-translate_page = st.Page("pages/translate.py", title=t("tab.translate"), default=True, url_path="start")
-
-
-def _old_translate_address():
-    st.switch_page(translate_page)
-
-
 pages = [
-    translate_page,
-    st.Page(_old_translate_address, title=t("tab.translate"), url_path="translate", visibility="hidden"),
+    st.Page("pages/home.py", title=t("tab.home"), default=True),
+    st.Page("pages/translate.py", title=t("tab.translate"), url_path="translate"),
     # In the order a document usually goes through them; Shrink is last
     # because Translate and Format already shrink when they need to.
     st.Page("pages/proofread.py", title=t("tab.proofread"), url_path="proofread"),
@@ -45,7 +35,7 @@ pages = [
     st.Page("pages/help.py", title=t("tab.help"), url_path="help"),
 ]
 active = st.navigation(pages, position="top")
-current_path = active.url_path or "translate"
+current_path = active.url_path or "home"
 previous_path = st.session_state.get("_active_page")
 clear_stale_results(current_path, previous_path)
 if any_job_running():

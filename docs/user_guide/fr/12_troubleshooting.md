@@ -26,11 +26,11 @@ a été corrigé. Quand rien n'était à corriger, la page indique *Aucune
 correction automatique n'était nécessaire* : votre fichier d'origine est déjà
 aussi correct que l'application peut le rendre.
 
-## Les éléments d'IA s'affichent comme cases à cocher à la main
+## Les éléments d'IA restent à confirmer à la main
 
 **Utiliser l'IA pour les éléments qui en ont besoin** est décoché dans la page
 Mise en forme, ou (dans l'application pour les auteurs) l'application n'a pas
-le droit d'utiliser l'IA. Cochez la case, ou adressez-vous aux personnes qui
+le droit d'utiliser l'IA. Activez l'option, ou adressez-vous aux personnes qui
 gèrent l'application.
 
 ## Le résultat du test indique que le flux de travail a changé

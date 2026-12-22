@@ -28,7 +28,7 @@ def _columns_for(category):
         return ["en_term", "fr_term", "scientific_name", "french_to_avoid",
                 "comments"]
     if category == "table_variable":
-        return ["en_term", "fr_term", "count", "comments"]
+        return ["en_term", "fr_term", "comments"]
     raise ValueError(category)
 
 
@@ -98,11 +98,11 @@ def _column_config(category):
         })
     elif category == "table_variable":
         cfg.update({
+            "current": st.column_config.TextColumn(" ", disabled=True, width=20),
             "preview": st.column_config.CheckboxColumn(
                 t("settings.glossary.col.preview"), width=20,
                 help=t("settings.glossary.col.preview_help"),
             ),
-            "count": None,
             "comments": st.column_config.TextColumn(
                 t("settings.glossary.col.comments"), width="medium",
             ),
@@ -155,15 +155,22 @@ def _count_pending_deletes(before_df, after_df):
     return len(before_ids - after_ids)
 
 
-def _has_unsaved_changes(category):
-    state = st.session_state.get(f"glossary_editor_{category}")
-    if not state:
-        return False
-    edited = state.get("edited_rows") or {}
+# The table variables' editor is replaced when a row is picked for the preview:
+# its number sets its key, and the changes made in the one before are carried over.
+_EDITOR_NUMBER_KEY = "table_variable_editor_number"
+_CARRIED_KEY = "table_variable_carried_changes"
+
+
+def _editor_key(category):
     if category == "table_variable":
-        # The "preview" checkbox is a UI-only selector, not real data; ignore
-        # rows whose only change is that toggle.
-        edited = {p: c for p, c in edited.items() if any(k != "preview" for k in c)}
+        return f"glossary_editor_{category}_{st.session_state.get(_EDITOR_NUMBER_KEY, 0)}"
+    return f"glossary_editor_{category}"
+
+
+def _changes_rows(state):
+    # The "preview" checkbox is a UI-only selector, not real data; ignore
+    # rows whose only change is that toggle.
+    edited = _edits_without_preview(state.get("edited_rows") or {})
     return bool(
         edited
         or state.get("added_rows")
@@ -171,8 +178,25 @@ def _has_unsaved_changes(category):
     )
 
 
+def _has_unsaved_changes(category):
+    # Streamlit drops an editor's state when its page is left, and with it goes
+    # what was carried over.
+    if _editor_key(category) not in st.session_state:
+        return False
+    if category == "table_variable" and st.session_state.get(_CARRIED_KEY) is not None:
+        return True
+    return _changes_rows(st.session_state.get(_editor_key(category)) or {})
+
+
 def any_unsaved_changes():
     return any(_has_unsaved_changes(c) for c in CATEGORIES)
+
+
+def _forget_preview_state():
+    # A fresh editor, for when the rows in it are about to be different ones.
+    st.session_state[_EDITOR_NUMBER_KEY] = st.session_state.get(_EDITOR_NUMBER_KEY, 0) + 1
+    for key in (_CARRIED_KEY, _LAST_CHANGES_KEY, _PREVIEW_TARGET_KEY):
+        st.session_state.pop(key, None)
 
 
 def _commit(category, before, after):
@@ -183,6 +207,8 @@ def _commit(category, before, after):
     }
     st.session_state.pop(f"glossary_snapshot_{category}", None)
     st.session_state.pop(f"glossary_snapshot_key_{category}", None)
+    if category == "table_variable":
+        _forget_preview_state()
     st.rerun()
 
 
@@ -228,6 +254,8 @@ def _confirm_leave():
 
 
 _PREVIEW_TARGET_KEY = "table_variable_preview_target"
+# The editor's changes as of the last run, to tell which row was just edited.
+_LAST_CHANGES_KEY = "table_variable_last_changes"
 
 
 def _has_content(df, idx):
@@ -236,41 +264,91 @@ def _has_content(df, idx):
     )
 
 
-def _resolve_preview_selection(editor_key, df):
-    # Single-select radio behaviour for the "Preview" checkbox column. This runs
-    # BEFORE the data_editor so it can both read the tick that triggered this
-    # rerun and rewrite the input/overlay the editor renders this run.
-    state = st.session_state.get(editor_key) or {}
-    edited_rows = state.get("edited_rows") or {}
-    first_load = _PREVIEW_TARGET_KEY not in st.session_state
+def _edits_without_preview(edited_rows):
+    edits = {}
+    for position, changes in edited_rows.items():
+        kept = {column: value for column, value in changes.items() if column != "preview"}
+        if kept:
+            edits[int(position)] = kept
+    return edits
+
+
+# The label st.data_editor gives the row at added_position among the new rows.
+def _added_row_label(df, deleted_rows, added_position):
+    kept = df.index.delete(deleted_rows)
+    first = kept.max() + 1 if len(kept) else 0
+    return first + added_position
+
+
+def _just_edited_row(df, state):
+    # The row changed since the last run, or None.
+    edits = _edits_without_preview(state.get("edited_rows") or {})
+    added = [dict(row) for row in state.get("added_rows") or []]
+    last_edits, last_added = st.session_state.get(_LAST_CHANGES_KEY) or ({}, [])
+    st.session_state[_LAST_CHANGES_KEY] = (edits, added)
+    for position, changes in edits.items():
+        if last_edits.get(position) != changes:
+            return position
+    for position, row in enumerate(added):
+        if row and (position >= len(last_added) or last_added[position] != row):
+            return _added_row_label(df, state.get("deleted_rows") or [], position)
+    return None
+
+
+def _with_pending_changes(df, state):
+    changed = df.copy()
+    for position, changes in _edits_without_preview(state.get("edited_rows") or {}).items():
+        for column, value in changes.items():
+            changed.iloc[position, changed.columns.get_loc(column)] = value
+    changed = changed.drop(index=list(state.get("deleted_rows") or []))
+    for added in state.get("added_rows") or []:
+        row = {column: added.get(column) or "" for column in df.columns}
+        row["id"] = None
+        changed.loc[len(df) if changed.empty else changed.index.max() + 1] = row
+    return changed
+
+
+def _resolve_preview_row(df):
+    # Runs before the editor is drawn. Returns (df, the row to preview). Editing a
+    # row previews it. So does ticking its Preview box, which then clears: that
+    # needs a fresh editor, so the unsaved changes move into the table it starts from.
+    state = st.session_state.get(_editor_key("table_variable")) or {}
     selected = st.session_state.get(_PREVIEW_TARGET_KEY)
-    
-    ticked = [int(p) for p, c in edited_rows.items() if c.get("preview") == True]
-    unticked = [int(p) for p, c in edited_rows.items() if c.get("preview") == False]
-    if ticked:
-        selected = ticked[-1]
-    elif selected in unticked:
-        selected = None
-    
-    # Strip the preview toggles from the editor overlay so the previously-ticked
-    # row clears (true single-select) and the toggle never counts as an edit.
-    for pos in list(edited_rows):
-        edited_rows[pos].pop("preview", None)
-        if not edited_rows[pos]:
-            del edited_rows[pos]
-    
-    if first_load and selected is None:
+    if selected is None:
         selected = next((idx for idx in df.index if _has_content(df, idx)), None)
-    if selected not in df.index:
-        selected = None
+    just_edited = _just_edited_row(df, state)
+    if just_edited is not None:
+        selected = just_edited
+    
+    toggled = [int(position) for position, changes in (state.get("edited_rows") or {}).items() if "preview" in changes]
+    if toggled:
+        df = _with_pending_changes(df, state)
+        selected = df.index.get_loc(toggled[-1]) if toggled[-1] in df.index else None
+        df = df.reset_index(drop=True)
+        if _changes_rows(state):
+            st.session_state[_CARRIED_KEY] = df
+        st.session_state[_EDITOR_NUMBER_KEY] = st.session_state.get(_EDITOR_NUMBER_KEY, 0) + 1
+        st.session_state.pop(_LAST_CHANGES_KEY, None)
     st.session_state[_PREVIEW_TARGET_KEY] = selected
-    return selected
+    return df, selected
+
+
+def _mark_row(df, selected):
+    # A style isn't part of what identifies the editor, so the mark can move
+    # without redrawing it and losing the user's place.
+    styled = df.style
+    if selected in df.index:
+        cell = pd.IndexSlice[[selected], ["current"]]
+        styled = styled.format(lambda value: "▶", subset=cell).set_properties(
+            subset=cell, **{"background-color": "#2563EB", "color": "#FFFFFF"},
+        )
+    return styled
 
 
 def _render_latex_preview(df, selected):
     st.markdown(f"### {t('settings.glossary.preview.header')}", text_alignment="center")
     
-    if selected is None or not _has_content(df, selected):
+    if selected not in df.index or not _has_content(df, selected):
         st.caption(t("settings.glossary.preview.empty"))
         return
     
@@ -321,19 +399,21 @@ def _render_category(category):
     snapshot_key_key = f"glossary_snapshot_key_{category}"
     filter_key = query
     if snapshot_key not in st.session_state or st.session_state.get(snapshot_key_key) != filter_key:
+        if category == "table_variable" and snapshot_key_key in st.session_state:
+            _forget_preview_state()
         st.session_state[snapshot_key] = df.copy()
         st.session_state[snapshot_key_key] = filter_key
     
     if category == "table_variable":
-        # UI-only selector column; excluded from `columns` so it's never saved.
-        # Bake the single resolved selection so only that row stays ticked.
-        selected = _resolve_preview_selection(f"glossary_editor_{category}", df)
-        # Force bool dtype: an empty search result makes this an empty list,
+        if _editor_key(category) not in st.session_state:
+            _forget_preview_state()
+        carried = st.session_state.get(_CARRIED_KEY)
+        df, selected = _resolve_preview_row(df if carried is None else carried)
+        # UI-only columns; excluded from `columns` so they are never saved.
+        # Force bool dtype: an empty search result makes this an empty column,
         # which pandas would type as float64 and CheckboxColumn then rejects.
-        df["preview"] = pd.Series(
-            [idx == selected for idx in df.index], index=df.index, dtype=bool,
-        )
-        display_columns = ["preview", *columns]
+        df = df.assign(current="", preview=pd.Series(False, index=df.index, dtype=bool))
+        display_columns = ["current", "preview", *columns]
         editor_col, preview_col = st.columns([3, 1])
     else:
         display_columns = columns
@@ -342,14 +422,14 @@ def _render_category(category):
     
     with editor_col:
         edited = st.data_editor(
-            df,
+            _mark_row(df, selected) if category == "table_variable" else df,
             height="auto",
             num_rows="dynamic",
             row_height=24,
             width='stretch',
             column_order=display_columns,
             column_config=_column_config(category),
-            key=f"glossary_editor_{category}",
+            key=_editor_key(category),
         )
     
     if preview_col is not None:

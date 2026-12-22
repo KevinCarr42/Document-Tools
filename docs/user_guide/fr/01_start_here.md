@@ -7,6 +7,8 @@ qui vous convient. Vos documents ne sont pas conservés une fois la page quitté
 
 ## Les pages
 
+- **Accueil** : la liste des outils et leur utilité. Sélectionnez-en un pour
+  l'ouvrir.
 - **Traduire** : traduit un document de l'anglais au français ou l'inverse,
   puis offre de réviser la traduction.
 - **Réviser** : une IA lit un document (et, pour une traduction, l'original à
@@ -44,8 +46,7 @@ La plupart des pages suivent les mêmes étapes :
    traduction).
 2. **Téléversez** votre document Word. Les gros fichiers sont acceptés.
 3. **Ajustez les options** au besoin. Les valeurs par défaut conviennent à la
-   plupart des documents, et les options rarement modifiées se trouvent sous
-   **Plus d'options**.
+   plupart des documents.
 4. **Lancez** le traitement avec le bouton bleu. Les pages qui utilisent l'IA
    affichent le coût estimé avant de commencer.
 5. **Téléchargez** les résultats dans la boîte qui apparaît à la fin. Le bouton

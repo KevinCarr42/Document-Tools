@@ -6,6 +6,7 @@ need, in any order. Your documents are not kept after you leave the page.
 
 ## The pages
 
+- **Home**: a list of the tools, with what each one is for. Select one to open it.
 - **Translate**: translates a document between English and French, then offers
   to proofread the translation.
 - **Proofread**: an AI reads a document (and, for translations, the original
@@ -40,8 +41,7 @@ Most pages follow the same steps:
 
 1. **Choose** what to do (a workflow, a prompt, or a direction).
 2. **Upload** your Word document. Large files are fine.
-3. **Adjust options**, if you need to. The defaults suit most documents, and
-   the options people rarely change are under **More options**.
+3. **Adjust options**, if you need to. The defaults suit most documents.
 4. **Run** with the blue button. Pages that use AI show the estimated cost
    before you start.
 5. **Download** the results from the box that appears when the run is done.

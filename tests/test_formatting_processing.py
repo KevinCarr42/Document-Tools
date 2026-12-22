@@ -309,14 +309,7 @@ class TestRunRecords:
         assert (run.workflow_slug, run.workflow_version, run.app, run.stages) == ("secondary_processing", 3, "staff", ["doi"])
         assert (run.document_name, run.usage_id) == ("report.docx", "abc")
         assert run.results == {"records": records, "ticked": []}
-        runs.set_ticked(run_id, {"doi_created"})
-        assert runs.get(run_id).results["ticked"] == ["doi_created"]
         assert [recent.id for recent in runs.recent()] == [run_id]
-
-    def test_ticking_a_run_that_is_gone_does_nothing(self, tmp_path):
-        runs = FormatRunRepository(str(tmp_path / "runs.db"))
-        runs.set_ticked(99, {"doi_created"})
-        assert runs.recent() == []
 
 
 class TestProcessingSeed:
@@ -477,12 +470,19 @@ class TestStaffFormatPage:
         isbn = next(record for record in run.results["records"] if record["rule"] == "isbn_valid")
         assert isbn["findings"][0]["excerpt"] == "978-0-660-12345-6"
 
-    def test_ticked_items_are_saved_with_the_run(self, staff_db, filled_bytes):
+    def test_items_to_confirm_by_hand_are_left_to_the_report(self, staff_db, filled_bytes):
         page = _processing_page()
         page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
         _button(page, "Check document").click().run()
-        next(box for box in page.checkbox if box.key and box.key.endswith("_tick_receiving_outlook")).check().run()
-        assert FormatRunRepository(staff_db).recent()[0].results["ticked"] == ["receiving_outlook"]
+        assert not page.exception
+        records = page.session_state["format_result"]["records"]
+        manual = [record for record in records if record["status"] == "manual"]
+        assert any(f"{len(manual)} item(s) to confirm by hand" in note.value for note in page.info)
+        assert not [box for box in page.checkbox if "_tick_" in (box.key or "")]
+        shown = _shown(page)
+        for record in manual:
+            # Only an item with values to copy is on the page.
+            assert (record["title"]["en"] in shown) == bool(record["findings"]), record["rule"]
 
     def test_typed_doi_reaches_the_document(self, staff_db, no_doi_bytes):
         page = _processing_page()

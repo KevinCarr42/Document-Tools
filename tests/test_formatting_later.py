@@ -146,11 +146,8 @@ class TestSavedRuns:
         assert not page.exception
         assert not [expander for expander in page.expander if expander.label.startswith("Earlier checks")]
 
-    def test_a_run_is_reopened_with_its_ticks(self, staff_db):
-        run_id, outcomes = _record_run(staff_db, "browser-1", "first.docx")
-        manual = [outcome.rule["key"] for outcome in outcomes if outcome.status == "manual"]
-        assert manual
-        FormatRunRepository(staff_db).set_ticked(run_id, {manual[0]})
+    def test_a_run_is_reopened_as_its_report(self, staff_db):
+        run_id, _ = _record_run(staff_db, "browser-1", "first.docx")
 
         page = _format_page()
         assert not page.exception
@@ -159,15 +156,8 @@ class TestSavedRuns:
         assert picker.value is None
         picker.set_value(run_id).run()
         assert not page.exception
-        boxes = {
-            box.key.split("_tick_")[1]: box for box in page.checkbox
-            if (box.key or "").startswith(f"format_saved_{run_id}_tick_")
-        }
-        assert set(boxes) == set(manual)
-        assert [key for key, box in boxes.items() if box.value] == [manual[0]]
-
-        boxes[manual[1]].check().run()
-        assert set(FormatRunRepository(staff_db).get(run_id).results["ticked"]) == {manual[0], manual[1]}
+        assert any("to confirm by hand" in note.value for note in page.info)
+        assert not [box for box in page.checkbox if "_tick_" in (box.key or "")]
 
     def test_another_browser_sees_nothing(self, staff_db):
         _record_run(staff_db, "browser-1")

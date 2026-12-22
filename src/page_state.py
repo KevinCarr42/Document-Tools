@@ -104,6 +104,9 @@ class PageState:
             return
         if st.session_state.get(file_id_key) != uploaded.file_id:
             self.reset()
+            # Remembered now, not when a result is ready: otherwise every rerun
+            # looks like a new upload, and the reset ends the job just started.
+            st.session_state[file_id_key] = uploaded.file_id
 
     
     # A job runs in two passes. start_job() records it and reruns, so the page

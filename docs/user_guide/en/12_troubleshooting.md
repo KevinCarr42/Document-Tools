@@ -24,10 +24,10 @@ On the Format page, the corrected document appears only when something was
 fixed. When nothing needed fixing, the page says *No automatic fixes were
 needed*: your original file is already as corrected as the app can make it.
 
-## AI items show as boxes to tick by hand
+## AI items are left to confirm by hand
 
 **Use AI for the items that need it** is off on the Format page, or (in the
-author app) the app isn't allowed to use AI. Tick the box, or ask the people
+author app) the app isn't allowed to use AI. Turn the option on, or ask the people
 who maintain the app.
 
 ## The test result says the workflow has changed

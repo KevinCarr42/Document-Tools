@@ -53,6 +53,16 @@ class TestResetIfNewUpload:
         page_state.reset_if_new_upload(FakeUpload("same"), "shrunk_file_id")
         assert fake_session_state["shrunk_bytes"] == b"data"
     
+    def test_a_job_started_after_the_upload_is_kept(self, fake_session_state, monkeypatch):
+        # Every rerun checks the upload again, and one of them runs the job.
+        monkeypatch.setattr("streamlit.rerun", lambda: None)
+        page_state = PageState("translate")
+        page_state.init()
+        page_state.reset_if_new_upload(FakeUpload("first"), "translated_file_id")
+        page_state.start_job("translate")
+        page_state.reset_if_new_upload(FakeUpload("first"), "translated_file_id")
+        assert page_state.job_running("translate")
+    
     def test_no_upload_keeps_results(self, fake_session_state):
         page_state = PageState("shrink")
         page_state.init()

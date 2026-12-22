@@ -107,7 +107,6 @@ with col:
     if uploaded is not None:
         name = st.session_state.author_name
         stem = Path(name).stem
-        key_prefix = f"author_{uploaded.file_id}"
         original_size = st.session_state.author_original_size
         shrunk_bytes = st.session_state.author_shrunk_bytes
         limit_mb = AppSettingRepository(DB_PATH).max_document_mb()
@@ -191,7 +190,7 @@ with col:
 
         if result is not None:
             st.divider()
-            outcomes, ticked = render_result(DB_PATH, workflow, result, key_prefix, running)
+            outcomes = render_result(workflow, result)
 
             st.divider()
             if any(outcome.status == "fixed" for outcome in outcomes) or shrunk_bytes is not None:
@@ -206,7 +205,7 @@ with col:
                 )
             st.download_button(
                 label=t("author.download_checklist", filename=f"{stem}_checklist.txt"),
-                data=(name + "\n" + render_text(definition, outcomes, language, ticked)).encode("utf-8"),
+                data=(name + "\n" + render_text(definition, outcomes, language)).encode("utf-8"),
                 file_name=f"{stem}_checklist.txt",
                 mime="text/plain",
                 type="tertiary",

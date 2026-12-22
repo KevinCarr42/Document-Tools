@@ -62,5 +62,5 @@ leurs champs sont en lecture seule.
   option, l'enregistrement de chaque vérification d'un auteur conserve aussi les
   mots relevés dans le document.
 - **Permettre à l'application des auteurs d'utiliser l'IA** : sans cette option,
-  les éléments d'IA sont des cases que l'auteur coche à la main, et rien n'est
+  les éléments d'IA sont à confirmer à la main par l'auteur, et rien n'est
   envoyé au modèle.

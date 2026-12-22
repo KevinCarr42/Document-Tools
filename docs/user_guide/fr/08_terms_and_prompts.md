@@ -30,7 +30,8 @@ Si vous quittez la page avec des modifications non enregistrées, l'application
 vous le demande d'abord.
 
 Les variables de tableau contiennent de la notation mathématique (LaTeX), comme
-`x_{i}` pour un indice. Un aperçu sous le tableau montre leur apparence.
+`x_{i}` pour un indice. Un aperçu à côté du tableau montre leur
+apparence et suit la ligne que vous modifiez.
 
 Vous pouvez aussi ajouter un terme pendant une révision : voir *Corriger un
 point précis* dans [Réviser un document](help?topic=proofread).

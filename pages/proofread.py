@@ -9,7 +9,6 @@ from src.nlp import detect_language
 from src.page_state import PageState
 from src.proofreader import (
     DEFAULT_DB_PATH,
-    DEFAULT_MAX_ITERATIONS,
     REFINE_MAX_ITERATIONS,
     format_paragraph_numbers,
     instruction_terms,
@@ -22,6 +21,7 @@ from src.repositories import TERM_REPOS, WorkflowRepository
 from src.subprocess_helpers import run_proofread, run_refine
 from src.utils import mb
 from src.views import page_header
+from src.views.proofread_options import proofread_passes, proofread_progress
 
 # "max" is the explicit escalation to REFINE_ESCALATION_MODEL; high is the default.
 REFINE_MODES = ("high", "fast", "max")
@@ -168,13 +168,11 @@ with col:
     low_data = low_data_mode(DEFAULT_DB_PATH)
     
     
-    # The model and the passes are rarely changed, so they wait under "More options".
-    more_options = st.expander(t("common.more_options"))
     # Low data mode runs every task on one model, so there is nothing to choose.
     model_mode = assignment["default_mode"]
     if not low_data:
         models_in_use = t("settings.models.models_in_use", fast=assignment["fast_model"], high=assignment["high_model"])
-        model_mode = more_options.radio(
+        model_mode = st.radio(
             t("proofread.model_mode_label"),
             options=MODEL_MODES,
             index=MODEL_MODES.index(assignment["default_mode"]),
@@ -185,18 +183,7 @@ with col:
             disabled=running,
         )
 
-    if low_data:
-        max_iterations = 1
-        st.caption(t("low_data.one_pass"))
-    else:
-        max_iterations = more_options.number_input(
-            t("proofread.max_iterations_label"),
-            min_value=1,
-            max_value=10,
-            value=DEFAULT_MAX_ITERATIONS,
-            step=1,
-            disabled=running,
-        )
+    max_iterations = proofread_passes("proofread_iterations", low_data, running)
     
     if target is not None:
         current_key = _dedupe_key(selected_slug, model_mode, target, source)
@@ -222,16 +209,10 @@ with col:
                 page_state.start_job()
         
         if page_state.job_running("run") and not source_missing:
-            progress = st.progress(0.0, text=t("proofread.spinner"))
-            
-            
-            def _on_chunk(done, total):
-                progress.progress(done / total, text=t("proofread.progress", done=done, total=total))
-            
-            
+            progress, _on_chunk = proofread_progress()
             # Kept with the result so a refinement can show the model the source.
             source_bytes = source.getvalue() if source is not None else None
-            with st.spinner(t("proofread.spinner")):
+            with st.spinner(t("proofread.spinner"), show_time=True):
                 try:
                     docx_bytes, changes_text = run_proofread(
                         target_source=target,
@@ -392,7 +373,7 @@ with col:
             else:
                 refine_model_name, refine_model_mode = None, refine_mode
             refined_bytes = None
-            with st.spinner(t("proofread.refine.spinner")):
+            with st.spinner(t("proofread.refine.spinner"), show_time=True):
                 try:
                     refined_bytes, refine_text = run_refine(
                         target_bytes=result["docx_bytes"],
