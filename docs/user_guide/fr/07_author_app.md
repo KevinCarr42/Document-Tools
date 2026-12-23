@@ -23,12 +23,14 @@ Pour vérifier un document :
 5. **Corriger ce qui peut l'être automatiquement** fait les corrections dans
    une copie qu'ils peuvent télécharger. Leur propre fichier n'est jamais
    modifié.
-6. **Nettoyer et appliquer un modèle** peut être coché pour s'exécuter avant la
-   liste de vérification. Cette option enlève la mise en forme manuelle
-   résiduelle, et peut appliquer les styles d'un modèle du SCAS et la mise en
-   forme des nombres en anglais ou en français. Elle figure aussi dans la boîte
-   **Liste de vérification**, pour l'exécuter seule. Elle apparaît quand elle est
-   offerte aux auteurs sous Paramètres › Mise en forme.
+6. **Appliquer la mise en forme du modèle** donne à la copie les marges, les
+   styles et les polices du modèle, et nettoie la mise en forme définie à la
+   main, les paragraphes vides servant d'espacement, les espaces superflues, les
+   puces tapées et la ponctuation après les titres. Pour les publications du
+   SCAS, l'option est activée et le modèle dépend du type et de la langue du
+   document. Pour les publications secondaires, elle est désactivée; les auteurs
+   qui l'activent choisissent le modèle. Elle apparaît quand les corrections
+   sont activées et que le flux *Nettoyer et appliquer un modèle* est publié.
 7. **Vérifier mon document** lance la vérification et affiche le même genre de
    rapport que la page Mise en forme.
 8. Ils téléchargent le document et la **liste de vérification remplie**. Le
@@ -41,12 +43,11 @@ La plupart des éléments des listes sont à corriger par l'auteur. Seuls quelqu
 éléments sont corrigés automatiquement; il est donc fréquent que rien ne l'ait
 été.
 
-Pour les publications du SCAS, **Mise en forme conforme au modèle** compare le
-document au modèle (voir
-[Vérifier et corriger la mise en forme](help?topic=format)). Appliquer le modèle
-corrige les marges et l'apparence des styles. Les polices et les tailles définies
-à la main dans le texte restent, sauf si l'option **Enlever les polices et les
-tailles définies à la main**, sous le nettoyage, est aussi cochée.
+Pour les publications du SCAS, **Mise en forme conforme au modèle** et **Mise en
+forme résiduelle** comparent le document au modèle (voir
+[Vérifier et corriger la mise en forme](help?topic=format)). Ce qui demande une
+décision, comme un niveau de titre sauté, une cellule de tableau vide ou une
+cellule colorée, est signalé sans être modifié.
 
 **Télécharger un modèle** énumère les modèles utilisés, tirés de Paramètres ›
 Mise en forme › Modèles, à télécharger pour commencer un document. Un nouveau

@@ -63,11 +63,22 @@ class _Notes:
         self.unplaced = []
         self.change_comments = 0
         self.changes_not_shown = 0
+        self.findings_not_shown = 0
         self.spacing_only = 0
 
     def add(self, paragraph, text):
         self.document.add_comment(paragraph.runs, text=text, author=AUTHOR, initials=INITIALS)
         self.placed += 1
+
+    def has_text(self, position):
+        return position < len(self.blocks) and bool(Paragraph(self.blocks[position].element, self.document._body).runs)
+
+    # Past the limit, the paragraphs are counted instead.
+    def add_at(self, position, text):
+        if self.placed >= MAX_CHANGE_COMMENTS:
+            self.findings_not_shown += 1
+            return
+        self.add(Paragraph(self.blocks[position].element, self.document._body), text)
 
     # lines overrides the wording of the change itself.
     def add_change(self, change, heading, lines=None):
@@ -95,6 +106,8 @@ class _Notes:
             self.unplaced.append(self.translate("formatting.change_spacing", count=self.spacing_only))
         if self.changes_not_shown:
             self.unplaced.append(self.translate("formatting.change_not_shown", count=self.changes_not_shown))
+        if self.findings_not_shown:
+            self.unplaced.append(self.translate("formatting.finding_not_shown", count=self.findings_not_shown))
         if self.unplaced and self.paragraphs:
             text = self.translate("formatting.comments_unplaced") + "\n\n" + "\n\n".join(self.unplaced)
             self.document.add_comment(self.paragraphs[0][0].runs, text=text, author=AUTHOR, initials=INITIALS)
@@ -123,7 +136,14 @@ def add_comments(docx_bytes, outcomes, language):
             for change in outcome.changes:
                 notes.add_change(change, heading)
             continue
+        by_place = {}
         for finding in outcome.findings:
+            # What is known to be about certain paragraphs goes on each of them.
+            places = [place for place in finding.places if notes.has_text(place)]
+            for place in places:
+                by_place.setdefault(place, []).append(finding_text(finding, translate, language))
+            if places:
+                continue
             note = f"{heading}\n{finding_text(finding, translate, language)}"
             if rule_help:
                 note = f"{note}\n{rule_help}"
@@ -132,6 +152,8 @@ def add_comments(docx_bytes, outcomes, language):
                 notes.unplaced.append(note + (f"\n{translate('formatting.found')} {finding.excerpt}" if finding.excerpt else ""))
                 continue
             notes.add(paragraph, note)
+        for place in sorted(by_place):
+            notes.add_at(place, "\n".join([heading, *by_place[place], *([rule_help] if rule_help else [])]))
     return notes.save()
 
 

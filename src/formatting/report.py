@@ -97,7 +97,10 @@ def to_records(outcomes):
             "title": outcome.rule.get("title"),
             "help": outcome.rule.get("help"),
             "findings": [
-                {"message": finding.message, "params": finding.params, "excerpt": finding.excerpt}
+                {
+                    "message": finding.message, "params": finding.params, "excerpt": finding.excerpt,
+                    "places": list(finding.places),
+                }
                 for finding in outcome.findings
             ],
             "changes": [list(change) for change in outcome.changes],
@@ -122,7 +125,7 @@ def outcomes_from_records(definition, records):
             continue
         stage, rule = placed[(record["stage"], record["rule"])]
         findings = [
-            Finding(finding["message"], finding["params"], finding["excerpt"])
+            Finding(finding["message"], finding["params"], finding["excerpt"], tuple(finding.get("places") or ()))
             for finding in record["findings"]
         ]
         changes = [Change(*change) for change in record.get("changes") or []]

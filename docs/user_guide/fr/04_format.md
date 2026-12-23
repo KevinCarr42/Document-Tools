@@ -24,6 +24,19 @@ l'italique et les symboles restent, et le texte des tableaux garde sa taille. Le
 notes réduites à la main reprennent leur pleine taille; vérifiez-les.
 L'alignement et l'espacement définis à la main ne changent pas.
 
+**Paragraphes vides, espaces superflues et puces tapées**, aussi désactivée au
+départ, enlève les suites de deux paragraphes vides ou plus et les titres sans
+texte, transforme les puces tapées en éléments de liste, et enlève les espaces
+superflues et la ponctuation après les titres. Les pages avant le premier titre
+gardent leurs paragraphes vides.
+
+**Appliquer la mise en forme du modèle**, sous les autres flux, exécute d'abord ce
+nettoyage avec un modèle. L'option apparaît quand les corrections sont activées.
+Pour les publications du SCAS, elle est activée au départ et le modèle dépend du
+type et de la langue du document; pour les publications secondaires, elle est
+désactivée au départ et vous choisissez le modèle. Elle n'apparaît pas quand le
+nettoyage fait déjà partie de la vérification.
+
 ## Exécuter plusieurs flux de travail à la fois
 
 **Exécuter aussi**, sous la liste des flux de travail, ajoute d'autres flux à
@@ -121,10 +134,15 @@ tiré de Paramètres › Mise en forme › Modèles. Elle porte sur :
   paragraphes.
 
 Ces points sont toujours présentés comme **À vérifier**, car un rapport publié
-comporte souvent de petites différences voulues. Une même différence est
-énumérée une seule fois, avec le nombre de paragraphes où elle se trouve. Les
-en-têtes, les pieds de page et la taille du texte des tableaux ne sont pas
-comparés.
+comporte souvent de petites différences voulues. Le rapport énumère une même
+différence une seule fois, avec le nombre de paragraphes où elle se trouve; dans
+la copie avec commentaires, chacun de ces paragraphes a le sien. Les en-têtes,
+les pieds de page et la taille du texte des tableaux ne sont pas comparés.
+
+**Mise en forme résiduelle** cherche les paragraphes vides servant d'espacement,
+les titres sans texte, les espaces superflues, les puces tapées, le texte en gras
+utilisé comme titre, le soulignement, les paragraphes entièrement en italique et
+le surlignage.
 
 ## Téléchargements
 

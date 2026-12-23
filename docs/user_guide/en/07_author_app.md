@@ -21,11 +21,13 @@ To check a document:
 4. **Choose sections** lets them skip parts of the checklist.
 5. **Correct what can be corrected automatically** makes fixes in a copy they
    can download. Their own file is never changed.
-6. **Clean up and apply a template** can be ticked to run before the checklist.
-   It removes leftover manual formatting, and can apply a CSAS template's styles
-   and English or French number formatting. It is also in the **Checklist** box,
-   to run on its own. It appears when it is shown to authors under Settings ›
-   Formatting.
+6. **Apply the template's formatting** gives the copy the margins, styles, and
+   fonts of the template, and cleans up formatting set by hand, blank paragraphs
+   used as spacing, extra spaces, typed bullets, and punctuation after headings.
+   For CSAS publications it is on, and the template follows from the document
+   type and language. For secondary publications it is off; authors who turn it
+   on choose the template. It appears when corrections are on and the *Clean up
+   and apply a template* workflow is published.
 7. **Check my document** runs the check and shows the same kind of report as
    the Format page.
 8. They download the document and the **completed checklist**. The document has
@@ -36,11 +38,11 @@ To check a document:
 Most items in the authors' checklists are for the author to correct. Only a few
 are corrected automatically, so it is common that nothing was.
 
-For CSAS publications, **Formatting matches its template** compares the document
-with the template (see [Check and fix formatting](help?topic=format)). Applying
-the template corrects the margins and the look of the styles. Fonts and sizes
-set by hand on the text stay unless **Remove fonts and sizes set by hand**,
-under the clean-up option, is ticked too.
+For CSAS publications, **Formatting matches its template** and **Leftover
+formatting** compare the document with the template (see
+[Check and fix formatting](help?topic=format)). What still needs a person, such
+as skipped heading levels, blank table cells, or coloured cells, is reported and
+not changed.
 
 **Download a template** lists the templates in use, from Settings › Formatting ›
 Templates, to download and start from. A new template appears there once it is

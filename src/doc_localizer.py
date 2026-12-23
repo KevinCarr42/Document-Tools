@@ -51,7 +51,14 @@ def _en_number_to_fr(match):
     return match.group(0).replace(",", NBSP).replace(".", ",")
 
 
+# "10,000" is ten thousand in a document that is already in English, and can't
+# be told from a French decimal, so it is left alone. "0,125" is a decimal.
+_EN_THOUSANDS = re.compile(r"[1-9]\d{0,2}(?:,\d{3})+")
+
+
 def _fr_number_to_en(match):
+    if _EN_THOUSANDS.fullmatch(match.group(0)):
+        return match.group(0)
     # 1 234,5 → 1,234.5: the decimal comma becomes a point first, so the
     # NBSP→comma step cannot reintroduce a stray decimal comma.
     return match.group(0).replace(",", ".").replace(NBSP, ",")

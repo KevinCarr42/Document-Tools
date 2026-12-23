@@ -971,6 +971,131 @@
             ]
           },
           {
+            "key": "stray_formatting",
+            "name": {
+              "en": "Leftover formatting",
+              "fr": "Mise en forme résiduelle"
+            },
+            "on_by_default": true,
+            "rules": [
+              {
+                "key": "rc_blank_paragraphs",
+                "type": "stray_formatting",
+                "mode": "check",
+                "title": {
+                  "en": "There are no blank paragraphs used as spacing",
+                  "fr": "Aucun paragraphe vide ne sert d'espacement"
+                },
+                "settings": {
+                  "check": "blank_paragraphs"
+                },
+                "help": {
+                  "en": "Delete them. The styles already set the space between paragraphs.",
+                  "fr": "Supprimez-les. Les styles définissent déjà l'espace entre les paragraphes."
+                }
+              },
+              {
+                "key": "pt_empty_headings",
+                "type": "heading_structure",
+                "mode": "check",
+                "title": {
+                  "en": "There are no empty headings (empty bookmarks in the Navigation Pane)",
+                  "fr": "Il n'y a aucun titre vide (signets vides dans le volet de navigation)"
+                },
+                "settings": {
+                  "no_skipped_levels": false
+                }
+              },
+              {
+                "key": "rc_extra_spaces",
+                "type": "stray_formatting",
+                "mode": "check",
+                "title": {
+                  "en": "There are no extra spaces in the text",
+                  "fr": "Il n'y a aucune espace superflue dans le texte"
+                },
+                "settings": {
+                  "check": "extra_spaces"
+                }
+              },
+              {
+                "key": "ad_list_styles",
+                "type": "list_structure",
+                "mode": "check",
+                "title": {
+                  "en": "Bulleted and numbered lists use the template styles",
+                  "fr": "Les listes à puces et numérotées utilisent les styles du modèle"
+                },
+                "settings": {
+                  "no_skipped_levels": false,
+                  "no_mixed": false,
+                  "styles": [
+                    "List Bullet",
+                    "List Bullet 2",
+                    "List Bullet 3",
+                    "List Number",
+                    "List Number 2",
+                    "List Number 3"
+                  ]
+                },
+                "help": {
+                  "en": "A bullet typed at the start of a paragraph is reported too.",
+                  "fr": "Une puce tapée au début d'un paragraphe est aussi signalée."
+                }
+              },
+              {
+                "key": "rc_bold_headings",
+                "type": "stray_formatting",
+                "mode": "check",
+                "title": {
+                  "en": "Headings use a heading style, not bold text",
+                  "fr": "Les titres utilisent un style de titre, pas du texte en gras"
+                },
+                "settings": {
+                  "check": "bold_headings"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "ad_underline",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Underlining is used only for hyperlinks",
+                  "fr": "Le soulignement n'est utilisé que pour les hyperliens"
+                },
+                "settings": {
+                  "check": "paragraph.underline_only_links"
+                }
+              },
+              {
+                "key": "rc_italics",
+                "type": "stray_formatting",
+                "mode": "check",
+                "title": {
+                  "en": "No paragraph is all in italics",
+                  "fr": "Aucun paragraphe n'est entièrement en italique"
+                },
+                "settings": {
+                  "check": "italic_paragraphs"
+                },
+                "severity": "check_this"
+              },
+              {
+                "key": "rc_highlighting",
+                "type": "stray_formatting",
+                "mode": "check",
+                "title": {
+                  "en": "No text is highlighted",
+                  "fr": "Aucun texte n'est surligné"
+                },
+                "settings": {
+                  "check": "highlighted"
+                }
+              }
+            ]
+          },
+          {
             "key": "title",
             "name": {
               "en": "Title (RES only)",
@@ -1220,7 +1345,21 @@
                   "no_closing_punctuation": true,
                   "no_skipped_levels": false,
                   "no_empty": false,
-                  "except": "AVAILABLE FROM THE|DISPONIBLE AUPRÈS"
+                  "except": "AVAILABLE FROM THE:?\\s*$|DISPONIBLE AUPRÈS[^.;,]*$"
+                }
+              },
+              {
+                "key": "pt_uppercase",
+                "type": "heading_structure",
+                "mode": "check",
+                "title": {
+                  "en": "Headings 1 and 2 are uppercase",
+                  "fr": "Les titres 1 et 2 sont en majuscules"
+                },
+                "settings": {
+                  "no_skipped_levels": false,
+                  "no_empty": false,
+                  "uppercase_levels": "1, 2"
                 }
               },
               {
@@ -1387,6 +1526,31 @@
                 "settings": {
                   "change": "table.wrapping_none"
                 }
+              },
+              {
+                "key": "ad_table_font",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Table text is at least 7 points",
+                  "fr": "Le texte des tableaux est d'au moins 7 points"
+                },
+                "settings": {
+                  "check": "table.font_at_least_7"
+                }
+              },
+              {
+                "key": "rc_table_colours",
+                "type": "stray_formatting",
+                "mode": "check",
+                "title": {
+                  "en": "Table cells are not coloured",
+                  "fr": "Les cellules des tableaux ne sont pas colorées"
+                },
+                "settings": {
+                  "check": "coloured_cells"
+                },
+                "severity": "check_this"
               }
             ]
           },
@@ -1446,6 +1610,30 @@
                 },
                 "settings": {
                   "check": "figure.caption_below"
+                }
+              },
+              {
+                "key": "ad_numbering",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Tables and figures are numbered in sequence",
+                  "fr": "Les tableaux et les figures sont numérotés dans l'ordre"
+                },
+                "settings": {
+                  "check": "caption.in_sequence"
+                }
+              },
+              {
+                "key": "ad_caption_styles",
+                "type": "element_property",
+                "mode": "check",
+                "title": {
+                  "en": "Captions use the caption styles",
+                  "fr": "Les légendes utilisent les styles de légende"
+                },
+                "settings": {
+                  "check": "caption.uses_style"
                 }
               }
             ]
@@ -1979,32 +2167,6 @@
                   "levels": 3
                 },
                 "skip_when_missing": "table_of_contents"
-              },
-              {
-                "key": "pt_empty_headings",
-                "type": "heading_structure",
-                "mode": "check",
-                "title": {
-                  "en": "There are no empty headings (empty bookmarks in the Navigation Pane)",
-                  "fr": "Il n'y a aucun titre vide (signets vides dans le volet de navigation)"
-                },
-                "settings": {
-                  "no_skipped_levels": false
-                }
-              },
-              {
-                "key": "pt_uppercase",
-                "type": "heading_structure",
-                "mode": "check",
-                "title": {
-                  "en": "Headings 1 and 2 are uppercase",
-                  "fr": "Les titres 1 et 2 sont en majuscules"
-                },
-                "settings": {
-                  "no_skipped_levels": false,
-                  "no_empty": false,
-                  "uppercase_levels": "1, 2"
-                }
               }
             ]
           },
@@ -2098,30 +2260,6 @@
                 }
               },
               {
-                "key": "ad_table_font",
-                "type": "element_property",
-                "mode": "check",
-                "title": {
-                  "en": "Table text is at least 7 points",
-                  "fr": "Le texte des tableaux est d'au moins 7 points"
-                },
-                "settings": {
-                  "check": "table.font_at_least_7"
-                }
-              },
-              {
-                "key": "ad_numbering",
-                "type": "element_property",
-                "mode": "check",
-                "title": {
-                  "en": "Tables and figures are numbered in sequence",
-                  "fr": "Les tableaux et les figures sont numérotés dans l'ordre"
-                },
-                "settings": {
-                  "check": "caption.in_sequence"
-                }
-              },
-              {
                 "key": "ad_caption_punctuation",
                 "type": "element_property",
                 "mode": "check",
@@ -2131,18 +2269,6 @@
                 },
                 "settings": {
                   "check": "caption.punctuation_consistent"
-                }
-              },
-              {
-                "key": "ad_caption_styles",
-                "type": "element_property",
-                "mode": "check",
-                "title": {
-                  "en": "Captions use the caption styles",
-                  "fr": "Les légendes utilisent les styles de légende"
-                },
-                "settings": {
-                  "check": "caption.uses_style"
                 }
               },
               {
@@ -2183,18 +2309,6 @@
                   "fr": "Les noms scientifiques d'espèces sont entre parenthèses ou séparés par des virgules dans le titre et la citation"
                 },
                 "settings": {}
-              },
-              {
-                "key": "ad_underline",
-                "type": "element_property",
-                "mode": "check",
-                "title": {
-                  "en": "Underlining is used only for hyperlinks",
-                  "fr": "Le soulignement n'est utilisé que pour les hyperliens"
-                },
-                "settings": {
-                  "check": "paragraph.underline_only_links"
-                }
               },
               {
                 "key": "ad_mandatory_sections",
@@ -2411,31 +2525,6 @@
                     "sar",
                     "srr"
                   ]
-                }
-              },
-              {
-                "key": "ad_list_styles",
-                "type": "list_structure",
-                "mode": "check",
-                "title": {
-                  "en": "Bulleted and numbered lists use the template styles",
-                  "fr": "Les listes à puces et numérotées utilisent les styles du modèle"
-                },
-                "settings": {
-                  "no_skipped_levels": false,
-                  "no_mixed": false,
-                  "styles": [
-                    "List Bullet",
-                    "List Bullet 2",
-                    "List Bullet 3",
-                    "List Number",
-                    "List Number 2",
-                    "List Number 3"
-                  ]
-                },
-                "help": {
-                  "en": "A bullet typed at the start of a paragraph is reported too.",
-                  "fr": "Une puce tapée au début d'un paragraphe est aussi signalée."
                 }
               },
               {

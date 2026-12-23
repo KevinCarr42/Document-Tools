@@ -11,13 +11,14 @@ from docx.oxml.ns import qn
 from src.doc_finalizer import finalize_document_bytes
 from src.doc_formatter import format_document_bytes
 from src.doc_localizer import localize_document_bytes
-from src.doc_styler import apply_format_spec_bytes
-from src.formatting import document_look, elements
+from src.doc_styler import apply_format_spec_bytes, available_templates
+from src.formatting import document_look, elements, stray
 from src.formatting.ai import build_message, parse_reply
 from src.formatting.elements import list_item
 from src.formatting.hand_set import clear_hand_set_bytes
 from src.formatting.methods import heading_key, is_heading_like
 from src.formatting.snapshot import clean, fold, unaccent
+from src.formatting.apply_template import apply_template_bytes
 
 # key      — stable id stored in workflow definitions
 # modes    — which of "fix" | "check" | "ai" | "manual" this type can run as
@@ -36,8 +37,9 @@ Setting = namedtuple("Setting", ["key", "widget", "required", "default"])
 
 # message is an i18n key and params its values, so a result can be shown in
 # either language after the run. A param that is a {"en", "fr"} dict is
-# resolved to the reader's language by the report.
-Finding = namedtuple("Finding", ["message", "params", "excerpt"])
+# resolved to the reader's language by the report. places are the paragraphs
+# (Block.index) it is about, when they are known.
+Finding = namedtuple("Finding", ["message", "params", "excerpt", "places"], defaults=((),))
 
 # status — "pass" | "fail" | "check_this" | "fixed" | "manual" | "skipped".
 # The runner turns "fail" into the rule's own severity.
@@ -55,7 +57,7 @@ Context = namedtuple(
     defaults=(None, None, None),
 )
 
-MAX_FINDINGS = 10
+MAX_FINDINGS = 30
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 _PUNCTUATION = str.maketrans("", "", string.punctuation + "«»“”‘’–—")
 _HYPERLINK = qn("w:hyperlink")
@@ -77,7 +79,10 @@ def _passed():
 
 
 def _failed(findings):
-    return RuleResult("fail", findings[:MAX_FINDINGS])
+    if len(findings) > MAX_FINDINGS:
+        more = Finding("formatting.more_findings", {"count": len(findings) - MAX_FINDINGS}, None)
+        return RuleResult("fail", [*findings[:MAX_FINDINGS], more])
+    return RuleResult("fail", findings)
 
 
 def _unsure(message, **params):
@@ -752,9 +757,39 @@ def _chosen(context, settings, key):
     return _fill(value, context)[0]
 
 
+# The value that stands for the template of the document's own type and language.
+OWN_TEMPLATE = "document_type"
+# The style sheet (doc_styler) that goes with each CSAS template.
+_TEMPLATE_SPECS = {
+    "sar": "advisory_response_report", "srr": "advisory_response_report",
+    "fsar": "advisory_response_report", "fsrr": "advisory_response_report",
+    "res": "research_document",
+}
+
+
+# What to apply is a CSAS style sheet by name, OWN_TEMPLATE, or a template in
+# use as "publication type/template key".
 def _pass_template_styles(context, settings):
-    docx_bytes, summary = apply_format_spec_bytes(context.docx_bytes, _chosen(context, settings, "template"))
-    return docx_bytes, summary["styles_created"] + summary["styles_updated"] + summary["sections_adjusted"]
+    chosen = _chosen(context, settings, "template")
+    if chosen in available_templates():
+        docx_bytes, summary = apply_format_spec_bytes(context.docx_bytes, chosen)
+        return docx_bytes, summary["styles_created"] + summary["styles_updated"] + summary["sections_adjusted"]
+    template_key = _fact_value(context, "template") if chosen == OWN_TEMPLATE else chosen
+    template = _template_formatting(context, template_key)
+    if template is None:
+        return None
+    docx_bytes, summary = apply_template_bytes(
+        context.docx_bytes, template, _TEMPLATE_SPECS.get(template_key.removeprefix("csas/")),
+    )
+    return docx_bytes, summary["pages"] + summary["styles"] + len(summary["places"]), summary["places"]
+
+
+def _pass_blank_paragraphs(context, settings):
+    return stray.remove_blank_paragraphs_bytes(context.docx_bytes)
+
+
+def _pass_tidy_text(context, settings):
+    return stray.tidy_text_bytes(context.docx_bytes)
 
 
 def _pass_hand_set(context, settings):
@@ -778,6 +813,8 @@ def _pass_finalize(context, settings):
 # the paragraphs changed (see RuleResult.places) when the pass knows them.
 PASSES = {
     "cleanup": _pass_cleanup,
+    "blank_paragraphs": _pass_blank_paragraphs,
+    "tidy_text": _pass_tidy_text,
     "template_styles": _pass_template_styles,
     "hand_set": _pass_hand_set,
     "localize": _pass_localize,
@@ -789,7 +826,10 @@ def fix_run_pass(context, settings):
     run = PASSES.get(settings.get("pass"))
     if run is None:
         return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "pass"}, None)]), None
-    docx_bytes, changes, *places = run(context, settings)
+    outcome = run(context, settings)
+    if outcome is None:
+        return RuleResult("skipped", [Finding("formatting.no_template_formatting", {}, None)]), None
+    docx_bytes, changes, *places = outcome
     if changes == 0:
         return _passed(), None
     finding = Finding("formatting.pass_changes", {"count": changes}, None)
@@ -961,6 +1001,18 @@ def _blocks_in(context, settings):
     return region.blocks, None
 
 
+# Where to say something about paragraphs with no text of their own: on the
+# text before each, or after it at the start.
+def _places_before(context, blocks):
+    places = []
+    for block in blocks:
+        nearby = [*reversed(context.snapshot.blocks[:block.index]), *context.snapshot.blocks[block.index:]]
+        filled = next((other.index for other in nearby if other.text.strip()), None)
+        if filled is not None and filled not in places:
+            places.append(filled)
+    return tuple(places)
+
+
 def _levels(text):
     return {int(level) for level in re.findall(r"\d", str(text or ""))}
 
@@ -978,7 +1030,9 @@ def check_heading_structure(context, settings):
     findings = []
     empty = [block for block in headings if not block.text.strip()]
     if settings.get("no_empty", True) and empty:
-        findings.append(Finding("formatting.heading_empty", {"count": len(empty)}, None))
+        findings.append(Finding(
+            "formatting.heading_empty", {"count": len(empty)}, None, _places_before(context, empty),
+        ))
     previous = None
     for block in headings:
         text = _tidy(block.text)
@@ -987,10 +1041,11 @@ def check_heading_structure(context, settings):
         if settings.get("no_skipped_levels", True) and previous is not None and block.heading_level > previous + 1:
             findings.append(Finding(
                 "formatting.heading_skips_level", {"from": previous, "to": block.heading_level}, _excerpt(text),
+                (block.index,),
             ))
         previous = block.heading_level
         if settings.get("no_closing_punctuation") and text.endswith((".", ":", ";", ",")):
-            findings.append(Finding("formatting.heading_punctuation", {}, _excerpt(text)))
+            findings.append(Finding("formatting.heading_punctuation", {}, _excerpt(text), (block.index,)))
         if block.heading_level in uppercase_levels and text != text.upper():
             findings.append(Finding("formatting.heading_not_uppercase", {"level": block.heading_level}, _excerpt(text)))
         # A style in capitals shows lowercase text in capitals on the page, but
@@ -1011,6 +1066,7 @@ def check_list_structure(context, settings):
         return problem
     findings = []
     list_styles = {fold(style) for style in _as_list(settings.get("styles")) if str(style).strip()}
+    starred = {block.index for block in stray.typed_bullets(context.snapshot)} if list_styles else set()
     # One list is a run of list items with no ordinary paragraph between them.
     previous_level = None
     kinds = {}
@@ -1020,19 +1076,22 @@ def check_list_structure(context, settings):
         item = list_item(context.snapshot.document, block)
         if settings.get("no_inline_enumerations") and item is None and elements.inline_enumeration(block):
             findings.append(Finding("formatting.list_inline", {}, _excerpt(block.text)))
-        if list_styles and item is None and block.table is None and elements.typed_bullet(block):
-            findings.append(Finding("formatting.list_typed_bullet", {}, _excerpt(block.text)))
+        if list_styles and item is None and (
+                (block.table is None and elements.typed_bullet(block)) or block.index in starred):
+            findings.append(Finding("formatting.list_typed_bullet", {}, _excerpt(block.text), (block.index,)))
         if list_styles and item is not None and fold(block.style or "") not in list_styles:
-            findings.append(Finding("formatting.list_style", {"style": block.style or ""}, _excerpt(block.text)))
+            findings.append(Finding(
+                "formatting.list_style", {"style": block.style or ""}, _excerpt(block.text), (block.index,),
+            ))
         if item is None:
             previous_level = None
             kinds = {}
             continue
         _, level, kind = item
         if settings.get("no_skipped_levels", True) and level > (-1 if previous_level is None else previous_level) + 1:
-            findings.append(Finding("formatting.list_skips_level", {}, _excerpt(block.text)))
+            findings.append(Finding("formatting.list_skips_level", {}, _excerpt(block.text), (block.index,)))
         if settings.get("no_mixed", True) and kinds.setdefault(level, kind) != kind:
-            findings.append(Finding("formatting.list_mixed", {}, _excerpt(block.text)))
+            findings.append(Finding("formatting.list_mixed", {}, _excerpt(block.text), (block.index,)))
         previous_level = level
     if findings:
         return _failed(findings)
@@ -1123,10 +1182,19 @@ def check_element_property(context, settings):
         else:
             excerpt = holds(context.snapshot, element)
         if excerpt is not None:
-            findings.append(Finding(message, {}, excerpt))
+            findings.append(Finding(message, {}, excerpt, _element_places(element)))
     if findings:
         return _failed(findings)
     return _passed()
+
+
+# The paragraph of an element, or the first one with text in a table. A
+# paragraph of a header or a footer has no place in the body.
+def _element_places(element):
+    if hasattr(element, "blocks"):
+        return tuple(_table_places([element]))
+    block = getattr(element, "block", None)
+    return (block.index,) if block is not None and block.index >= 0 else ()
 
 
 # Where to say that a table was changed: its first paragraph that has text.
@@ -1289,15 +1357,16 @@ def _format_details(different):
 
 
 # One finding for each difference, the most common first, with the number of
-# paragraphs that have it. found is [(what, in the template, in the document, text)].
+# paragraphs that have it. found is [(what, in the template, in the document,
+# text, the paragraph's Block.index)].
 def _by_hand_findings(found):
     texts = {}
-    for what, expected, value, text in found:
-        texts.setdefault((what, expected, value), []).append(text)
+    for what, expected, value, text, place in found:
+        texts.setdefault((what, expected, value), []).append((text, place))
     return [
         Finding("formatting.template_by_hand", {
             "count": len(places), "details": _format_details([difference]),
-        }, _excerpt(places[0]))
+        }, _excerpt(places[0][0]), tuple(place for _, place in places))
         for difference, places in sorted(texts.items(), key=lambda item: -len(item[1]))
     ]
 
@@ -1341,7 +1410,10 @@ def _template_style_look(context, template):
 def _template_style_use(context, template):
     foreign = document_look.foreign_styles(context.snapshot.blocks, template["styles"])
     return [
-        Finding("formatting.template_style_unknown", {"style": style, "count": len(blocks)}, _excerpt(blocks[0].text))
+        Finding(
+            "formatting.template_style_unknown", {"style": style, "count": len(blocks)}, _excerpt(blocks[0].text),
+            tuple(block.index for block in blocks),
+        )
         for style, blocks in foreign.items()
     ]
 
@@ -1349,13 +1421,14 @@ def _template_style_use(context, template):
 # Text in a style the template doesn't have is left to _template_style_use.
 def _template_text_by_hand(context, template):
     theme = document_look.theme_fonts(context.snapshot.document)
+    character_styles = document_look.character_styles(context.snapshot.document, theme)
     found = []
     for block in context.snapshot.blocks:
         style = template["styles"].get(document_look.style_key(block.style))
         if style is not None:
             # Text with one font in several places counts once a paragraph.
-            by_hand = document_look.text_set_by_hand(block, style["values"], theme)
-            found.extend({item[:3]: item for item in reversed(by_hand)}.values())
+            by_hand = document_look.text_set_by_hand(block, style["values"], theme, character_styles)
+            found.extend({item[:3]: (*item, block.index) for item in reversed(by_hand)}.values())
     return _by_hand_findings(found)
 
 
@@ -1366,7 +1439,7 @@ def _template_paragraphs_by_hand(context, template):
         key = document_look.style_key(block.style)
         if block.text.strip() and key != normal and key in template["styles"]:
             differences = document_look.paragraph_set_by_hand(block, template["styles"][key]["values"])
-            found.extend((*difference, block.text) for difference in differences)
+            found.extend((*difference, block.text, block.index) for difference in differences)
     return _by_hand_findings(found)
 
 
@@ -1379,6 +1452,21 @@ TEMPLATE_CHECKS = {
 }
 
 
+# How the template looks, or None when there is no template in use to compare
+# with.
+def _template_formatting(context, template_key):
+    languages = context.templates.get(template_key) or {}
+    own = (languages.get(_language(context)) or {}).get("formatting")
+    if own is None:
+        return None
+    # The two language versions name a few styles differently, and either is right.
+    styles = {}
+    for derived in languages.values():
+        styles.update((derived.get("formatting") or {}).get("styles") or {})
+    styles.update(own["styles"])
+    return {"pages": own["pages"], "styles": styles}
+
+
 def check_matches_template(context, settings):
     check = TEMPLATE_CHECKS.get(settings.get("check"))
     if check is None:
@@ -1386,16 +1474,39 @@ def check_matches_template(context, settings):
     template_key = _fact_value(context, settings.get("template"))
     if template_key is None:
         return _facts_missing([settings.get("template")])
-    languages = context.templates.get(template_key) or {}
-    own = (languages.get(_language(context)) or {}).get("formatting")
-    if own is None:
+    template = _template_formatting(context, template_key)
+    if template is None:
         return RuleResult("skipped", [Finding("formatting.no_template_formatting", {}, None)])
-    # The two language versions name a few styles differently, and either is right.
-    styles = {}
-    for derived in languages.values():
-        styles.update((derived.get("formatting") or {}).get("styles") or {})
-    styles.update(own["styles"])
-    findings = check(context, {"pages": own["pages"], "styles": styles})
+    findings = check(context, template)
+    return _failed(findings) if findings else _passed()
+
+
+# ---- Stray formatting ----
+
+# check -> (function(snapshot) -> the paragraphs it is about, message).
+STRAY_CHECKS = {
+    "extra_spaces": (stray.extra_spaces, "formatting.stray_extra_spaces"),
+    "highlighted": (stray.highlighted, "formatting.stray_highlighted"),
+    "bold_headings": (stray.bold_headings, "formatting.stray_bold_heading"),
+    "italic_paragraphs": (stray.italic_paragraphs, "formatting.stray_italic_paragraph"),
+    "coloured_cells": (stray.coloured_cells, "formatting.stray_coloured_cells"),
+}
+
+
+def check_stray_formatting(context, settings):
+    check = settings.get("check")
+    if check == "blank_paragraphs":
+        findings = [
+            Finding("formatting.stray_blank_paragraphs", {"count": len(group)}, None, _places_before(context, group[:1]))
+            for group in stray.blank_groups(context.snapshot)
+        ]
+    elif check in STRAY_CHECKS:
+        find, message = STRAY_CHECKS[check]
+        findings = [
+            Finding(message, {}, _excerpt(block.text), (block.index,)) for block in find(context.snapshot)
+        ]
+    else:
+        return RuleResult("skipped", [Finding("formatting.rule_incomplete", {"setting": "check"}, None)])
     return _failed(findings) if findings else _passed()
 
 
@@ -1748,6 +1859,9 @@ RULE_TYPES = {
         [Setting("check", "choice", True, None), Setting("template", "fact", True, None)],
         {"template"}, check_matches_template,
     ),
+    "stray_formatting": RuleType(
+        "stray_formatting", ("check",), [Setting("check", "choice", True, None)], set(), check_stray_formatting,
+    ),
     "document_property": RuleType(
         "document_property", ("check",),
         [
@@ -1823,6 +1937,7 @@ SETTING_CHOICES = {
     ("element_property", "check"): tuple(ELEMENT_CHECKS),
     ("set_property", "change"): tuple(ELEMENT_CHANGES),
     ("matches_template", "check"): tuple(TEMPLATE_CHECKS),
+    ("stray_formatting", "check"): ("blank_paragraphs", *STRAY_CHECKS),
     ("document_property", "check"): tuple(DOCUMENT_CHECKS) + tuple(_PROPERTY_MATCHES),
     ("set_document_property", "property"): tuple(DOCUMENT_PROPERTIES),
     ("cross_document", "count"): tuple(_COUNTS),

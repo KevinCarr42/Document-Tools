@@ -21,6 +21,17 @@ together with a template. Bold, italics, and symbols stay, and text in tables
 keeps its size. Notes made smaller by hand go back to full size, so look at
 those. Alignment and spacing set by hand are not changed.
 
+**Blank paragraphs, extra spaces, and typed bullets**, also off until you tick
+it, removes two or more blank paragraphs in a row and empty headings, turns
+typed bullets into list items, and takes out extra spaces and the punctuation
+after headings. Pages before the first heading keep their blank paragraphs.
+
+**Apply the template's formatting**, under the other workflows, runs this clean-up
+first with a template. It appears when corrections are on. For CSAS publications
+it starts on, and the template follows from the document type and language; for
+secondary publications it starts off, and you choose the template. It isn't shown
+when the clean-up is already part of the check.
+
 ## Running several workflows at once
 
 **Also run** under the workflow box adds more workflows to the same check, for
@@ -108,9 +119,14 @@ language, from Settings › Formatting › Templates. It looks at:
 - alignment, indents, and spacing set by hand on paragraphs.
 
 These are always shown as **Check this**, because a published report often has
-small differences on purpose. The same difference is listed once, with the
-number of paragraphs that have it. Headers, footers, and the size of text in
-tables are not compared.
+small differences on purpose. The report lists the same difference once, with
+the number of paragraphs that have it; in the copy with comments, each of those
+paragraphs has its own. Headers, footers, and the size of text in tables are not
+compared.
+
+**Leftover formatting** looks for blank paragraphs used as spacing, empty
+headings, extra spaces, typed bullets, bold text used as a heading, underlining,
+paragraphs all in italics, and highlighting.
 
 ## Downloads
 

@@ -82,6 +82,21 @@ def compare_derived(old, new):
     }
 
 
+# The templates of another kind of document that the user chose to apply, as
+# {"publication type/template key": {language: derived}}.
+def load_chosen_templates(db_path, values):
+    chosen = {}
+    known = {kind.slug for kind in DefinitionRepository(db_path).list_publication_types()}
+    for value in values:
+        publication_type, separator, template_key = str(value).partition("/")
+        if not separator or publication_type not in known:
+            continue
+        found = load_templates(db_path, publication_type).get(template_key)
+        if found:
+            chosen[value] = found
+    return chosen
+
+
 # What the rules read: {template key: {language: derived}} for the templates
 # in use for a publication type.
 def load_templates(db_path, publication_type):

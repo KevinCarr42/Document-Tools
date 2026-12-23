@@ -5,12 +5,13 @@ import pytest
 from docx import Document
 from streamlit.testing.v1 import AppTest
 
-from src.formatting.definitions import seed_bundle
+from src.formatting.definitions import DefinitionRepository, seed_bundle
 from src.formatting.report import (
     confirm_choices, outcomes_from_records, render_text, to_records,
 )
 from src.formatting.runner import build_context, run_workflow
-from src.repositories import AppSettingRepository, FormatRunRepository, WorkflowRepository
+from src.formatting.templates import derive
+from src.repositories import AppSettingRepository, FormatRunRepository, TemplateRepository, WorkflowRepository
 from src.subprocess_helpers import run_format
 from tests.test_formatting_layout import (
     CITATION_EN, FILL_EN, LAYOUT, LISTS, ROOT, SEED, _fill, _template,
@@ -322,59 +323,85 @@ def author_cleanup_db(author_db):
     return author_db
 
 
-class TestCleanUp:
-    def _radio(self, page, label):
-        return next(radio for radio in page.radio if radio.label == label)
+class TestApplyTemplate:
+    def _toggle(self, page):
+        return next((toggle for toggle in page.toggle if toggle.label == "Apply the template's formatting"), None)
 
-    def test_it_runs_before_the_checklist(self, author_cleanup_db, filled_bytes):
+    def _add_template(self, db_path, publication_type="secondary", key="tech_fish", language="en"):
+        layout = DefinitionRepository(db_path).live("publication_type", publication_type).body
+        docx_bytes = (ROOT / "tests" / "fixtures" / "secondary_template_en.docx").read_bytes()
+        templates = TemplateRepository(db_path)
+        template_id = templates.add(
+            publication_type, key, language, f"{key}.docx", docx_bytes, derive(docx_bytes, layout), "user",
+        )
+        templates.set_active(template_id, True)
+
+    def _uploaded(self, docx_bytes):
         page = _page()
-        # The checklist stays the first choice.
-        assert page.selectbox(key="author_workflow").value == "secondary_author"
-        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        page.file_uploader[0].upload("report.docx", docx_bytes, DOCX_MIME).run()
+        return page
+
+    def test_the_clean_up_is_not_a_checklist(self, author_cleanup_db):
+        assert _page().selectbox(key="author_workflow").options == [
+            "Secondary publications: author formatting checklist",
+        ]
+
+    def test_secondary_starts_off_and_asks_for_a_template(self, author_cleanup_db, filled_bytes):
+        self._add_template(author_cleanup_db)
+        page = self._uploaded(filled_bytes)
         _choose(page)
-        assert not page.radio
-        page.checkbox(key="author_before_cleanup").check().run()
-        hand_set = next(box for box in page.checkbox if box.label == "Remove fonts and sizes set by hand")
-        assert hand_set.value is False
-        hand_set.check().run()
-        self._radio(page, "Apply a CSAS formatting template").set_value("research_document").run()
+        assert self._toggle(page).value is False
+        self._toggle(page).set_value(True).run()
+        assert _button(page, "Check my document").disabled
+        box = next(box for box in page.selectbox if box.label == "Template to apply")
+        assert len(box.options) == 1
+        box.select("secondary/tech_fish").run()
+        _button(page, "Check my document").click().run()
+        assert not page.exception
+        ran = {record["rule"]: record["status"] for record in page.session_state["author_result"]["records"]}
+        assert ran["cleanup/template_styles_pass"] in ("fixed", "pass")
+        assert "cleanup/tidy_text_pass" in ran
+        assert "cleanup/localize_pass" not in ran and "cleanup/hand_set_pass" not in ran
+        run = FormatRunRepository(author_cleanup_db).recent()[0]
+        assert (run.app, run.parts) == ("author", [["cleanup", 1], ["secondary_author", 1]])
+
+    def test_only_templates_in_the_documents_language_are_offered(self, author_cleanup_db, filled_bytes):
+        self._add_template(author_cleanup_db, language="fr")
+        page = self._uploaded(filled_bytes)
+        _choose(page)
+        assert self._toggle(page).disabled
+        assert "No template is in use" in _text(page)
+
+    def test_csas_starts_on_with_the_template_of_the_document_type(self, author_cleanup_db, filled_bytes):
+        csas = json.loads((ROOT / "data" / "format_seeds" / "csas.json").read_text(encoding="utf-8"))
+        seed_bundle(author_cleanup_db, csas)
+        self._add_template(author_cleanup_db, "csas", "sar")
+        page = _page()
+        page.selectbox(key="author_workflow").select("csas_regional_copyedit").run()
+        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        assert self._toggle(page).value is True
+        boxes = {box.label: box for box in page.selectbox}
+        boxes["Document type"].select("sar")
+        boxes["Document language"].select("en")
+        page.run()
+        assert not [box for box in page.selectbox if box.label == "Template to apply"]
         _button(page, "Check my document").click().run()
         assert not page.exception
         ran = {record["rule"]: record["status"] for record in page.session_state["author_result"]["records"]}
         assert ran["cleanup/template_styles_pass"] == "fixed"
-        assert "cleanup/localize_pass" not in ran
-        assert "cleanup/hand_set_pass" in ran
-        assert any(rule.startswith("secondary_author/") for rule in ran)
-        run = FormatRunRepository(author_cleanup_db).recent()[0]
-        assert (run.app, run.parts) == ("author", [["cleanup", 1], ["secondary_author", 1]])
-        assert page.get("download_button")
+        next(box for box in page.selectbox if box.label == "Document type").select("res").run()
+        assert self._toggle(page).disabled
 
     def test_it_is_not_offered_without_corrections(self, author_cleanup_db, filled_bytes):
-        page = _page()
-        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
+        page = self._uploaded(filled_bytes)
         next(box for box in page.checkbox if box.label.startswith("Correct what")).uncheck().run()
         assert not page.exception
-        assert "Clean up and apply a template" not in [box.label for box in page.checkbox]
+        assert self._toggle(page) is None
 
-    def test_it_runs_alone(self, author_cleanup_db, filled_bytes):
-        page = _page()
-        page.selectbox(key="author_workflow").select("cleanup").run()
-        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
-        assert not [box for box in page.checkbox if box.label.startswith("Correct what")]
-        self._radio(page, "Localize numbers and punctuation").set_value("en").run()
-        _button(page, "Check my document").click().run()
+    def test_it_needs_the_clean_up_workflow(self, author_db, filled_bytes):
+        page = self._uploaded(filled_bytes)
         assert not page.exception
-        result = page.session_state["author_result"]
-        assert result["slug"] == "cleanup"
-        rules = [record["rule"] for record in result["records"]]
-        assert "localize_pass" in rules and "template_styles_pass" not in rules
-
-    def test_it_is_hidden_when_only_for_staff(self, author_cleanup_db, filled_bytes):
-        WorkflowRepository(author_cleanup_db).set_audience("cleanup", "staff")
-        page = _page()
-        page.file_uploader[0].upload("report.docx", filled_bytes, DOCX_MIME).run()
-        assert not page.exception
-        assert "Clean up and apply a template" not in [box.label for box in page.checkbox]
+        assert self._toggle(page) is None
 
 
 class TestEntryPoint:

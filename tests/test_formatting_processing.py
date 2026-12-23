@@ -566,11 +566,15 @@ def _cleanup_run(inputs=None, **options):
 
 
 class TestCleanupWorkflow:
-    def test_five_stages_of_one_pass_each(self):
+    def test_each_stage_runs_its_pass(self):
         assert [stage["key"] for stage in CLEANUP_BODY["stages"]] == [
-            "cleanup", "template_styles", "hand_set", "localize", "finalize",
+            "cleanup", "tidy", "template_styles", "hand_set", "localize", "finalize",
         ]
+        tidy = next(stage for stage in CLEANUP_BODY["stages"] if stage["key"] == "tidy")
+        assert [rule["settings"]["pass"] for rule in tidy["rules"]] == ["blank_paragraphs", "tidy_text"]
         for stage in CLEANUP_BODY["stages"]:
+            if stage is tidy:
+                continue
             assert [rule["type"] for rule in stage["rules"]] == ["run_pass"]
             assert stage["rules"][0]["settings"]["pass"] == stage["key"]
 
@@ -581,14 +585,17 @@ class TestCleanupWorkflow:
 
     def test_without_choices_only_clean_up_and_finalise_run(self):
         ticked = [key for key, _, on_by_default in top_level_stages(CLEANUP_BODY) if on_by_default]
-        assert "hand_set" not in ticked
+        assert "hand_set" not in ticked and "tidy" not in ticked
         ran, fixed_bytes = _cleanup_run(stage_keys=ticked)
         assert ran == ["cleanup_pass", "finalize_pass"]
         assert Document(io.BytesIO(fixed_bytes)).paragraphs[0].text == "Value is 1,234.5 and 12%"
 
     def test_template_and_language_come_from_what_the_user_chose(self):
         ran, fixed_bytes = _cleanup_run({"template": "research_document", "locale": "fr"})
-        assert ran == ["cleanup_pass", "template_styles_pass", "hand_set_pass", "localize_pass", "finalize_pass"]
+        assert ran == [
+            "cleanup_pass", "blank_paragraphs_pass", "tidy_text_pass", "template_styles_pass", "hand_set_pass",
+            "localize_pass", "finalize_pass",
+        ]
         assert Document(io.BytesIO(fixed_bytes)).paragraphs[0].text == "Value is 1\u00a0234,5 and 12\u00a0%"
 
     def test_an_unticked_stage_is_left_out(self):
@@ -614,9 +621,10 @@ class TestCleanupOnTheFormatPage:
         assert page.selectbox[0].value == "cleanup"
         # A stage that does nothing until a choice is made is shown as the choice.
         assert [box.label for box in _stage_boxes(page).values()] == [
-            "Clean up", "Remove fonts and sizes set by hand", "Finalize",
+            "Clean up", "Blank paragraphs, extra spaces, and typed bullets", "Remove fonts and sizes set by hand",
+            "Finalize",
         ]
-        assert [box.value for box in _stage_boxes(page).values()] == [True, False, True]
+        assert [box.value for box in _stage_boxes(page).values()] == [True, False, False, True]
         assert [radio.label for radio in page.radio] == [
             "Apply a CSAS formatting template", "Localize numbers and punctuation",
         ]
@@ -625,10 +633,10 @@ class TestCleanupOnTheFormatPage:
 
     def test_making_a_choice_turns_its_stage_on(self, cleanup_db):
         page = _page()
-        assert page.expander[0].label == "What to check: 2 of 5 sections"
+        assert page.expander[0].label == "What to check: 2 of 6 sections"
         page.radio[0].set_value("research_document").run()
         assert not page.exception
-        assert page.expander[0].label == "What to check: 3 of 5 sections"
+        assert page.expander[0].label == "What to check: 3 of 6 sections"
 
     def test_french(self, cleanup_db):
         page = _page("fr")
@@ -637,5 +645,5 @@ class TestCleanupOnTheFormatPage:
 
     def test_other_workflows_do_not_offer_to_reduce_images(self, cleanup_db):
         page = _processing_page()
-        assert len(page.toggle) == 0
+        assert [toggle.label for toggle in page.toggle] == ["Apply the template's formatting"]
 

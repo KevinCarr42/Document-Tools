@@ -24,6 +24,8 @@ _SYMBOL_FONTS = re.compile(r"symbol|dings|math|ms gothic", re.IGNORECASE)
 _NEAR_BLACK = re.compile(r"^([0-3][0-9A-F]){3}$")
 # In points: Word rounds measurements when it saves.
 _TOLERANCE = 0.6
+# Line spacing is a number of lines: 1.15 is not 1.
+_LINE_TOLERANCE = 0.05
 _PAGE_TOLERANCE = 2
 
 
@@ -201,10 +203,15 @@ def _differs(expected, found, what=None):
     if what == "colour" and found == "auto":
         return False
     if isinstance(expected, float) and isinstance(found, (int, float)):
-        return abs(expected - found) > _TOLERANCE
+        return abs(expected - found) > (_LINE_TOLERANCE if what == "line" else _TOLERANCE)
     if isinstance(expected, str) and isinstance(found, str):
         return expected.casefold() != found.casefold()
     return expected != found
+
+
+# [(what, in the template, in the document)] for the values that are not the same.
+def value_differences(expected, values):
+    return [(what, expected[what], values[what]) for what in expected if _differs(expected[what], values[what], what)]
 
 
 # The styles the text uses that the template has too, but with another look.
@@ -218,9 +225,7 @@ def style_differences(blocks, document_styles, template_styles):
     for key, places in used.items():
         if key not in document_styles or key not in template_styles:
             continue
-        expected = template_styles[key]["values"]
-        values = document_styles[key]["values"]
-        different = [(what, expected[what], values[what]) for what in expected if _differs(expected[what], values[what], what)]
+        different = value_differences(template_styles[key]["values"], document_styles[key]["values"])
         if different:
             found.append(StyleDifference(template_styles[key]["name"], different, places))
     return found
@@ -240,22 +245,43 @@ def foreign_styles(blocks, template_styles):
 
 # ---- Set by hand ----
 
+# What the character styles set, {style id: values}. Text pasted from a web page
+# or an email brings its own ("cf01").
+def character_styles(document, theme):
+    return {
+        style.get(qn("w:styleId")): run_values(style.find(_RPR), theme)
+        for style in document.styles.element.findall(qn("w:style")) if style.get(qn("w:type")) == "character"
+    }
+
+
+# Links are blue, or purple once visited; underlined text in another colour is not one.
+def looks_like_a_link(properties, colour):
+    if properties is None or properties.find(qn("w:u")) is None or not re.fullmatch(r"[0-9A-F]{6}", colour or ""):
+        return False
+    red, green, blue = (int(colour[start:start + 2], 16) for start in (0, 2, 4))
+    return blue > red and blue > green
+
+
 # The text of a paragraph whose font, size, or colour was set on the text
 # itself and is not the expected one: [(what, expected, on the text, the
 # text)]. Table text is often made smaller to fit, so only its font counts.
-def text_set_by_hand(block, expected, theme):
+# styles is what character_styles returns.
+def text_set_by_hand(block, expected, theme, styles=None):
     kinds = ("font",) if block.table is not None else ("font", "size", "colour")
     found = []
     for text, run in text_pieces(block.element):
         if run is None or not re.search(r"\w", text) or run.getparent().tag == qn("w:hyperlink"):
             continue
         properties = run.find(_RPR)
-        values = run_values(properties, theme)
+        style = properties.find(qn("w:rStyle")) if properties is not None else None
+        styled = (styles or {}).get(style.get(_VAL), {}) if style is not None else {}
+        # A character style's colour is meant (Hyperlink); its font and size are not.
+        values = {kind: value for kind, value in styled.items() if kind != "colour"}
+        values.update(run_values(properties, theme))
         for kind in kinds:
             if kind not in values or not _differs(expected[kind], values[kind], kind):
                 continue
-            # Coloured and underlined is a link.
-            if kind == "colour" and properties.find(qn("w:u")) is not None:
+            if kind == "colour" and looks_like_a_link(properties, values["colour"]):
                 continue
             if kind == "font" and is_symbol_font(values["font"]):
                 continue
@@ -273,5 +299,5 @@ def paragraph_set_by_hand(block, expected):
         return []
     values = _paragraph_values(block.element.find(_PPR))
     return [
-        (what, expected[what], value) for what, value in values.items() if _differs(expected[what], value)
+        (what, expected[what], value) for what, value in values.items() if _differs(expected[what], value, what)
     ]

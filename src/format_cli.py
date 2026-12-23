@@ -8,7 +8,7 @@ from src.formatting.ai import MODEL_TASK, make_asker
 from src.formatting.definitions import expand_includes, load_workflow
 from src.formatting.report import render_text, to_records
 from src.formatting.runner import run_workflow
-from src.formatting.templates import load_templates
+from src.formatting.templates import load_chosen_templates, load_templates
 from src.helpers import MODEL_MODES, track_run
 from src.repositories import AppSettingRepository, WorkflowRepository
 from src.proofreader import DEFAULT_DB_PATH
@@ -78,6 +78,8 @@ def main():
     templates = load_templates(args.db, header.publication_type) if header is not None else {}
 
     inputs = json.loads(args.inputs) if args.inputs else {}
+    if Path(args.db).exists():
+        templates.update(load_chosen_templates(args.db, inputs.values()))
     payload = json.loads(Path(args.metadata).read_text(encoding="utf-8")) if args.metadata else None
     metadata, metadata_status = _metadata(definition, inputs, payload)
     if Path(args.db).exists():

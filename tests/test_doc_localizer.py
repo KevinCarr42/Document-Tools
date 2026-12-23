@@ -53,6 +53,16 @@ class TestNumbersFrenchToEnglish:
         assert localize_text(french, "en")[0] == english
 
 
+class TestEnglishThousandsInEnglish:
+    # "10,000" in a document that is already in English is not a French decimal.
+    @pytest.mark.parametrize("text", ["10,000 t", "1,234,567", "46,720 tonnes (t)"])
+    def test_they_are_left_alone(self, text):
+        assert localize_text(text, "en")[0] == text
+
+    def test_a_decimal_below_one_is_still_changed(self):
+        assert localize_text("0,125", "en")[0] == "0.125"
+
+
 class TestBareNumbersAreLeftAlone:
     # Years, page numbers and counts carry no separator and must not be
     # regrouped — "2024" must never become "2 024".

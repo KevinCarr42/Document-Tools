@@ -131,6 +131,44 @@
             ]
           },
           {
+            "key": "tidy",
+            "name": {
+              "en": "Blank paragraphs, extra spaces, and typed bullets",
+              "fr": "Paragraphes vides, espaces superflues et puces tapées"
+            },
+            "on_by_default": false,
+            "rules": [
+              {
+                "key": "blank_paragraphs_pass",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Blank paragraphs used as spacing and empty headings are removed",
+                  "fr": "Les paragraphes vides servant d'espacement et les titres sans texte sont enlevés"
+                },
+                "settings": {
+                  "pass": "blank_paragraphs"
+                },
+                "help": {
+                  "en": "Only two or more blank paragraphs in a row are removed, and only after the first heading.",
+                  "fr": "Seuls deux paragraphes vides de suite ou plus sont enlevés, et seulement après le premier titre."
+                }
+              },
+              {
+                "key": "tidy_text_pass",
+                "type": "run_pass",
+                "mode": "fix",
+                "title": {
+                  "en": "Typed bullets, extra spaces, and punctuation after headings are corrected",
+                  "fr": "Les puces tapées, les espaces superflues et la ponctuation après les titres sont corrigées"
+                },
+                "settings": {
+                  "pass": "tidy_text"
+                }
+              }
+            ]
+          },
+          {
             "key": "template_styles",
             "name": {
               "en": "Template styles",

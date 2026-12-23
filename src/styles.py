@@ -11,11 +11,19 @@ _THEME_PALETTES = {
         "header_bg": "#FFFFFF",
         "header_border": "rgba(128, 128, 128, 0.15)",
         "header_fg": "#0F172A",
+        "link": "#2563EB",
+        "link_hover": "#1D4ED8",
+        "tab_active_bg": "rgba(37, 99, 235, 0.08)",
+        "tab_idle": "#64748B",
     },
     "dark": {
         "header_bg": "#0B1220",
         "header_border": "rgba(255, 255, 255, 0.08)",
         "header_fg": "#F1F5F9",
+        "link": "#60A5FA",
+        "link_hover": "#93C5FD",
+        "tab_active_bg": "rgba(96, 165, 250, 0.14)",
+        "tab_idle": "#94A3B8",
     },
 }
 
@@ -33,15 +41,13 @@ _GLOBAL_CSS = """
     padding-top: 4rem !important;
   }
 
-  /* Download link: blue text, underline on hover. */
+  /* Download link: underline on hover. Its blue follows the theme (_build_theme_css). */
   [data-testid="stDownloadButton"] button,
   [data-testid="stDownloadButton"] button p {
-    color: #2563EB !important;
     text-decoration: none !important;
   }
   [data-testid="stDownloadButton"] button:hover,
   [data-testid="stDownloadButton"] button:hover p {
-    color: #1D4ED8 !important;
     text-decoration: underline !important;
   }
   /* Filled download buttons keep their blue background, so their text stays white. */
@@ -135,6 +141,41 @@ def _build_theme_css(palette):
      (SVGs use fill:currentColor). */
   header[data-testid="stHeader"] * {{
     color: {palette["header_fg"]} !important;
+  }}
+
+  [data-testid="stDownloadButton"] [data-testid="stBaseButton-tertiary"],
+  [data-testid="stDownloadButton"] [data-testid="stBaseButton-tertiary"] p {{
+    color: {palette["link"]} !important;
+  }}
+  [data-testid="stDownloadButton"] [data-testid="stBaseButton-tertiary"]:hover,
+  [data-testid="stDownloadButton"] [data-testid="stBaseButton-tertiary"]:hover p {{
+    color: {palette["link_hover"]} !important;
+  }}
+
+  /* Tabs inside a page: the open one is blue on a tint, the others are grey. */
+  [data-testid="stTabs"] [role="tab"] {{
+    padding: 0.5rem 1rem;
+    border-radius: 6px 6px 0 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }}
+  [data-testid="stTabs"] [role="tab"],
+  [data-testid="stTabs"] [role="tab"] * {{
+    color: {palette["tab_idle"]} !important;
+  }}
+  [data-testid="stTabs"] [role="tab"]:hover {{
+    background-color: {palette["tab_active_bg"]};
+  }}
+  [data-testid="stTabs"] [role="tab"]:hover,
+  [data-testid="stTabs"] [role="tab"]:hover * {{
+    color: {palette["link_hover"]} !important;
+  }}
+  [data-testid="stTabs"] [role="tab"][aria-selected="true"] {{
+    background-color: {palette["tab_active_bg"]};
+  }}
+  [data-testid="stTabs"] [role="tab"][aria-selected="true"],
+  [data-testid="stTabs"] [role="tab"][aria-selected="true"] * {{
+    color: {palette["link"]} !important;
+    font-weight: 600;
   }}
 </style>
 """

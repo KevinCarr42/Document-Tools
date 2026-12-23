@@ -587,17 +587,17 @@ def _instruction_from_earlier(element):
     return None
 
 
-# Underlining set on the text or its character style, outside a hyperlink
-# (a hyperlink element, or a HYPERLINK field).
-def paragraph_underline_only_links(snapshot, paragraph):
+# The runs with underlining set on the text or its character style, outside a
+# hyperlink (a hyperlink element, or a HYPERLINK field).
+def underlined_outside_links(snapshot, block):
     styles = _styles_by_id(snapshot.document)
-    style_id = _paragraph_style_id(paragraph.block.element)
+    style_id = _paragraph_style_id(block.element)
     # A field's instruction can be split over several runs, so it is read
     # whole, from the field's start to where its result begins.
     instruction = None
     in_field_link = False
     underlined = []
-    for run in paragraph.block.element.iter(_R):
+    for run in block.element.iter(_R):
         field_character = run.find(_FLD_CHAR)
         field_type = field_character.get(_FLD_CHAR_TYPE) if field_character is not None else None
         if field_type == "begin":
@@ -606,7 +606,7 @@ def paragraph_underline_only_links(snapshot, paragraph):
             instruction += "".join(node.text or "" for node in run.iter(_INSTR_TEXT))
         if field_type == "separate":
             if instruction is None:
-                instruction = _instruction_from_earlier(paragraph.block.element)
+                instruction = _instruction_from_earlier(block.element)
             in_field_link = "HYPERLINK" in (instruction or "")
             instruction = None
         if field_type == "end":
@@ -616,8 +616,13 @@ def paragraph_underline_only_links(snapshot, paragraph):
             continue
         underline = _run_setting(styles, run, style_id, _U)
         if underline is not None and underline.get(_VAL) not in (None, "none"):
-            underlined.append("".join(node.text or "" for node in run.iter(_T)))
-    text = "".join(underlined).strip()
+            underlined.append(run)
+    return underlined
+
+
+def paragraph_underline_only_links(snapshot, paragraph):
+    runs = underlined_outside_links(snapshot, paragraph.block)
+    text = "".join(node.text or "" for run in runs for node in run.iter(_T)).strip()
     return _excerpt(text) if text else None
 
 

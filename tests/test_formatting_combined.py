@@ -3,12 +3,14 @@ import sqlite3
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src.formatting.definitions import combine_workflows, load_workflow, seed_bundle, top_level_stages
+from src.formatting.definitions import DefinitionRepository, combine_workflows, load_workflow, seed_bundle, top_level_stages
 from src.formatting.report import render_text
 from src.formatting.runner import run_workflow
-from src.repositories import CombinationRepository, FormatRunRepository, _connect
+from src.formatting.templates import derive
+from src.repositories import CombinationRepository, FormatRunRepository, TemplateRepository, _connect
 from src.views.format_check import can_run_together, combined_workflow, offered_workflows
 from tests.test_formatting_csas import SEED as CSAS_SEED
+from tests.test_formatting_layout import ROOT
 from tests.test_formatting_processing import DOCX_MIME, PAGE, cleanup_db, good_bytes, staff_db  # noqa: F401
 
 AUTHOR_NAME = "Secondary publications: author formatting checklist"
@@ -294,6 +296,67 @@ class TestWithTheCleanUp:
         assert not page.exception
         assert not page.warning
         assert page.file_uploader
+
+
+class TestApplyTemplate:
+    LABEL = "Apply the template's formatting"
+
+    def _toggles(self, page):
+        return [toggle for toggle in page.toggle if toggle.label == self.LABEL]
+
+    def _add_template(self, db_path, publication_type, key):
+        layout = DefinitionRepository(db_path).live("publication_type", publication_type).body
+        docx_bytes = (ROOT / "tests" / "fixtures" / "secondary_template_en.docx").read_bytes()
+        templates = TemplateRepository(db_path)
+        templates.set_active(templates.add(
+            publication_type, key, "en", f"{key}.docx", docx_bytes, derive(docx_bytes, layout), "user",
+        ), True)
+
+    def test_csas_starts_on_also_for_workflows_run_together(self, csas_db, good_bytes):
+        self._add_template(csas_db, "csas", "sar")
+        page = _page(format_workflow="csas_regional_copyedit")
+        page.multiselect(key="format_also_csas_regional_copyedit").select("csas_pre_translation").run()
+        boxes = {box.label: box for box in page.selectbox}
+        boxes["Document type"].select("sar")
+        boxes["Document language"].select("en")
+        page.run()
+        assert self._toggles(page)[0].value is True
+        page.file_uploader[0].upload("report.docx", good_bytes, DOCX_MIME).run()
+        _button(page, "Check document").click().run()
+        assert not page.exception
+        records = page.session_state["format_result"]["records"]
+        assert {record["stage"].split("/")[0] for record in records} == {
+            "cleanup", "csas_regional_copyedit", "csas_pre_translation",
+        }
+        statuses = {record["rule"]: record["status"] for record in records}
+        assert statuses["cleanup/template_styles_pass"] == "fixed"
+        assert [slug for slug, _ in FormatRunRepository(csas_db).recent()[0].parts] == [
+            "cleanup", "csas_regional_copyedit", "csas_pre_translation",
+        ]
+
+    def test_secondary_starts_off_and_waits_for_a_template(self, cleanup_db, good_bytes):
+        self._add_template(cleanup_db, "secondary", "tech_fish")
+        page = _choose_facts(_page(format_workflow="secondary_author"))
+        page.file_uploader[0].upload("report.docx", good_bytes, DOCX_MIME).run()
+        assert self._toggles(page)[0].value is False
+        assert not _button(page, "Check document").disabled
+        self._toggles(page)[0].set_value(True).run()
+        assert _button(page, "Check document").disabled
+        next(box for box in page.selectbox if box.label == "Template to apply").select("secondary/tech_fish").run()
+        _button(page, "Check document").click().run()
+        assert not page.exception
+        rules = [record["rule"] for record in page.session_state["format_result"]["records"]]
+        assert "cleanup/template_styles_pass" in rules and "cleanup/localize_pass" not in rules
+
+    def test_it_needs_corrections_and_no_clean_up_of_its_own(self, cleanup_db):
+        page = _page(format_workflow="secondary_author")
+        next(box for box in page.checkbox if box.label == "Apply automatic fixes").uncheck().run()
+        assert not self._toggles(page)
+        assert not self._toggles(_page(format_workflow="cleanup"))
+        page = _page(format_workflow="secondary_author")
+        page.multiselect(key="format_also_secondary_author").select("cleanup").run()
+        assert not page.exception
+        assert not self._toggles(page)
 
 
 def _settings():

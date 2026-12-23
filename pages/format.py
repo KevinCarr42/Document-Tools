@@ -21,6 +21,7 @@ from src import dmapps
 from src.repositories import AppSettingRepository, CombinationRepository
 from src.subprocess_helpers import run_shrink
 from src.views import page_header
+from src.views.apply_template import render_apply_template
 from src.views.document_download import render_document_download
 from src.views.document_info import show_document
 from src.views.format_check import (
@@ -329,10 +330,10 @@ def _render_combination(page_state, running, workflows, combination, language):
         st.warning(t("format.combination_unavailable"))
         return
     st.caption(t("format.combination_runs", names=", ".join(_workflow_name(part, language) for part in parts)))
-    _render_workflow(page_state, running, combined_workflow(parts, combination.name))
+    _render_workflow(page_state, running, workflows, combined_workflow(parts, combination.name))
 
 
-def _render_workflow(page_state, running, workflow):
+def _render_workflow(page_state, running, workflows, workflow):
     language = get_lang()
     definition = workflow.definition
     description = pick(definition.get("description"), language)
@@ -366,6 +367,14 @@ def _render_workflow(page_state, running, workflow):
         help=t("format.apply_fixes_help"),
         disabled=running,
     )
+    # What runs is the workflow, with the clean-up before it when a template is
+    # applied. The boxes on the page stay those of the workflow.
+    to_run, run_stage_keys, template_chosen, needs_template = workflow, stage_keys, {}, False
+    if apply_fixes:
+        parts = [workflow] if workflow.parts is None else [workflows[slug] for slug, _ in workflow.parts]
+        to_run, run_stage_keys, template_chosen, needs_template = render_apply_template(
+            DB_PATH, "format", workflows, workflow, parts, stage_keys, facts, running,
+        )
     use_ai = False
     if has_ai_items(definition, stage_keys):
         use_ai = st.checkbox(
@@ -431,7 +440,7 @@ def _render_workflow(page_state, running, workflow):
     second_id = second.file_id if second is not None else None
     result = st.session_state.format_result
     if result is not None and (
-            uploaded is None or result["file_id"] != uploaded.file_id or result["slug"] != workflow.slug
+            uploaded is None or result["file_id"] != uploaded.file_id or result["slug"] != to_run.slug
             or result.get("second_id") != second_id
     ):
         st.session_state.format_result = None
@@ -447,14 +456,20 @@ def _render_workflow(page_state, running, workflow):
         also_missing.append(t("format.missing_stages"))
     if second_wanted == "required" and second is None:
         also_missing.append(t("format.missing_second"))
+    if needs_template:
+        also_missing.append(t("author.template_to_apply"))
     if st.button(
             t("format.check_button") if result is None else t("format.check_again"),
             type="primary",
             help=missing_help(workflow, facts, also_missing),
-            disabled=running or not stage_keys or not facts_chosen or (second_wanted == "required" and second is None),
+            disabled=(
+                running or not stage_keys or not facts_chosen or needs_template
+                or (second_wanted == "required" and second is None)
+            ),
     ):
         inputs = dict(facts)
         inputs.update(typed)
+        inputs.update(template_chosen)
         st.session_state.format_inputs = inputs
         page_state.start_job("check")
 
@@ -467,8 +482,8 @@ def _render_workflow(page_state, running, workflow):
                 if reduce_images:
                     document_bytes = run_shrink(document_bytes, uploaded.name, target_bytes=int(target_mb) * 1024 * 1024)
                 checked = run_check(
-                    DB_PATH, "staff", workflow, document_bytes, uploaded.name,
-                    stage_keys, apply_fixes, inputs,
+                    DB_PATH, "staff", to_run, document_bytes, uploaded.name,
+                    run_stage_keys, apply_fixes, inputs,
                     second=second.getvalue() if second is not None else None,
                     ai=use_ai,
                 )
@@ -491,7 +506,7 @@ def _render_workflow(page_state, running, workflow):
         elif looked_up is not None:
             st.warning(t(f"format.metadata_{looked_up['status']}", document_id=looked_up["document_id"]))
         page_state.show_job_time("check")
-        outcomes = render_result(workflow, result)
+        outcomes = render_result(to_run, result)
 
         st.divider()
         with st.container(border=True):
@@ -506,7 +521,7 @@ def _render_workflow(page_state, running, workflow):
             )
             st.download_button(
                 label=t("format.download_report", filename=f"{stem}_report.txt"),
-                data=(uploaded.name + "\n" + render_text(definition, outcomes, language)).encode("utf-8"),
+                data=(uploaded.name + "\n" + render_text(to_run.definition, outcomes, language)).encode("utf-8"),
                 file_name=f"{stem}_report.txt",
                 mime="text/plain",
                 type="tertiary",
@@ -563,7 +578,7 @@ with col:
     else:
         workflow = _render_also_run(workflows, choice, running, language)
         if workflow is not None:
-            _render_workflow(page_state, running, workflow)
+            _render_workflow(page_state, running, workflows, workflow)
     if workflows:
         render_saved_runs(DB_PATH, "staff", running)
 

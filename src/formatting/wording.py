@@ -21,6 +21,18 @@ PROBLEM_TITLES = {
     "No alignment, indents, or spacing are set by hand": (
         "Some alignment, indents, or spacing are set by hand",
         "Des alignements, des retraits ou des espacements sont définis à la main"),
+    # Leftover formatting
+    "There are no blank paragraphs used as spacing": (
+        "Blank paragraphs are used as spacing", "Des paragraphes vides servent d'espacement"),
+    "There are no extra spaces in the text": (
+        "There are extra spaces in the text", "Il y a des espaces superflues dans le texte"),
+    "Headings use a heading style, not bold text": (
+        "Some headings are body text in bold", "Des titres sont du texte courant en gras"),
+    "No paragraph is all in italics": (
+        "Some paragraphs are all in italics", "Des paragraphes sont entièrement en italique"),
+    "No text is highlighted": ("Some text is highlighted", "Du texte est surligné"),
+    "Table cells are not coloured": (
+        "Some table cells are coloured", "Des cellules de tableau sont colorées"),
     # General and body
     "There are no comments in the document": (
         "The document still has comments", "Le document contient encore des commentaires"),
@@ -400,6 +412,8 @@ SENTENCE_TITLES = frozenset((
     "Leftover formatting is cleaned up",
     "The chosen template's styles are applied",
     "Fonts and sizes set by hand are removed",
+    "Blank paragraphs used as spacing and empty headings are removed",
+    "Typed bullets, extra spaces, and punctuation after headings are corrected",
     "Numbers and punctuation follow the chosen language",
     "Proofing language is set and fields are flagged to update",
     "Header rows are set to repeat on every page",
