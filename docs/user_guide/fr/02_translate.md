@@ -46,7 +46,8 @@ corrections soient faites, utilisez la page **Mise en forme**.
 
 Quand la traduction est prête, la page demande *Souhaitez-vous réviser cette
 traduction par rapport au document source ?* Choisissez le modèle (voir
-[Réviser un document](help?topic=proofread)) et sélectionnez **Réviser**. Vous
+[Réviser un document](help?topic=proofread)) et la **Langue des notes**, au départ
+celle du document d'origine, puis sélectionnez **Réviser**. Vous
 obtenez le document révisé, avec ou sans commentaires sur les changements, et un
 journal des corrections, comme dans la page Réviser.
 

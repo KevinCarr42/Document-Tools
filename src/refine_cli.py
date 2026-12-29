@@ -5,6 +5,7 @@ from pathlib import Path
 from src.helpers import MODEL_MODES, MODELS, low_data_mode, track_run
 from src.proofreader import (
     DEFAULT_DB_PATH,
+    NOTES_LANGUAGES,
     REFINE_MAX_ITERATIONS,
     parse_paragraph_numbers,
     read_docx_paragraphs,
@@ -29,6 +30,8 @@ def main():
                         help="MODELS registry key; omit to use the workflow task's model from Settings > Models")
     parser.add_argument("--model-mode", default=None, choices=MODEL_MODES,
                         help="which of the task's Settings > Models entries to use; omit for its default")
+    parser.add_argument("--notes-language", default=None, choices=list(NOTES_LANGUAGES),
+                        help="language of the change log and of the reasons in it")
     parser.add_argument("--usage-id", default=None, help="anonymous usage ID recorded with the run")
     args = parser.parse_args()
 
@@ -57,6 +60,7 @@ def main():
             db_path=args.db_path,
             model_name=args.model,
             model_mode=args.model_mode,
+            notes_language=args.notes_language,
         )
 
     Path(args.docx_out).write_bytes(docx_bytes)

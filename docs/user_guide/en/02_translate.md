@@ -42,7 +42,8 @@ made, use the **Format** page.
 
 When the translation is ready, the page asks *Would you like to proofread this
 translation against the source?* Choose the model (see
-[Proofread a document](help?topic=proofread)) and select **Proofread**. You
+[Proofread a document](help?topic=proofread)) and the **Language of the notes**,
+which starts on the language you translated from, then select **Proofread**. You
 get the proofread document, with or without comments about the changes, and a
 change log, just as on the Proofread page.
 

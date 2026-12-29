@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from src.helpers import MODEL_MODES, MODELS, NO_LLM, low_data_mode, track_run
-from src.proofreader import DEFAULT_DB_PATH, proofread_bytes
+from src.proofreader import DEFAULT_DB_PATH, NOTES_LANGUAGES, proofread_bytes
 from src.utils import configure_logging
 
 
@@ -24,6 +24,8 @@ def main():
                              "baseline; omit to use the per-task models from Settings > Models")
     parser.add_argument("--model-mode", default=None, choices=MODEL_MODES,
                         help="which of each task's Settings > Models entries to use; omit for each task's default")
+    parser.add_argument("--notes-language", default=None, choices=list(NOTES_LANGUAGES),
+                        help="language of the change log and of the reasons in it")
     parser.add_argument("--usage-id", default=None, help="anonymous usage ID recorded with the run")
     args = parser.parse_args()
     
@@ -56,6 +58,7 @@ def main():
             citation_backup=citation_backup,
             model_name=args.model,
             model_mode=args.model_mode,
+            notes_language=args.notes_language,
         )
     
     Path(args.docx_out).write_bytes(docx_bytes)

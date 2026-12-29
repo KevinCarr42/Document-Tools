@@ -507,7 +507,7 @@ def estimate_cost(run_task, model_key, words, passes=None):
     return cost
 
 
-def count_docx_words(source):
+def docx_body_text(source):
     # Reads only the body XML, so it stays cheap for uploads full of images.
     # Tags inside a paragraph are dropped without a space because Word splits
     # one word across several runs.
@@ -517,7 +517,13 @@ def count_docx_words(source):
         if "word/document.xml" not in archive.namelist():
             return None
         body = archive.read("word/document.xml").decode("utf-8")
-    text = re.sub(r"<[^>]+>", "", body.replace("</w:p>", " "))
+    return re.sub(r"<[^>]+>", "", body.replace("</w:p>", " "))
+
+
+def count_docx_words(source):
+    text = docx_body_text(source)
+    if text is None:
+        return None
     return len(text.split())
 
 

@@ -4,6 +4,7 @@ from src.formatting.changes import describe, only_spacing, text_changes
 from src.formatting.comments import add_change_comments
 from src.formatting.report import translator
 from src.formatting.snapshot import build_snapshot
+from src.i18n import TRANSLATIONS
 from src.proofreader import _iter_table_cell_paragraphs
 
 # Turns a proofread document and its change log into a copy with a Word
@@ -13,9 +14,25 @@ from src.proofreader import _iter_table_cell_paragraphs
 
 _SECTION = re.compile(r"^=== (.*) ===$")
 _CHANGE_LINE = re.compile(r"^\d+\.\s+(?:\d+\.\s*)?\[(\d+)\]\s*(.+)$")
-_WARNING_LINE = re.compile(r"^- (Paragraph|Table cell paragraph) (\d+)\b:?\s*(.+)$")
+
+
+# A log is written in the language chosen for its notes, so it is read in either.
+def _in_each_language(key):
+    return tuple(texts[key] for texts in TRANSLATIONS.values())
+
+
+NO_CHANGES = _in_each_language("proofread.log.no_changes")
+WARNING_HEADINGS = tuple(f"=== {heading} ===" for heading in _in_each_language("proofread.log.warnings"))
+_TABLE_HEADINGS = _in_each_language("proofread.log.table_checklist")
+_TABLE_PLACES = _in_each_language("proofread.log.table_paragraph")
+_PLACES = "|".join(_TABLE_PLACES + _in_each_language("proofread.log.paragraph"))
+_WARNING_LINE = re.compile(rf"^- ({_PLACES}) (\d+)\b\s*:?\s*(.+)$")
 # How the glossary step ends a line, in place of a reason.
 _CHECKLIST_ITEM = re.compile(r"\s*-\s*item\s+\d+\s*$", re.IGNORECASE)
+
+
+def has_warnings(changes_text):
+    return any(heading in changes_text for heading in WARNING_HEADINGS)
 
 
 # Returns (reasons, warnings), each {("body" or "table", paragraph number): lines}.
@@ -26,7 +43,7 @@ def parse_change_log(changes_text, translate):
     for line in changes_text.splitlines():
         section = _SECTION.match(line)
         if section:
-            story = "table" if section.group(1).startswith("table ") else "body"
+            story = "table" if section.group(1).startswith(_TABLE_HEADINGS) else "body"
             continue
         change = _CHANGE_LINE.match(line)
         if change:
@@ -37,7 +54,7 @@ def parse_change_log(changes_text, translate):
             continue
         warning = _WARNING_LINE.match(line)
         if warning:
-            where = "body" if warning.group(1) == "Paragraph" else "table"
+            where = "table" if warning.group(1) in _TABLE_PLACES else "body"
             warnings.setdefault((where, int(warning.group(2))), []).append(warning.group(3))
     return reasons, warnings
 

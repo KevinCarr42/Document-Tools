@@ -17,6 +17,7 @@ PAGE_RESULT_KEYS = {
         "translated_name",
         "translated_file_id",
         "translate_source_bytes",
+        "translate_source_language",
         "translate_proofread_result",
         "translate_format_before",
         "translate_format_after",

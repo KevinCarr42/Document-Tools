@@ -6,6 +6,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from scripts.seed_prompts import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION
+from src.formatting.report import translator
 from src import proofreader
 from src.translation_qa import normalize_citation_punctuation
 from src.proofreader import (
@@ -959,6 +960,8 @@ class TestHandleLexicalStep:
             "db_path": db_path,
             "checklist_unresolved": [],
             "models": {"prompt": "gpt-6.1-sol-low", "lexical": "gpt-6.1-sol-low"},
+            "notes_language": None,
+            "translate": translator("en"),
         }
 
     def test_table_cell_survivor_is_sent_and_corrected(self, monkeypatch, seeded_db):
@@ -1297,3 +1300,32 @@ class TestProofreadChunk:
         assert "original" in fake.calls[0]["msg"]
         assert "updated" in fake.calls[1]["msg"]
         assert "original" not in fake.calls[1]["msg"]
+
+
+class TestNotesLanguage:
+    REPLY = 'CHANGED\n[1] Hello, world!\nCHANGES\n1. [1] "Hello" -> "Hello," - virgule\n'
+
+    def _run(self, monkeypatch, make_docx, seeded_db, **options):
+        fake = FakeLLM([self.REPLY, "CHANGED\nNONE\nCHANGES\nNONE\n"])
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        changes_text = proofread_bytes(make_docx(["Hello world!"]), "target_only", db_path=seeded_db, **options)[1]
+        return fake.calls[0]["msg"], changes_text
+
+    def test_the_model_is_told_the_language(self, monkeypatch, make_docx, seeded_db):
+        message, changes_text = self._run(monkeypatch, make_docx, seeded_db, notes_language="fr")
+        assert "in Canadian French, whatever the language of the document" in message
+        assert "target_only_default - Passe 1" in changes_text
+
+    def test_without_a_choice_nothing_is_added(self, monkeypatch, make_docx, seeded_db):
+        message, changes_text = self._run(monkeypatch, make_docx, seeded_db)
+        assert "whatever the language" not in message
+        assert "target_only_default - Iteration 1" in changes_text
+
+    def test_a_refinement_uses_it_too(self, monkeypatch, make_docx, seeded_db):
+        fake = FakeLLM([self.REPLY, "CHANGED\nNONE\nCHANGES\nNONE\n"])
+        monkeypatch.setattr(proofreader, "chat_with", fake)
+        changes_text = proofreader.refine_bytes(
+            make_docx(["Hello world!"]), "target_only", "Fix it", [0], db_path=seeded_db, notes_language="fr",
+        )[1]
+        assert "in Canadian French" in fake.calls[0]["msg"]
+        assert "=== Affinement ===" in changes_text and "Consigne : Fix it" in changes_text

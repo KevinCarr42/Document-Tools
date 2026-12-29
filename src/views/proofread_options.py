@@ -1,7 +1,7 @@
 import streamlit as st
 
 from src.i18n import t
-from src.proofreader import DEFAULT_MAX_ITERATIONS
+from src.proofreader import DEFAULT_MAX_ITERATIONS, NOTES_LANGUAGES
 from src.views.disabled_reason import disabled_because
 
 # What the Proofread and Translate pages share for a proofreading run.
@@ -22,6 +22,23 @@ def proofread_passes(key, low_data, running):
         step=1,
         help=t("proofread.max_iterations_help"),
         key=key,
+        disabled=running,
+    )
+
+
+# The language the changes are explained in. It starts on the language the
+# document was translated from, which is the one its reviewer is likely to use.
+def notes_language_choice(key, source_language, running):
+    languages = list(NOTES_LANGUAGES)
+    return st.radio(
+        t("proofread.notes_language_label"),
+        options=languages,
+        index=languages.index(source_language),
+        format_func=lambda language: t(f"proofread.notes_language_{language}"),
+        horizontal=True,
+        help=t("proofread.notes_language_help"),
+        # A document in the other language starts on its own default.
+        key=f"{key}__{source_language}",
         disabled=running,
     )
 

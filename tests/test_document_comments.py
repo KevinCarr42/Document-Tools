@@ -15,7 +15,8 @@ from src.formatting.runner import Outcome, run_workflow
 from src.formatting.snapshot import body_texts, build_snapshot
 from src.formatting.wording import CHECK_TITLES, PROBLEM_TITLES, SENTENCE_TITLES
 from src.helpers import count_docx_pages
-from src.proofread_comments import comment_proofread, parse_change_log
+from src.proofread_comments import NO_CHANGES, comment_proofread, has_warnings, parse_change_log
+from src.proofreader import _render_changes_text
 from src.formatting.report import translator
 from tests.test_formatting_layout import ROOT
 
@@ -215,6 +216,21 @@ class TestProofreadComments:
             ("table", 1): ['"morue" -> "Morue" - preferred term'],
         }
         assert warnings == {("body", 3): ['skipped (contains a complex field or image); please correct manually. Suggested: "z"']}
+
+    def test_a_french_log_is_read_the_same_way(self):
+        translate = translator("fr")
+        heading = translate("proofread.log.pass", step=translate("proofread.log.table_checklist"), number=1)
+        warning = translate("proofread.log.skipped_complex", place=translate("proofread.log.paragraph") + " 3", text="z")
+        cell_warning = translate(
+            "proofread.log.crossed_formatting", place=translate("proofread.log.table_paragraph") + " 2", old="a", new="b",
+        )
+        log = _render_changes_text([(heading, ['1. [1] "morue" -> "Morue" - item 12'])], [warning, cell_warning], translate)
+        reasons, warnings = parse_change_log(log, translate)
+        assert reasons == {("table", 1): ['"morue" -> "Morue" - terme privilégié']}
+        assert warnings[("body", 3)][0].startswith("ignoré (contient un champ")
+        assert warnings[("table", 2)][0].startswith("« a » a été remplacé")
+        assert has_warnings(log) and has_warnings(CHANGES)
+        assert _render_changes_text([], [], translate).strip() in NO_CHANGES
 
     def test_each_changed_paragraph_gets_its_reason(self):
         def build(paragraphs, cell):

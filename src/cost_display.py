@@ -34,6 +34,9 @@ def show_words_cost_estimate(run_task, models_by_label, chosen_label, words, pas
         t("cost.estimate_part", mode=label, cost=money(estimate))
         for label, estimate in estimates.items()
     ]
+    # One model for every mode, as in low data mode: there is nothing to compare.
+    if len(set(models_by_label.values())) == 1:
+        parts = [t("cost.estimate_one", cost=money(estimates[chosen_label]))]
     st.caption(_escape_dollars(t("cost.estimate", words=f"{words:,}", estimates=" · ".join(parts))))
     if estimates[chosen_label] > COST_WARNING_THRESHOLD:
         st.warning(_escape_dollars(t("cost.warning", cost=money(estimates[chosen_label]))))

@@ -25,7 +25,12 @@ what the chosen workflow does.
 3. **Maximum proofreading passes**: the proofreader reads the document again
    until it finds nothing more to change, up to this many times. The default
    suits most documents. In low data mode this is locked at one pass.
-4. Check the **Estimated cost**, then select **Proofread**.
+4. **Language of the notes**: the language used to explain the changes, in the
+   change log and in the comments. It starts on the language of the source
+   document (or of the document itself, when there is no source), and doesn't
+   change the language of the corrections. Choose before you start: the notes are
+   written during the proofread.
+5. Check the **Estimated cost**, then select **Proofread**.
 
 The progress bar shows how far it has got, and the timer beside it shows how
 long it has been running. The bar can take a minute to move at first. Long

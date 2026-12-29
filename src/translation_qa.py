@@ -12,6 +12,7 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from src.formatting.report import translator
 from src.ooxml import iter_story_roots
 
 logger = logging.getLogger("doc_tools.translation_qa")
@@ -691,27 +692,25 @@ def measure_glossary_catch_rate(source_bytes, target_bytes, db_path=None,
     }
 
 
-def format_catch_rate_report(result):
-    lines = ["Glossary catch-rate", ""]
+def format_catch_rate_report(result, translate=translator("en")):
+    lines = [translate("proofread.log.catch_rate_heading"), ""]
     rate = result["catch_rate"]
-    rate_text = f"{rate:.0%}" if rate is not None else "n/a (no prescribed substitutions)"
-    lines.append(f"Catch rate: {rate_text}  (caught {result['caught']} / {result['total_prescribed']})")
-    lines.append(
-        f"  confirmed (French form present): {result['confirmed']}  |  "
-        f"rephrased (English gone, French form not found): {result['rephrased']}  |  "
-        f"missed (English term survived): {result['missed']}"
-    )
+    rate_text = f"{rate:.0%}" if rate is not None else translate("proofread.log.catch_rate_none")
+    lines.append(translate(
+        "proofread.log.catch_rate", rate=rate_text, caught=result["caught"], total=result["total_prescribed"],
+    ))
+    lines.append("  " + translate(
+        "proofread.log.catch_rate_counts",
+        confirmed=result["confirmed"], rephrased=result["rephrased"], missed=result["missed"],
+    ))
     missed = [f for f in result["findings"] if f["status"] == "missed"]
     if missed:
         lines.append("")
-        lines.append("MISSED - English term still in the target (prescribed but not applied):")
+        lines.append(translate("proofread.log.missed_heading"))
         for f in sorted(missed, key=lambda f: -f["source_in_target"]):
-            lines.append(
-                f"  [{f['category']}] {f['source_term']!r} -> {f['target_term']!r} "
-                f"(source term still appears {f['source_in_target']}x"
-                + (f", French form also present {f['target_in_target']}x" if f["target_in_target"] else "")
-                + ")"
-            )
+            still = translate("proofread.log.missed_still", count=f["source_in_target"])
+            also = translate("proofread.log.missed_also", count=f["target_in_target"]) if f["target_in_target"] else ""
+            lines.append(f"  [{f['category']}] {f['source_term']!r} -> {f['target_term']!r} ({still}{also})")
     return "\n".join(lines) + "\n"
 
 

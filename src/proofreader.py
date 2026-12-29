@@ -22,6 +22,7 @@ from lxml import etree
 from src.citation_tokens import rehydrate_citations
 from src.doc_finalizer import finalize_document_bytes
 from src.doc_localizer import localize_document_bytes
+from src.formatting.report import translator
 from src.helpers import (
     DEFAULT_MODEL,
     MODELS,
@@ -87,6 +88,23 @@ PLACEHOLDER_INSTRUCTION = (
     "written and in its original position; never translate, add, remove, renumber, "
     "or reorder them."
 )
+
+# Tells the model which language to explain its changes in, which is often not
+# the language of the document it is correcting.
+NOTES_LANGUAGES = {"en": "English", "fr": "Canadian French"}
+NOTES_LANGUAGE_INSTRUCTION = (
+    "Write every reason in the CHANGES list in {language}, whatever the language of the "
+    "document. This applies to the reasons only: the corrected text stays in the language "
+    "of the TARGET, the quoted phrases are copied exactly as they appear in the document, "
+    "and the CHANGED and CHANGES headings and the format stay as specified."
+)
+
+
+def _message_suffix(notes_language):
+    if notes_language is None:
+        return PLACEHOLDER_INSTRUCTION
+    language = NOTES_LANGUAGES[notes_language]
+    return f"{PLACEHOLDER_INSTRUCTION}\n\n{NOTES_LANGUAGE_INSTRUCTION.format(language=language)}"
 
 
 def _load_document(source):
@@ -459,40 +477,32 @@ def _rewrite_paragraph_with_sdts(p_elem, new_text):
     return crossed
 
 
-def _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, location):
+def _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, location, translate):
     # Shared rewrite loop for an index-aligned list of paragraphs (body or table
-    # cells). `location` is the label used in skip warnings.
+    # cells). `location` is the text key of the place named in skip warnings.
     for i, (paragraph, new_text) in enumerate(zip(paragraphs, corrected_paragraphs), start=1):
         mode = _paragraph_mode(paragraph)
+        place = f"{translate(location)} {i}"
         if mode == "complex":
             if new_text != paragraph.text:
-                warnings.append(
-                    f"{location} {i} skipped (contains a complex field or image); please correct manually. "
-                    f'Suggested: "{new_text}"'
-                )
+                warnings.append(translate("proofread.log.skipped_complex", place=place, text=new_text))
             continue
         if mode == "sdt":
             if new_text == _paragraph_placeholder_text(paragraph._p):
                 continue
             crossed = _rewrite_paragraph_with_sdts(paragraph._p, new_text)
             if crossed is None:
-                warnings.append(
-                    f"{location} {i} skipped (citation/link placeholders were altered); please correct manually. "
-                    f'Suggested: "{new_text}"'
-                )
+                warnings.append(translate("proofread.log.skipped_placeholders", place=place, text=new_text))
                 continue
         else:
             if new_text == paragraph.text:
                 continue
             crossed = _rewrite_simple_paragraph(paragraph, new_text)
         for old_text, replacement in crossed:
-            warnings.append(
-                f'{location} {i}: "{old_text}" was rewritten as "{replacement}" across differently '
-                f"formatted text (e.g. a subscript or italic); please check its formatting manually."
-            )
+            warnings.append(translate("proofread.log.crossed_formatting", place=place, old=old_text, new=replacement))
 
 
-def apply_corrections(source, corrected_paragraphs, output):
+def apply_corrections(source, corrected_paragraphs, output, translate=translator("en")):
     """Open the source docx, apply corrections, write to output.
 
     `source` and `output` may be a path or file-like object. Returns a list of
@@ -508,12 +518,12 @@ def apply_corrections(source, corrected_paragraphs, output):
             f"document paragraph count {len(paragraphs)}."
         )
     
-    _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, "Paragraph")
+    _apply_paragraph_corrections(paragraphs, corrected_paragraphs, warnings, "proofread.log.paragraph", translate)
     doc.save(output)
     return warnings
 
 
-def apply_table_cell_corrections(source, corrected_cell_paragraphs):
+def apply_table_cell_corrections(source, corrected_cell_paragraphs, translate=translator("en")):
     """Write corrected text back into table-cell paragraphs, index-aligned with
     read_docx_table_cell_paragraphs. Returns (docx_bytes, warnings)."""
     doc = _load_document(source)
@@ -526,13 +536,15 @@ def apply_table_cell_corrections(source, corrected_cell_paragraphs):
             f"match document table-cell paragraph count {len(paragraphs)}."
         )
     
-    _apply_paragraph_corrections(paragraphs, corrected_cell_paragraphs, warnings, "Table cell paragraph")
+    _apply_paragraph_corrections(
+        paragraphs, corrected_cell_paragraphs, warnings, "proofread.log.table_paragraph", translate,
+    )
     output = io.BytesIO()
     doc.save(output)
     return output.getvalue(), warnings
 
 
-def _render_changes_text(iteration_blocks, warnings):
+def _render_changes_text(iteration_blocks, warnings, translate=translator("en")):
     lines = []
     any_changes = False
     for header, changes in iteration_blocks:
@@ -546,13 +558,13 @@ def _render_changes_text(iteration_blocks, warnings):
         lines.append("")
     
     if warnings:
-        lines.append("=== Warnings ===")
+        lines.append(f"=== {translate('proofread.log.warnings')} ===")
         for warning in warnings:
             lines.append(f"- {warning}")
         lines.append("")
     
     if not any_changes and not warnings:
-        return "No changes.\n"
+        return translate("proofread.log.no_changes") + "\n"
     
     return "\n".join(lines).rstrip() + "\n"
 
@@ -717,19 +729,17 @@ def _run_chunked_pass(state, prompt_body, label, max_iterations,
             state["paragraphs"][global_start + k] = new_text
         
         if filtered:
-            state["warnings"].append(
-                f"Paragraphs {global_start + 1}-{chunk_end} hit the Azure content "
-                f"filter during the {label} pass and were left only partly proofread."
-            )
+            state["warnings"].append(state["translate"](
+                "proofread.log.filtered", first=global_start + 1, last=chunk_end, step=label,
+            ))
         
         for iter_idx, changes in enumerate(chunk_changes_per_iter, start=1):
             global_changes = _rewrite_change_lines_global(changes, global_start)
             if total_chunks == 1:
-                header = f"{label} - Iteration {iter_idx}"
+                header = state["translate"]("proofread.log.pass", step=label, number=iter_idx)
             else:
-                header = (
-                    f"{label} - Chunk {chunk_idx + 1}/{total_chunks}, "
-                    f"Iteration {iter_idx}"
+                header = state["translate"](
+                    "proofread.log.pass_in_part", step=label, part=chunk_idx + 1, parts=total_chunks, number=iter_idx,
                 )
             state["iteration_blocks"].append((header, global_changes))
         
@@ -741,7 +751,7 @@ def _handle_prompt_step(state, step, prompt_repo, max_iterations, progress_callb
     prompt = _resolve_prompt(prompt_repo, step.prompt_name)
     _run_chunked_pass(
         state, prompt.body, step.prompt_name, max_iterations, progress_callback,
-        user_msg_suffix=PLACEHOLDER_INSTRUCTION,
+        user_msg_suffix=_message_suffix(state["notes_language"]),
     )
 
 
@@ -763,6 +773,13 @@ def _batch_checklist_paragraphs(paragraph_indices, paragraphs):
     if current:
         batches.append(current)
     return batches
+
+
+# The glossary checklist's two tracks: their name in the usage log -> its text key.
+CHECKLIST_TRACKS = {
+    "lexical checklist": "proofread.log.checklist",
+    "table checklist": "proofread.log.table_checklist",
+}
 
 
 def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number,
@@ -792,18 +809,18 @@ def _run_checklist_pass(state, prompt_body, items, source_lang, iteration_number
             response = _safe_chat(user_msg, prompt_body, state["models"]["lexical"])
         if response is None:
             first, last = batch[0] + 1, batch[-1] + 1
-            state["warnings"].append(
-                f"{label} items {first}-{last} hit the Azure content filter and were left unverified."
-            )
+            state["warnings"].append(state["translate"](
+                "proofread.log.checklist_filtered", step=state["translate"](CHECKLIST_TRACKS[label]), first=first, last=last,
+            ))
             continue
         if not _record_checklist_batch(state, batch, items_by_para, response,
                                        iteration_number, dispositioned,
                                        target_texts, label):
             log_llm_event("parse_failure", **batch_log_fields)
             first, last = batch[0] + 1, batch[-1] + 1
-            state["warnings"].append(
-                f"{label} items {first}-{last}: the response could not be parsed and was skipped."
-            )
+            state["warnings"].append(state["translate"](
+                "proofread.log.checklist_unread", step=state["translate"](CHECKLIST_TRACKS[label]), first=first, last=last,
+            ))
     return dispositioned
 
 
@@ -823,8 +840,9 @@ def _record_checklist_batch(state, batch, items_by_para, response,
     dispositioned |= {item_id for item_id in dispositions if item_id in valid_ids}
     global_changes = _remap_checklist_change_lines(changes, local_to_global)
     if global_changes:
+        step = state["translate"](CHECKLIST_TRACKS[label])
         state["iteration_blocks"].append(
-            (f"{label} - Iteration {iteration_number}", global_changes)
+            (state["translate"]("proofread.log.pass", step=step, number=iteration_number), global_changes)
         )
     return True
 
@@ -918,10 +936,7 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
         # (different engine, manual edits), that index map is untrustworthy, so
         # every located item goes to manual review with its source location.
         if len(state["source_paragraphs"]) != len(state["paragraphs"]):
-            state["warnings"].append(
-                "Source and target paragraph counts differ; the glossary checklist "
-                "could not align them and routed every located item to manual review."
-            )
+            state["warnings"].append(state["translate"]("proofread.log.counts_differ"))
             unresolved += list(body_located)
         else:
             unresolved += _lexical_track(
@@ -938,10 +953,7 @@ def _handle_lexical_step(state, step, prompt_repo, max_iterations, progress_call
     if table_located:
         target_cells = read_docx_table_cell_paragraphs(state["target_bytes"])
         if len(source_cells) != len(target_cells):
-            state["warnings"].append(
-                "Source and target table-cell paragraph counts differ; the glossary "
-                "checklist routed every located table item to manual review."
-            )
+            state["warnings"].append(state["translate"]("proofread.log.table_counts_differ"))
             unresolved += list(table_located)
         else:
             cell_modes = read_docx_table_cell_paragraph_modes(state["target_bytes"])
@@ -997,12 +1009,17 @@ def proofread_bytes(
         citation_backup=None,
         model_name=None,
         model_mode=None,
+        notes_language=None,
 ):
     """Proofread target_bytes through the named workflow.
 
     `citation_backup` is the sidecar produced when the source was flattened to
     [[N]] tokens before translation; when given, citations are rehydrated from it
     (relocation-proof) instead of restored in place from `source_bytes`.
+
+    `notes_language` ("en" or "fr") is the language of the change log and of the
+    model's reasons in it. When omitted, the log is in English and the model is
+    not told which language to use.
 
     Returns (corrected_docx_bytes, changes_text).
     """
@@ -1012,6 +1029,7 @@ def proofread_bytes(
     document_id = document_fingerprint(target_bytes)
     if model_name is not None and model_name != NO_LLM and model_name not in MODELS:
         raise ValueError(f"unknown model {model_name!r}")
+    translate = translator(notes_language or "en")
 
     workflow = workflow_repo.get(workflow_slug)
     if workflow is None or workflow.deleted_at is not None:
@@ -1105,6 +1123,8 @@ def proofread_bytes(
         "target_bytes": target_bytes,
         "table_cell_corrections": None,
         "models": _step_models(model_name, workflow, db_path, model_mode),
+        "notes_language": notes_language,
+        "translate": translate,
     }
 
     for step_index, step in enumerate(steps):
@@ -1126,14 +1146,16 @@ def proofread_bytes(
             )
     
     output_buffer = io.BytesIO()
-    warnings = state["warnings"] + apply_corrections(target_bytes, state["paragraphs"], output_buffer)
+    warnings = state["warnings"] + apply_corrections(
+        target_bytes, state["paragraphs"], output_buffer, translate,
+    )
     result_bytes = output_buffer.getvalue()
     
     # Write back any table-cell corrections the lexical step produced (the body
     # apply above only touches doc.paragraphs).
     if state["table_cell_corrections"] is not None:
         result_bytes, table_warnings = apply_table_cell_corrections(
-            result_bytes, state["table_cell_corrections"]
+            result_bytes, state["table_cell_corrections"], translate,
         )
         warnings += table_warnings
     
@@ -1152,17 +1174,17 @@ def proofread_bytes(
         result_bytes, _ = localize_document_bytes(result_bytes, target_lang)
     result_bytes, _ = finalize_document_bytes(result_bytes)
     
-    changes_text = _render_changes_text(state["iteration_blocks"], warnings)
+    changes_text = _render_changes_text(state["iteration_blocks"], warnings, translate)
     if citation_recovery is not None:
-        changes_text += _citation_recovery_section(citation_recovery, citation_backup)
+        changes_text += _citation_recovery_section(citation_recovery, citation_backup, translate)
     if source_bytes is not None:
         changes_text += _manual_review_section(
-            source_bytes, result_bytes, db_path, state["checklist_unresolved"],
+            source_bytes, result_bytes, db_path, state["checklist_unresolved"], translate,
         )
     return result_bytes, changes_text
 
 
-def _citation_recovery_section(summary, backup):
+def _citation_recovery_section(summary, backup, translate):
     # Tokens that did not survive translation cleanly are listed for manual
     # placement — never guessed. The citation text + surrounding context is given
     # so the reviewer can find where each belongs.
@@ -1172,26 +1194,25 @@ def _citation_recovery_section(summary, backup):
         return ""
     by_n = {record["n"]: record for record in (backup or [])}
     lines = [
-        "\n\n=== Citations needing manual placement ===\n",
-        f"Recovered {summary['recovered']}/{summary['total']} citation tokens after "
-        "translation. These did not come back cleanly and must be placed by hand:",
+        f"\n\n=== {translate('proofread.log.citations')} ===\n",
+        translate("proofread.log.citations_intro", recovered=summary["recovered"], total=summary["total"]),
         "",
     ]
-    for n, reason in [(i, "dropped") for i in lost] + [(i, "ambiguous") for i in ambiguous]:
+    dropped_label = translate("proofread.log.citation_dropped")
+    ambiguous_label = translate("proofread.log.citation_ambiguous")
+    for n, reason in [(i, dropped_label) for i in lost] + [(i, ambiguous_label) for i in ambiguous]:
         record = by_n.get(n, {})
         text = record.get("rendered_text") or record.get("citeproc_text") or "?"
         context = (record.get("context_before", "") + " […] " + record.get("context_after", "")).strip()
-        lines.append(f'  [{reason}] "{text}"  near: {context}')
+        lines.append("  " + translate("proofread.log.citation_near", reason=reason, text=text, context=context))
     return "\n".join(lines) + "\n"
 
 
-def _format_checklist_unresolved(unresolved):
+def _format_checklist_unresolved(unresolved, translate=translator("en")):
     if not unresolved:
         return ""
     lines = [
-        "Glossary checklist items left unverified — either the LLM did not resolve "
-        "them or they sit in a table/header/reference the proofreader cannot rewrite. "
-        "Check each location by hand:",
+        translate("proofread.log.unverified"),
         "",
     ]
     for instance in sorted(unresolved, key=lambda i: i.paragraph_index):
@@ -1203,21 +1224,19 @@ def _format_checklist_unresolved(unresolved):
     return "\n".join(lines) + "\n\n"
 
 
-def _manual_review_section(source_bytes, result_bytes, db_path, checklist_unresolved):
+def _manual_review_section(source_bytes, result_bytes, db_path, checklist_unresolved, translate):
+    heading = f"\n\n=== {translate('proofread.log.manual_review')} ===\n\n"
     # Best-effort glossary catch-rate appended to the changes report. Never let a
     # reporting failure discard the (already-produced, token-expensive) document.
     try:
         result = measure_glossary_catch_rate(source_bytes, result_bytes, db_path=str(db_path))
     except Exception as error:
-        return f"\n\n=== Manual review ===\n\nGlossary catch-rate unavailable: {error}\n"
+        return heading + translate("proofread.log.catch_rate_unavailable", error=error) + "\n"
     return (
-            "\n\n=== Manual review ===\n\n"
-            + _format_checklist_unresolved(checklist_unresolved)
-            + "Glossary terms the source prescribed whose English form still appears in the "
-              "output (i.e. possibly not applied). Some are legitimate keeps — proper names "
-              '(e.g. "Salmon River"), reference codes, or terms the glossary maps incorrectly — '
-              "so treat this as a review list, not a list of errors.\n\n"
-            + format_catch_rate_report(result)
+            heading
+            + _format_checklist_unresolved(checklist_unresolved, translate)
+            + translate("proofread.log.review_list") + "\n\n"
+            + format_catch_rate_report(result, translate)
     )
 
 
@@ -1299,7 +1318,7 @@ def select_refinement_paragraphs(target_paragraphs, source_paragraphs, terms):
     return selected
 
 
-def _glossary_regressions(source_paragraphs, before, after, db_path):
+def _glossary_regressions(source_paragraphs, before, after, db_path, translate):
     # A refinement can undo an earlier glossary correction. Flag each glossary
     # term that was in place in a refined paragraph before and is gone after.
     changed = {index for index, text in enumerate(after) if text != before[index]}
@@ -1314,19 +1333,21 @@ def _glossary_regressions(source_paragraphs, before, after, db_path):
         index = instance.paragraph_index
         hit = instance.hit
         if target_satisfied(hit, before[index]) and not target_satisfied(hit, after[index]):
-            warnings.append(
-                f'Paragraph {index + 1}: the refinement removed the glossary term "{hit.target_term}" '
-                f'(for "{hit.source_term}"); please check it.'
-            )
+            place = f"{translate('proofread.log.paragraph')} {index + 1}"
+            warnings.append(translate(
+                "proofread.log.term_removed", place=place, target=hit.target_term, source=hit.source_term,
+            ))
     return warnings
 
 
-def _refinement_header(instruction, paragraph_indices, model_name):
+def _refinement_header(instruction, paragraph_indices, model_name, translate):
     return (
-        "=== Refinement ===\n"
-        f"Instruction: {_one_line(instruction.strip())}\n"
-        f"Paragraphs: {format_paragraph_numbers(paragraph_indices)}\n"
-        f"Model: {model_name}\n\n"
+        f"=== {translate('proofread.log.refinement')} ===\n"
+        + translate(
+            "proofread.log.refinement_details", instruction=_one_line(instruction.strip()),
+            paragraphs=format_paragraph_numbers(paragraph_indices), model=model_name,
+        )
+        + "\n\n"
     )
 
 
@@ -1341,11 +1362,13 @@ def refine_bytes(
         db_path=None,
         model_name=None,
         model_mode=None,
+        notes_language=None,
 ):
     # Re-runs the workflow's main prompt, with the instruction added, over the
     # given 0-based paragraphs of an already proofread document. Returns
     # (refined_docx_bytes, changes_text).
     db_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    translate = translator(notes_language or "en")
     if not instruction.strip():
         raise ValueError("the refinement instruction is empty")
     if model_name is not None and model_name not in MODELS:
@@ -1390,33 +1413,33 @@ def refine_bytes(
         with llm_log_context(**batch_log_fields):
             updated, changes_per_iteration, filtered = _proofread_chunk(
                 [paragraphs[index] for index in batch], source_slice, system_prompt,
-                max_iterations, user_msg_suffix=PLACEHOLDER_INSTRUCTION, model_name=model_name,
+                max_iterations, user_msg_suffix=_message_suffix(notes_language), model_name=model_name,
             )
         for global_index, new_text in zip(batch, updated):
             paragraphs[global_index] = new_text
         if filtered:
-            warnings.append(
-                f"Paragraphs {format_paragraph_numbers(batch)} hit the Azure content filter "
-                "during the refinement and were left only partly refined."
-            )
+            warnings.append(translate("proofread.log.refinement_filtered", paragraphs=format_paragraph_numbers(batch)))
         local_to_global = {local: global_index for local, global_index in enumerate(batch, start=1)}
         for iteration, changes in enumerate(changes_per_iteration, start=1):
             if len(batches) == 1:
-                header = f"Refinement - Iteration {iteration}"
+                header = translate("proofread.log.pass", step=translate("proofread.log.refinement"), number=iteration)
             else:
-                header = f"Refinement - Batch {batch_number}/{len(batches)}, Iteration {iteration}"
+                header = translate(
+                    "proofread.log.pass_in_batch", step=translate("proofread.log.refinement"),
+                    part=batch_number, parts=len(batches), number=iteration,
+                )
             iteration_blocks.append((header, _remap_checklist_change_lines(changes, local_to_global)))
         if progress_callback is not None:
             progress_callback(batch_number, len(batches))
 
-    header = _refinement_header(instruction, selected, model_name)
+    header = _refinement_header(instruction, selected, model_name, translate)
     if paragraphs == target_paragraphs:
-        return target_bytes, header + _render_changes_text(iteration_blocks, warnings)
+        return target_bytes, header + _render_changes_text(iteration_blocks, warnings, translate)
 
     if aligned:
-        warnings += _glossary_regressions(source_paragraphs, target_paragraphs, paragraphs, db_path)
+        warnings += _glossary_regressions(source_paragraphs, target_paragraphs, paragraphs, db_path, translate)
     output_buffer = io.BytesIO()
-    warnings += apply_corrections(target_bytes, paragraphs, output_buffer)
+    warnings += apply_corrections(target_bytes, paragraphs, output_buffer, translate)
     result_bytes = output_buffer.getvalue()
 
     # The same deterministic finishing passes as proofread_bytes, so a refinement
@@ -1433,7 +1456,7 @@ def refine_bytes(
         result_bytes, _ = localize_document_bytes(result_bytes, target_lang)
     result_bytes, _ = finalize_document_bytes(result_bytes)
 
-    return result_bytes, header + _render_changes_text(iteration_blocks, warnings)
+    return result_bytes, header + _render_changes_text(iteration_blocks, warnings, translate)
 
 
 def proofread(target_path, workflow_slug, source_path=None,

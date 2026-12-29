@@ -218,7 +218,7 @@ def run_summarize(target_source, prompt_name, target_filename="document.docx", p
 
 
 def run_proofread(target_source, workflow_slug, source_source=None, target_filename="document.docx", max_iterations=3, progress_callback=None, model_mode=None,
-                  usage_id=None):
+                  usage_id=None, notes_language=None):
     with tempfile.TemporaryDirectory(prefix="proofread_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / target_filename
@@ -243,6 +243,8 @@ def run_proofread(target_source, workflow_slug, source_source=None, target_filen
         ]
         if src_path is not None:
             cmd.extend(["--source", str(src_path)])
+        if notes_language is not None:
+            cmd.extend(["--notes-language", notes_language])
         if model_mode is not None:
             cmd.extend(["--model-mode", model_mode])
         if usage_id is not None:
@@ -268,7 +270,8 @@ def run_proofread(target_source, workflow_slug, source_source=None, target_filen
 
 
 def run_refine(target_bytes, workflow_slug, instruction, paragraph_numbers, source_bytes=None,
-               progress_callback=None, model_mode=None, model_name=None, usage_id=None):
+               progress_callback=None, model_mode=None, model_name=None, usage_id=None,
+               notes_language=None):
     with tempfile.TemporaryDirectory(prefix="refine_") as tmp:
         tmp = Path(tmp)
         in_path = tmp / "target.docx"
@@ -291,6 +294,8 @@ def run_refine(target_bytes, workflow_slug, instruction, paragraph_numbers, sour
             cmd.extend(["--source", str(src_path)])
         if model_name is not None:
             cmd.extend(["--model", model_name])
+        if notes_language is not None:
+            cmd.extend(["--notes-language", notes_language])
         if model_mode is not None:
             cmd.extend(["--model-mode", model_mode])
         if usage_id is not None:

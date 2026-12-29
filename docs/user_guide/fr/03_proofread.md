@@ -32,7 +32,12 @@ travail décrit le flux choisi.
    changer, au plus ce nombre de fois. La valeur par défaut convient à la
    plupart des documents. En mode économie de données, une seule passe est
    permise.
-4. Vérifiez le **coût estimé**, puis sélectionnez **Réviser**.
+4. **Langue des notes** : la langue utilisée pour expliquer les corrections, dans
+   le journal des corrections et dans les commentaires. Au départ, c'est la langue
+   du document source (ou celle du document, s'il n'y a pas de source). Elle ne
+   change pas la langue des corrections. Choisissez avant de commencer : les notes
+   sont rédigées pendant la révision.
+5. Vérifiez le **coût estimé**, puis sélectionnez **Réviser**.
 
 La barre de progression montre l'avancement, et la minuterie à côté indique le
 temps écoulé. La barre peut prendre une minute avant de bouger. Les longs
@@ -48,11 +53,11 @@ documents prennent plusieurs minutes.
   les avoir lus.
 - **Télécharger le journal des corrections** : chaque correction, passe par
   passe, avec le paragraphe où elle se trouve. Passez-le en revue avant
-  d'utiliser le document. *No changes.* signifie que le correcteur n'a rien
+  d'utiliser le document. *Aucune correction.* signifie que le correcteur n'a rien
   trouvé à corriger.
 
 Si la page indique que certaines parties ont été sautées, la section
-*Warnings* du journal des corrections précise lesquelles et pourquoi.
+*Avertissements* du journal des corrections précise lesquelles et pourquoi.
 
 ## Corriger un point précis (Affiner)
 

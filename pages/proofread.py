@@ -5,10 +5,10 @@ import streamlit as st
 from src.cost_display import show_cost_estimate, show_words_cost_estimate
 from src.helpers import MODEL_MODES, REFINE_ESCALATION_MODEL, active_task_assignment, low_data_mode
 from src.formatting.snapshot import body_texts
-from src.i18n import get_lang, t
+from src.i18n import t
 from src.nlp import detect_language
 from src.page_state import PageState
-from src.proofread_comments import comment_proofread
+from src.proofread_comments import NO_CHANGES, comment_proofread, has_warnings
 from src.proofreader import (
     DEFAULT_DB_PATH,
     REFINE_MAX_ITERATIONS,
@@ -23,8 +23,8 @@ from src.repositories import TERM_REPOS, WorkflowRepository
 from src.subprocess_helpers import run_proofread, run_refine
 from src.views import page_header
 from src.views.document_download import render_document_download
-from src.views.document_info import show_document
-from src.views.proofread_options import proofread_passes, proofread_progress
+from src.views.document_info import document_language, show_document
+from src.views.proofread_options import notes_language_choice, proofread_passes, proofread_progress
 
 # "max" is the explicit escalation to REFINE_ESCALATION_MODEL; high is the default.
 REFINE_MODES = ("high", "fast", "max")
@@ -33,8 +33,8 @@ REFINE_MODES = ("high", "fast", "max")
 GLOSSARY_CATEGORIES = ("technical", "acronym", "place", "species")
 
 
-def _dedupe_key(workflow_slug, model_mode, target, source):
-    parts = [workflow_slug, model_mode, target.file_id]
+def _dedupe_key(workflow_slug, model_mode, notes_language, target, source):
+    parts = [workflow_slug, model_mode, notes_language, target.file_id]
     if source is not None:
         parts.append(source.file_id)
     return "|".join(parts)
@@ -193,16 +193,19 @@ with col:
     max_iterations = proofread_passes("proofread_iterations", low_data, running)
     
     if target is not None:
-        current_key = _dedupe_key(selected_slug, model_mode, target, source)
+        show_document(target)
+        if source is not None:
+            show_document(source)
+
+        notes_language = notes_language_choice(
+            "proofread_notes_language", document_language(source if source is not None else target), running,
+        )
+        current_key = _dedupe_key(selected_slug, model_mode, notes_language, target, source)
         
         result = st.session_state.proofread_result
         if result is not None and result.get("dedupe_key") != current_key:
             st.session_state.proofread_result = None
             result = None
-        
-        show_document(target)
-        if source is not None:
-            show_document(source)
         
         if result is None:
             show_cost_estimate("proofread", assignment, model_mode, target, int(max_iterations))
@@ -232,6 +235,7 @@ with col:
                         max_iterations=int(max_iterations),
                         progress_callback=_on_chunk,
                         model_mode=model_mode,
+                        notes_language=notes_language,
                         usage_id=st.session_state.get("usage_id"),
                     )
                 except ValueError as e:
@@ -255,6 +259,7 @@ with col:
                     "changes_text": changes_text,
                     "docx_name": f"{stem}_proofread.docx",
                     "changes_name": f"{stem}_changes.txt",
+                    "notes_language": notes_language,
                     "dedupe_key": current_key,
                     "workflow_slug": selected_slug,
                     "prompt_task": prompt_task,
@@ -275,16 +280,16 @@ with col:
         with st.container(border=True):
             st.success(t("proofread.complete"))
             page_state.show_job_time()
-            if "Warnings" in result["changes_text"]:
+            if has_warnings(result["changes_text"]):
                 st.warning(t("proofread.skipped_warnings"))
-            elif result["changes_text"].strip() == "No changes.":
+            elif result["changes_text"].strip() in NO_CHANGES:
                 st.info(t("proofread.no_changes"))
-            language = get_lang()
+            notes_language = result["notes_language"]
             docx_bytes = result["docx_bytes"]
             changes_text = result["changes_text"]
             render_document_download(
                 "proofread", docx_bytes,
-                lambda: comment_proofread(docx_bytes, result["original_texts"], changes_text, language),
+                lambda: comment_proofread(docx_bytes, result["original_texts"], changes_text, notes_language),
                 Path(result["docx_name"]).stem, disabled=running,
             )
             st.download_button(
@@ -396,6 +401,7 @@ with col:
                         progress_callback=_on_batch,
                         model_mode=refine_model_mode,
                         model_name=refine_model_name,
+                        notes_language=result["notes_language"],
                         usage_id=st.session_state.get("usage_id"),
                     )
                 except Exception as e:
@@ -407,7 +413,7 @@ with col:
                 result["docx_bytes"] = refined_bytes
                 result["changes_text"] = result["changes_text"].rstrip("\n") + "\n\n" + refine_text
                 result["paragraphs"] = None
-                if refine_text.rstrip().endswith("No changes."):
+                if refine_text.rstrip().endswith(NO_CHANGES):
                     page_state.report("info", t("proofread.refine.no_changes"))
                 else:
                     page_state.report("success", t("proofread.refine.complete"))

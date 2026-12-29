@@ -62,6 +62,30 @@ class TestTranslate:
         labels = [button.proto.label for button in page.get("download_button")]
         assert "Download the corrected document with comments: report_translated_proofread_with_comments.docx" in labels
 
+    @pytest.mark.parametrize("source_language,other", [("en", "fr"), ("fr", "en")])
+    def test_the_notes_start_in_the_source_language(self, app_db, make_docx, monkeypatch, source_language, other):
+        asked = []
+
+        def run_proofread(**options):
+            asked.append(options["notes_language"])
+            return make_docx(["Hello there."]), "=== P ===\n1. [1] a\n"
+
+        monkeypatch.setattr("src.helpers.translate_document_bytes", lambda data, source_language, filename: data)
+        monkeypatch.setattr("src.subprocess_helpers.run_proofread", run_proofread)
+        page = _page("translate.py")
+        page.radio[0].set_value(source_language).run()
+        page.file_uploader[0].upload("report.docx", make_docx(["Hello."]), DOCX_MIME).run()
+        _button(page, "Translate").click().run()
+        # Changing the direction afterwards says nothing about this translation.
+        page.radio[0].set_value(other).run()
+        notes = page.radio(key=f"translate_notes_language__{source_language}")
+        assert notes.value == source_language
+        notes.set_value(other).run()
+        page.button(key="translate_proofread_btn").click().run()
+        assert not page.exception
+        assert asked == [other]
+        assert page.session_state["translate_proofread_result"]["notes_language"] == other
+
     def test_an_error_is_shown(self, app_db, make_docx, monkeypatch):
         def translate(data, source_language, filename):
             raise ValueError("no translator")
@@ -103,6 +127,14 @@ class TestProofread:
         assert "with_comments.docx" in page.get("download_button")[0].proto.label
 
 
+    def test_the_notes_start_in_the_language_of_the_source(self, app_db, make_docx):
+        page = _page("proofread.py")
+        page.file_uploader[0].upload("translated.docx", make_docx(["Assessment of northern shrimp"]), DOCX_MIME).run()
+        page.file_uploader[1].upload("source.docx", make_docx(["Évaluation des stocks de crevette nordique à l'été 2024"]), DOCX_MIME).run()
+        assert not page.exception
+        assert page.radio(key="proofread_notes_language__fr").value == "fr"
+
+
 class TestProofreadingPasses:
     def test_the_box_is_on_the_page(self, app_db):
         page = _page("proofread.py")
@@ -110,6 +142,20 @@ class TestProofreadingPasses:
         passes = page.number_input(key="proofread_iterations")
         assert (passes.value, passes.disabled) == (3, False)
         assert not page.expander
+
+    @pytest.mark.parametrize("low_data", ["yes", "no"])
+    def test_low_data_mode_shows_one_cost(self, app_db, make_docx, low_data):
+        AppSettingRepository(app_db).set("low_data_mode", low_data)
+        page = _page("proofread.py")
+        page.selectbox(key="proofread_workflow_slug").select("target_only").run()
+        page.file_uploader[0].upload("report.docx", make_docx(["Hello."]), DOCX_MIME).run()
+        assert not page.exception
+        estimate = next(caption.value for caption in page.caption if "Estimated cost" in caption.value)
+        if low_data == "yes":
+            assert estimate.startswith("Estimated cost for 1 words: about ")
+            assert "Fast" not in estimate and "High quality" not in estimate
+        else:
+            assert "Fast about" in estimate and "High quality about" in estimate
 
     def test_low_data_mode_locks_it_at_one(self, app_db):
         AppSettingRepository(app_db).set("low_data_mode", "yes")

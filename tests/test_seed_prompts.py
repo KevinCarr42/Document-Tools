@@ -1,4 +1,4 @@
-from scripts.seed_prompts import _seed_prompt
+from scripts.seed_prompts import SYSTEM_PROMPT_TARGET_ONLY, SYSTEM_PROMPT_TRANSLATION, _seed_prompt
 from src.repositories import PromptRepository
 
 
@@ -35,3 +35,8 @@ def test_keeps_a_prompt_someone_edited(tmp_path):
     _seed_prompt(repo, "format_x", "NEW", "format")
     active = repo.active("format_x")
     assert (active.version, active.body) == (2, "EDITED")
+
+
+def test_proofreading_prompts_say_which_language_the_reasons_are_in():
+    for body in (SYSTEM_PROMPT_TRANSLATION, SYSTEM_PROMPT_TARGET_ONLY):
+        assert "write every <brief reason> in that language" in body

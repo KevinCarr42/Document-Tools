@@ -12,9 +12,9 @@ from src.helpers import (
     translate_document_bytes,
 )
 from src.formatting.snapshot import body_texts
-from src.i18n import get_lang, t
+from src.i18n import t
 from src.page_state import PageState
-from src.proofread_comments import comment_proofread
+from src.proofread_comments import NO_CHANGES, comment_proofread, has_warnings
 from src.proofreader import DEFAULT_DB_PATH
 from src.subprocess_helpers import run_proofread, run_shrink
 from src.utils import mb
@@ -22,7 +22,7 @@ from src.views import page_header
 from src.views.disabled_reason import disabled_because
 from src.views.document_download import render_document_download
 from src.views.document_info import show_document
-from src.views.proofread_options import proofread_passes, proofread_progress
+from src.views.proofread_options import notes_language_choice, proofread_passes, proofread_progress
 from src.views.translate_format import render_format_check
 
 MAX_BYTES = SYNC_DOCUMENT_TRANSLATION_MAX_BYTES
@@ -127,6 +127,7 @@ with col:
                     st.session_state.translated_name = f"{stem}_translated.docx"
                     st.session_state.translated_file_id = uploaded.file_id
                     st.session_state.translate_source_bytes = ready_bytes
+                    st.session_state.translate_source_language = source_language
                     st.session_state.translate_proofread_result = None
             page_state.finish_job()
     
@@ -170,6 +171,9 @@ with col:
                     disabled=running,
                 )
             proofread_iterations = proofread_passes("translate_proofread_iterations", low_data, running)
+            notes_language = notes_language_choice(
+                "translate_notes_language", st.session_state.translate_source_language, running,
+            )
             if st.button(t("proofread.button"), type="secondary", key="translate_proofread_btn", disabled=running):
                 page_state.start_job("proofread")
             
@@ -185,6 +189,7 @@ with col:
                             max_iterations=int(proofread_iterations),
                             progress_callback=_on_chunk,
                             model_mode=proofread_mode,
+                            notes_language=notes_language,
                         )
                     except ValueError as e:
                         msg = str(e)
@@ -207,23 +212,23 @@ with col:
                         "changes_text": proofread_changes,
                         "docx_name": f"{stem}_proofread.docx",
                         "changes_name": f"{stem}_changes.txt",
+                        "notes_language": notes_language,
                     }
                 page_state.finish_job()
         else:
             with st.container(border=True):
                 st.success(t("proofread.complete"))
                 page_state.show_job_time("proofread")
-                if "Warnings" in proofread_result["changes_text"]:
+                if has_warnings(proofread_result["changes_text"]):
                     st.warning(t("proofread.skipped_warnings"))
-                elif proofread_result["changes_text"].strip() == "No changes.":
+                elif proofread_result["changes_text"].strip() in NO_CHANGES:
                     st.info(t("proofread.no_changes"))
                 translated_bytes = st.session_state.translated_bytes
-                language = get_lang()
                 render_document_download(
                     "translate_proofread", proofread_result["docx_bytes"],
                     lambda: comment_proofread(
                         proofread_result["docx_bytes"], body_texts(BytesIO(translated_bytes)),
-                        proofread_result["changes_text"], language,
+                        proofread_result["changes_text"], proofread_result["notes_language"],
                     ),
                     Path(proofread_result["docx_name"]).stem, disabled=running,
                 )

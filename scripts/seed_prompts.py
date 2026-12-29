@@ -55,6 +55,10 @@ CHANGES
 2. [M] "<original phrase>" -> "<corrected phrase>" - <brief reason>
 ...
 
+The reader of the reasons may not work in the language of the document. When the message ends by
+naming a language for the reasons, write every <brief reason> in that language. The phrases in
+quotation marks are always copied as they appear in the document, never translated.
+
 Only include paragraphs in CHANGED that actually need rewriting. List them in ascending order
 of N. Do NOT echo unchanged paragraphs. The CHANGED block contains the FULL corrected text of
 each listed paragraph (not a diff).
@@ -99,6 +103,10 @@ CHANGES
 1. [N] "<original phrase>" -> "<corrected phrase>" - <brief reason>
 2. [M] "<original phrase>" -> "<corrected phrase>" - <brief reason>
 ...
+
+The reader of the reasons may not work in the language of the document. When the message ends by
+naming a language for the reasons, write every <brief reason> in that language. The phrases in
+quotation marks are always copied as they appear in the document, never translated.
 
 Only include paragraphs in CHANGED that actually need rewriting. List them in ascending order
 of N. Do NOT echo unchanged paragraphs. The CHANGED block contains the FULL corrected text of
